@@ -331,6 +331,7 @@ def transaction(runner, recipe, label, digest, work, source):
     began = time.monotonic()
     log = root / '.audit/logs' / (work.name + '.log')
     created = False
+    image = None
     success = False
     with log.open('x') as output:
         saved = os.dup(1), os.dup(2)
@@ -372,6 +373,21 @@ def transaction(runner, recipe, label, digest, work, source):
             try:
                 if created:
                     runner.engine(work, 'rm', '--force', '--ignore', container)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                success = False
+                print(f'FAIL: container cleanup: {error}', flush=True)
+            try:
+                # A scope can fail after writing its image ID. Never re-read an ID
+                # after recipe code has had access to the writable workspace.
+                if image is None and (work / 'recipe.image').exists():
+                    image = read_image(work / 'recipe.image')
+                    record['image'] = image
+                if image is not None:
+                    runner.engine(work, 'image', 'rm', image)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                success = False
+                print(f'FAIL: image cleanup: {error}', flush=True)
+            try:
                 if success:
                     safe_path(root / '.tmp', directory=True)
                     safe_path(work, directory=True)

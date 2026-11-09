@@ -26,7 +26,9 @@ delegation or any failed proof stops execution; report it instead of retrying
 with weaker flags. For another attempt, follow the approval gate linked above.
 
 Review the one-line `.audit/runs.log` record. A PASS requires host proof, exit
-zero and successful cleanup. Only `dirty=no` on committed source counts as
+zero and successful cleanup. The recipe image built for the run is removed
+by its immutable ID after the container is removed, on success or failure;
+failed image removal turns PASS into FAIL. Every invocation rebuilds uncached. Only `dirty=no` on committed source counts as
 acceptance evidence. Exact recipe/enforcement snapshots are committed beside
 the ledger; full logs and failed workspaces stay ignored and local. The script
 prints only status and relative retained paths; the owner inspects full logs

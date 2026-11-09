@@ -407,9 +407,19 @@ sys.exit(c.main('self-test', 'test'))
     def test_CONT005_mounted_workspace_retained_before_cleanup(self):
         self.exercise_transaction(False, mounted=True, stopped_at='cleanup')
 
+    def test_CONT005_recipe_image_removal_failure_changes_pass_to_fail(self):
+        self.exercise_transaction(False, image_removal_fails=True, stopped_at='image')
+
+    def test_CONT005_built_image_removed_after_scope_failure(self):
+        self.exercise_transaction(False, scope_fails=True, stopped_at='scope')
+
+    def test_CONT005_image_cleanup_uses_id_saved_before_recipe(self):
+        self.exercise_transaction(False, tamper_image=True)
+
     def exercise_transaction(self, fail, cleanup_fails=False, *, rootless='true', uid=1000,
                              memory=8388608, exit_code='0', extra_mount=False, mounted=False,
-                             stopped_at=None):
+                             stopped_at=None, image_removal_fails=False, scope_fails=False,
+                             tamper_image=False):
         root = self.root
         work = root / '.tmp/run-12345678'
         work.mkdir()
@@ -430,6 +440,8 @@ sys.exit(c.main('self-test', 'test'))
                     '/usr/bin/env', '-i', 'PATH=/usr/bin:/bin', '/usr/bin/python3', '-I',
                     root / 'tools/container_runner.py', '@build', work, digest])
                 (work / 'recipe.image').write_text('sha256:' + 'a' * 64)
+                if scope_fails:
+                    raise ValueError('fake scope failed after image build')
                 return
             index = args.index('/usr/bin/podman') + 4
             command = args[index:]
@@ -448,6 +460,12 @@ sys.exit(c.main('self-test', 'test'))
                 return '123\n'
             if '{{.State.ExitCode}}' in command:
                 return exit_code + '\n'
+            if command[:1] == ['start'] and tamper_image:
+                (work / 'recipe.image').write_text('sha256:' + 'c' * 64)
+            if command[:2] == ['image', 'rm']:
+                self.assertEqual(command, ['image', 'rm', 'sha256:' + 'a' * 64])
+                if image_removal_fails:
+                    raise ValueError('fake image removal failure')
             if command[:1] == ['unshare']:
                 if cleanup_fails:
                     raise ValueError('fake cleanup failure')
@@ -473,14 +491,15 @@ sys.exit(c.main('self-test', 'test'))
         self.assertEqual(status, int(failed))
         expected = {
             'memory': [], 'root': [], 'rootless': ['info'],
-            'mounts': ['info', 'build', 'create', 'inspect', 'rm'],
+            'mounts': ['info', 'build', 'create', 'inspect', 'rm', 'image'],
+            'scope': ['info', 'build', 'image'],
         }.get(stopped_at)
         if expected is None:
             expected = ['info', 'build', 'create', 'inspect', 'init', 'inspect', 'proof']
             if not fail:
                 expected += ['start', 'inspect']
-            expected += ['rm']
-            if not fail and stopped_at not in ('exit', 'cleanup'):
+            expected += ['rm', 'image']
+            if not fail and stopped_at not in ('exit', 'cleanup', 'image'):
                 expected += ['unshare']
         self.assertEqual(events, expected)
         lines = (root / '.audit/runs.log').read_text().splitlines()
@@ -493,7 +512,8 @@ sys.exit(c.main('self-test', 'test'))
         if stopped_at:
             message = {'rootless': 'Podman rootless proof failed', 'root': 'rootless user required',
                        'memory': 'cannot reserve 4 GiB', 'exit': 'recipe exit status failed',
-                       'mounts': 'unexpected container mounts', 'cleanup': 'workspace contains a mount'}
+                       'mounts': 'unexpected container mounts', 'cleanup': 'workspace contains a mount',
+                       'image': 'fake image removal failure', 'scope': 'fake scope failed after image build'}
             self.assertIn(message[stopped_at], log.read_text())
 
 
