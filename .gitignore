@@ -1,0 +1,7 @@
+/design/
+__pycache__/
+*.pyc
+.cache/
+.venv/
+.env
+*.sops.*

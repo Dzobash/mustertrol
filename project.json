@@ -1,0 +1,9 @@
+{
+  "name": "mustertrol",
+  "profile": "software",
+  "forge": "github",
+  "visibility": "public",
+  "maturity": 1,
+  "tier3_files": [],
+  "tier3_adr": null
+}

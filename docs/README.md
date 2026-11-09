@@ -1,0 +1,10 @@
+# Documentation
+
+| Diátaxis group | Start here |
+| --- | --- |
+| Tutorial | [First repository walkthrough](tutorials/first-repository.md) |
+| How-to | [Bootstrap](how-to/bootstrap.md), [updates](how-to/template-updates.md), [first hour](how-to/first-hour.md) |
+| Reference | [Questions](reference/questions.md), [privacy](reference/privacy.md), [checks](reference/checks.md), [requirements](reference/requirements.md) |
+| Explanation | [Architecture](explanation/architecture.md), [threat model](explanation/threat-model.md) |
+
+[Architecture decisions](adr/README.md) include open owner decisions.

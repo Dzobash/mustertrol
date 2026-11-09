@@ -1,0 +1,105 @@
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from privacy import initialize, scan, site_values, validate_external
+from commitlint import valid
+
+
+class PrivacyTests(unittest.TestCase):
+    def setUp(self):
+        self.space = tempfile.TemporaryDirectory()
+        self.addCleanup(self.space.cleanup)
+        self.base = Path(self.space.name)
+        self.root = self.base / "repo"
+        self.root.mkdir()
+        (self.root / ".git").mkdir()
+        self.patterns = self.base / "personal.txt"
+        self.file = self.root / "sample.txt"
+        self.file.write_text("safe text\n")
+        self.config = {"visibility": "public", "tier3_files": []}
+
+    def test_missing_fails(self):
+        with self.assertRaisesRegex(ValueError, "NOT RUN"):
+            scan(self.root, self.patterns, [self.file], self.config)
+
+    def test_empty_warns_each_run(self):
+        self.patterns.touch()
+        for _ in range(2):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                scan(self.root, self.patterns, [self.file], self.config)
+            self.assertIn("WARNING: tier-2 file is empty", output.getvalue())
+
+    def test_literals_block_without_leaking_and_include_binary(self):
+        literal = "private" + "-person-" + "marker"
+        self.patterns.write_text(literal + "\n")
+        self.file.write_bytes(b"\x00\xff" + literal.encode())
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [self.file], self.config)
+        self.assertNotIn(literal, output.getvalue())
+        self.assertIn("value redacted", output.getvalue())
+
+    def test_init_never_overwrites_or_reads(self):
+        self.patterns.write_text("sentinel\n")
+        initialize(self.patterns, self.root)
+        self.assertEqual(self.patterns.read_text(), "sentinel\n")
+        fresh = self.base / "fresh.txt"
+        initialize(fresh, self.root)
+        self.assertEqual(fresh.stat().st_mode & 0o777, 0o600)
+
+    def test_patterns_reject_repos_other_repos_and_symlinks(self):
+        with self.assertRaises(ValueError):
+            validate_external(self.root / "patterns.txt", self.root)
+        other = self.base / "other"
+        other.mkdir()
+        (other / ".git").write_text("gitdir: elsewhere")
+        with self.assertRaises(ValueError):
+            validate_external(other / "patterns.txt", self.root)
+        self.patterns.touch()
+        link = self.base / "link"
+        link.symlink_to(self.patterns)
+        with self.assertRaises(ValueError):
+            validate_external(link, self.root)
+
+    def test_tier3_public_blocks_private_warns(self):
+        self.patterns.touch()
+        self.file.write_text("address = " + "10." + "23.45.67\n")
+        with self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [self.file], self.config)
+        self.config["visibility"] = "private"
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            scan(self.root, self.patterns, [self.file], self.config)
+        self.assertIn("WARNING tier 3", output.getvalue())
+
+    def test_tier3_designation_requires_exact_adr_path(self):
+        self.patterns.touch()
+        self.file.write_text("address = " + "10." + "23.45.67\n")
+        self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
+        (self.root / "decision.md").write_text("Accept `sample.txt` as inventory.")
+        scan(self.root, self.patterns, [self.file], self.config)
+        self.config["tier3_files"] = ["*.txt"]
+        with self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [self.file], self.config)
+
+    def test_documentation_values_allowed(self):
+        self.assertFalse(site_values("192.0.2.1 198.51.100.1 203.0.113.1 2001:db8::1 example.com home.arpa /home/you"))
+        self.assertTrue(site_values("host." + "internal"))
+        self.assertTrue(site_values(":".join(["2001", "4860", "", "1"])))
+
+    def test_commit_subject(self):
+        self.assertTrue(valid("feat(core): add checks"))
+        self.assertTrue(valid("fix!: remove broken behavior"))
+        self.assertFalse(valid("random change"))
+        self.assertFalse(valid("feat: "))
+
+
+if __name__ == "__main__":
+    unittest.main()

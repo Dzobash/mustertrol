@@ -1,0 +1,28 @@
+# Architecture decisions
+
+One decision per ADR: context, decision, rejected options and consequences.
+Accepted decisions are immutable. Clarifying dated notes may be appended;
+changed decisions get a new superseding ADR. Proposed is not permission.
+Opt-outs name the standard, reason, owner role, compensating control and review
+date. Sources in this directory record what was checked, not live capability.
+
+- [0001: Separate standards, patterns and choices](0001-three-content-kinds.md) — Accepted
+- [0002: Compose core, one profile and stacks](0002-template-layers.md) — Accepted
+- [0003: Use make, mise and pre-commit](0003-quality-gate.md) — Accepted
+- [0004: Raise maturity explicitly](0004-maturity.md) — Accepted
+- [0005: Review every exact commit locally before push](0005-local-review.md) — Accepted
+- [0006: Fail closed for missing personal patterns](0006-tier-two.md) — Accepted
+- [0007: Designate infrastructure data paths](0007-tier-three.md) — Accepted
+- [0008: Allow AI data recipients separately from tools](0008-ai-recipients.md) — Accepted
+- [0009: Ask where pipelines live](0009-pipeline-location.md) — Accepted
+- [0010: Separate forge from visibility](0010-forges.md) — Accepted
+- [0011: Review template updates as changes](0011-updates.md) — Accepted
+- [0012: Use forge-appropriate dependency automation](0012-dependency-updates.md) — Accepted
+- [0013: Keep release evidence portable](0013-portable-artifacts.md) — Accepted
+- [0014: Offer visual identity as an optional module](0014-visual-identity.md) — Accepted
+- [0015: Choose the source and asset licences](0015-licence.md) — Proposed
+- [0016: Choose a mustertrol identity](0016-mustertrol-identity.md) — Proposed
+- [0017: Keep supplied design material out of distribution](0017-implementation-boundary.md) — Accepted
+- [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Accepted
+- [0019: Choose the disclosure route](0019-security-contact.md) — Proposed
+- [0020: Keep this build free of infrastructure spend](0020-no-spend-build.md) — Accepted
