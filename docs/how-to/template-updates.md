@@ -12,15 +12,11 @@ Once generation is shipped, preserve `.copier-answers.yml` with `_src_path` and
 `_commit`. Never edit that file to simulate an update. Keep a local template
 clone at the recorded path. Fetch and review a release tag separately.
 
-```sh
-git status --short
-git switch -c chore/template-update
-/path/to/mustertrol/mustertrol update --vcs-ref <reviewed-tag>
-```
-
-The wrapper invokes `copier update --vcs-ref <reviewed-tag>` in the mounted
-repository. Native `copier update` has the same purpose; without a ref it
-selects the latest release tag. Always review and pin your intended release.
+The direct wrapper update command is disabled by ADR 0026. The intended
+`copier update --vcs-ref <reviewed-tag>` operation must execute inside an
+audited recipe's writable run folder. It must not mount a second repository
+writable. Source-path recording, output handling and the offline round trip
+remain unimplemented; do not treat a raw host Copier command as a fallback.
 
 The planned skip list protects repo-owned ADRs, requirements, README, changelog,
 inventory, application source and the owner-edited policy. Template-owned check

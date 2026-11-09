@@ -23,7 +23,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0015: Choose the source and asset licences](0015-licence.md) — Proposed
 - [0016: Choose a mustertrol identity](0016-mustertrol-identity.md) — Proposed
 - [0017: Keep supplied design material out of distribution](0017-implementation-boundary.md) — Accepted
-- [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Accepted
+- [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Superseded in part by 0026 (direct engine and external target mounts)
 - [0019: Choose the disclosure route](0019-security-contact.md) — Proposed
 - [0020: Keep this build free of infrastructure spend](0020-no-spend-build.md) — Accepted
 - [0021: Apply risk-scaled dependency trust](0021-dependency-trust.md) — Accepted
@@ -31,3 +31,4 @@ date. Sources in this directory record what was checked, not live capability.
 - [0023: Use native forge security](0023-forge-native-security.md) — Accepted
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Accepted
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
+- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; live validation pending

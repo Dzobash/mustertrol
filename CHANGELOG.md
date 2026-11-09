@@ -5,6 +5,13 @@ release process are approved.
 
 ## Unreleased
 
+### Changed
+
+- Add a fixed rootless Podman runner candidate with limited build scopes,
+  host-read runtime proof, shared worktree budget and audit ledger.
+- Disable direct-engine Copier commands pending audited supply-chain recipes.
+  Live bootstrap validation and independent peer review remain pending.
+
 ### Added
 
 - Round 2 foundation, owner decisions as ADRs and human bootstrap documentation.

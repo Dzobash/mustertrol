@@ -1,0 +1,91 @@
+# 0026: Route all containers through a proven, audited rootless runner
+
+Status: Accepted (owner's SPEC standard 29; implementation not live-validated)
+
+Supersedes: ADR 0018's direct engine wrapper and external writable target mount.
+The Debian-package and signed Betterleaks rework remains pending ADR 0025.
+
+## Context
+
+The owner adopted apptrol ADRs 0034 and 0037 in full. The earlier wrapper
+accepted Docker, built without the aggregate scope budget and recorded no
+audit ledger. Its runnable interface must be withdrawn while the replacement
+is built. Earlier ADRs and commits are retained as history.
+
+## Decision
+
+One public entry, `make container-run RECIPE=self-test AGENT=gpt-6.1-sol`,
+calls `tools/container-run`. It clears the environment before isolated Python
+starts. Recipe and audit label are validated data. Other arguments and session
+variables are ignored. No arbitrary command, image, mount or engine option is
+accepted. Typed Docker, Podman and Buildah and wrappers bypassing this runner
+are forbidden by policy; argument-aware tool adapters remain later work.
+
+```text
+shared Git-common-dir budget lock (held through drain and audit)
+  -> rootless proof -> archived recipe
+  -> limited delegated user scope (512 MiB, zero swap, 256 tasks)
+     -> uncached pinned two-RUN build probe -> recipe build
+  -> create -> inspect two host mounts -> OCI init (waiting)
+  -> host kernel proof -> start -> cleanup -> one audit line
+```
+
+The scope's kernel files must prove all three limits before engine builds.
+The worker moves to a supervisor leaf and delegates memory and pids to a build
+leaf. A digest-pinned Debian probe checks the exact ancestor in two separate
+uncached RUN steps. Only that trusted probe sees the host cgroup namespace;
+the recipe build uses a private namespace. Builds have one job and nice 10,
+empty registry authentication and certificate directories, no proxy, and no
+host Git transports, prompts or global configuration. The probe image is
+removed after success. Builds may fetch the pinned base; no image is pushed.
+
+Runs accept only an immutable image ID. They use `--pull=never`, network none,
+512 MiB, no swap, 256 tasks, nice 10, dropped capabilities, no-new-privileges,
+a read-only root filesystem and cgroup mount, no inherited environment or
+image volumes, and exactly two host bind mounts: checkout to `/src` read-only,
+`.tmp/run-<id>` to `/work` writable. HOME is `/work/home`; the recipe creates it.
+The process is root inside the rootless namespace, never host root. Before
+start, host-read `/proc` and cgroup-v2 files prove memory, swap, tasks, nice,
+only loopback networking and the read-only cgroup mount. Image checks cannot
+substitute for that proof. Missing support fails with no fallback or host fix.
+
+One slot is deliberately conservative and within apptrol's eight-slot ceiling.
+Git worktrees share the common-dir lock. Available memory must leave 4 GiB free
+in addition to the run budget. Separate clones and unrelated workloads are
+outside that lock. Cancellation signals to the runner or its process group
+wait for its separated worker group, then return 130/143. There is no finite
+drain deadline; SIGKILL, machine loss or signals to every descendant cannot
+guarantee cleanup or audit completion.
+
+`.audit/recipes/<hash>/` archives recipe and enforcement inputs, with no host
+paths. The hash covers both. These files and `.audit/runs.log` are committed;
+`.audit/logs/` and `.tmp/` stay local. One durable ledger line records UTC,
+run id, declared agent, branch, full source SHA, dirty flag, recipe, hash,
+immutable image if available, slots, PASS/FAIL and duration. Only the generated
+ledger is excluded from dirty detection. Live acceptance requires committed
+source and snapshots, `dirty=no`, and review; mocks are never evidence of that.
+Successful workspaces and logs are removed. Failures are retained. Cleanup
+refuses symlinks, hard-linked ledgers and mounts at or below a workspace;
+subordinate-owned output is removed through Podman's user namespace.
+
+## Logging and limits
+
+Events: preflight refusal (no container attempted), failed scope/probe/proof,
+recipe completion, cleanup failure, cancellation drain. Attempted recipe runs
+write PASS/FAIL even when a prerequisite fails; a cleanup failure changes PASS
+to FAIL. Full diagnostics remain local and are not printed into agent context.
+CI artifact upload, bulk retained-run cleanup and generated adapters are not
+implemented here. Until live acceptance, owner approval is still required for
+each pull, each build and each run. A checked-in script alone is not permission.
+
+## Rejected options and consequences
+
+Docker/rootful engines, unlimited fallback, image-reported proof, writable
+external targets and manual direct-engine commands conflict with the decision.
+The old Copier commands now fail closed. Future `new` and `update` must work in
+the per-run folder and publish reviewed output separately, with a tested update
+round trip. No host install, delegation, remote or forge change is authorized.
+
+The sole new image pin is the Debian self-test/probe base. See
+[maintenance evidence](../reference/round-2c-maintenance.md) for current flags;
+it is a bootstrap candidate, not an approved general-purpose tool image.

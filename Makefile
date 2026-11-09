@@ -1,4 +1,11 @@
-.PHONY: check privacy-init test
+override SHELL := /bin/sh
+override .SHELLFLAGS := -eu -c
+# CONT-001, ADR 0026: freeze caller data without evaluating Make expressions.
+override RECIPE := $(value RECIPE)
+override AGENT := $(value AGENT)
+export AGENT RECIPE
+
+.PHONY: check privacy-init test container-run
 check:
 	python3 tools/check.py
 
@@ -7,3 +14,6 @@ privacy-init:
 
 test:
 	python3 -m unittest discover -s tests -v
+
+container-run:
+	@exec ./tools/container-run "$$RECIPE"

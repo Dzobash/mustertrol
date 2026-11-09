@@ -19,3 +19,9 @@ runbooks, inventory, change procedures and incident reviews.
 mustertrol is a Copier template, not a fleet manager or forge installer. A
 larger system uses it once per repository and links related repositories.
 Template updates are reviewed changes, not automatic policy replacements.
+
+The host/container boundary is ADR 0026: one runner owns the command arguments,
+limits and audit ledger. Build scopes and host kernel proofs precede image
+execution. Tests exercise refusals with fakes; only a committed live run can
+establish platform support. Copier generation stays disabled until the audited
+supply-chain recipe and its input/output handling are ready.

@@ -5,3 +5,5 @@ __pycache__/
 .venv/
 .env
 *.sops.*
+.tmp/
+.audit/logs/

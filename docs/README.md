@@ -15,3 +15,6 @@
 [Kickoff guide](../KICKOFF.md) is the human/AI interview sequence.
 
 [Round 2 evidence and remaining work](reference/round-2-status.md).
+
+[Audited container bootstrap](how-to/containers.md) and
+[round 2c maintenance evidence](reference/round-2c-maintenance.md).

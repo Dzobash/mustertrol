@@ -12,6 +12,23 @@ Use `example.com`, `home.arpa`, documentation IP ranges and `/home/you`.
 The `design/` directory is owner-supplied reference material: do not change or
 stage it. It is excluded from this implementation's distributable tree.
 
+## Container boundary (round 2c)
+
+Work only on a named task branch, never main. Every new AI commit names its
+model in a
+Co-Authored-By trailer. Check the diff for private data before each commit
+and push; never bypass a hook or open its external personal-pattern list.
+
+Rootless Podman only. Every pull, build and run belongs to the one audited
+runner in ADR 0026. Until live validation establishes that it works, ask the
+owner before each pull, each build and each run, naming the image and purpose.
+Afterwards use only `make container-run RECIPE=<name> AGENT=<model>`.
+Typed docker/podman/buildah, rootful engines, wrapper bypasses and host installs
+are forbidden. A missing capability fails; never weaken a limit or change
+host settings. The legacy Copier entry points are disabled during bootstrap.
+Tests with fake engines do not close the live-validation gate. Tool command
+adapters and CI audit upload are not implemented at this checkpoint.
+
 ## Plan
 
 Use the kickoff interview before generating. Offer 2–3 options with cost and

@@ -12,41 +12,36 @@ With an AI tool, say: **"use mustertrol to start a new repository"**. The tool
 must interview you and get decisions before generating anything. Without AI,
 follow the same [bootstrap how-to](docs/how-to/bootstrap.md).
 
+## Round 2c bootstrap checkpoint
+
+Container execution now goes through one audited rootless Podman candidate.
+Live validation and peer review are pending; ask the owner before every pull,
+build and run until it works. Earlier Copier commands fail closed. See the
+[container bootstrap guide](docs/how-to/containers.md). Generation is not ready.
+
 ## Bootstrap
 
-1. Install Git and rootless Podman (or Docker) through your operating system's
-   package manager. For the generated repository, install GNU Make and
-   [mise](https://mise.jdx.dev/getting-started.html), then run `mise install`
-   against its reviewed tool pins. Do not install Python packages on the host.
-2. Obtain a local mustertrol clone from the owner. Read the licence status and
-   [kickoff guide](KICKOFF.md).
-3. Build the locked Copier image locally with `./mustertrol image-build`.
-   The wrapper records the image's immutable local ID outside the repository;
-   it never pulls a mutable runtime tag.
-4. After a template release exists, generate from a local clone:
+1. Obtain a local clone from the owner; read the licence status and
+   [kickoff guide](KICKOFF.md). Decide the product profile, optional stacks,
+   forge, visibility, AI receiving providers/endpoints and definition of done.
+2. The audited runner needs existing Git, GNU Make, Python 3, rootless Podman,
+   and a delegated systemd user manager with cgroup v2. Agents do not install
+   host tools or change host settings. `mise.toml` is a pin file only.
+3. Follow the [container bootstrap guide](docs/how-to/containers.md).
+   Its self-test is the only enabled recipe; separate owner approval remains
+   required for each pull, build and run until live validation succeeds.
+4. Copier generation and updates remain unavailable. The intended Copier
+   interface is `copier copy --vcs-ref <reviewed-tag> <local-template> <target>`
+   inside an audited recipe, with no executable template tasks or host Python
+   installs. The per-run output and offline update round trip still need tests.
+5. Once generation ships, the new repository runs `make check`; a missing
+   external tier-2 file fails closed. The owner uses `make privacy-init` and
+   populates the file. Agents never read it. Hooks will be plain git hooks
+   installed by `make setup`; that setup milestone is pending.
 
-   ```sh
-   ./mustertrol new ../my-project --vcs-ref v0.1.0
-   ```
-
-   This wraps `copier copy --vcs-ref v0.1.0 <template-path> <target>`.
-   General Copier syntax is `copier copy <template-url-or-path> <target>`;
-   pin a reviewed tag with `--vcs-ref`. Prefer a local clone so the container
-   needs no network. `v0.1.0` is an example, not an existing release.
-5. Questions select the product profile, optional stacks, forge and independent
-   visibility, maturity, AI tools **and receiving providers/endpoints**, pipeline
-   location and visual identity timing. Never put secrets or personal data in
-   answers. [Question reference](docs/reference/questions.md).
-6. In the new directory, run `make check`. It must initially fail if your
-   external privacy pattern file is absent. Run `make privacy-init`, populate
-   that file yourself, rerun `make check`, and follow the
-   [first-hour checklist](docs/how-to/first-hour.md).
-
-For later updates, start from a clean committed branch and run
-`/path/to/mustertrol/mustertrol update --vcs-ref <reviewed-tag>` from the generated
-repository. This wraps `copier update`. Review conflicts and all changes, run
-`make check`, obtain an exact-commit local review, then publish only when
-authorized. See [updates and file ownership](docs/how-to/template-updates.md).
+See the [bootstrap how-to](docs/how-to/bootstrap.md),
+[questions](docs/reference/questions.md), [first-hour checklist](docs/how-to/first-hour.md)
+and [planned update ownership](docs/how-to/template-updates.md).
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) ·
 [Security](SECURITY.md) · [Decisions](docs/adr/README.md)

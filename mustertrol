@@ -1,77 +1,13 @@
 #!/bin/sh
-# Local, immutable, non-root tool execution. No host Python package installation.
+# CONT-001, ADR 0026: every engine operation belongs to the audited runner.
 set -eu
-fail() { printf '%s\n' "$*" >&2; exit 1; }
-repo=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-engine=${MUSTERTROL_ENGINE:-}
-if [ -z "$engine" ]; then
-    if command -v podman >/dev/null 2>&1; then engine=podman; else engine=docker; fi
+if [ "${MUSTERTROL_ENGINE-podman}" != podman ]; then
+    printf '%s\n' 'Refusing engine selection: rootless Podman only; Docker is forbidden.' >&2
+    exit 1
 fi
-case "$engine" in podman|docker) ;; *) fail 'MUSTERTROL_ENGINE must be podman or docker' ;; esac
-command -v "$engine" >/dev/null 2>&1 || fail 'Install rootless Podman or Docker first'
-[ "$(id -u)" != 0 ] || fail 'Run as a non-root host user'
-# Build cache binds the image ID to the reviewed recipe and dependency hashes.
-key=$(cat "$repo/Containerfile" "$repo/requirements.lock" | sha256sum | cut -d ' ' -f 1)
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/mustertrol
-mkdir -p "$cache"
-image_file=$cache/$engine-$key.image
-command=${1:-help}
-[ "$#" -eq 0 ] || shift
-if [ "$command" = image-build ]; then
-    [ "$#" -eq 0 ] || fail 'image-build takes no arguments'
-    umask 077
-    tmp=$(mktemp "$cache/image.XXXXXXXX")
-    trap 'rm -f "$tmp"' 0 HUP INT TERM
-    "$engine" build --platform=linux/amd64 --pull=false --iidfile "$tmp" -f "$repo/Containerfile" "$repo"
-    grep -Eq '^sha256:[a-f0-9]{64}$' "$tmp" || fail 'Build did not return an immutable image ID'
-    mv "$tmp" "$image_file"
-    printf '%s\n' 'Built locked image; runtime uses its immutable local ID. Scan before release.'
-    exit 0
+if [ "$#" -eq 1 ] && [ "$1" = self-test ]; then
+    exec "$(/usr/bin/dirname -- "$0")/tools/container-run" self-test
 fi
-case "$command" in
-    new|update|version) ;;
-    *) printf '%s\n' 'Usage: ./mustertrol image-build | new TARGET --vcs-ref TAG | update --vcs-ref TAG | version'; exit 1 ;;
-esac
-[ -f "$image_file" ] || fail 'No image for this recipe. Run ./mustertrol image-build first'
-image=$(cat "$image_file")
-printf '%s\n' "$image" | grep -Eq '^sha256:[a-f0-9]{64}$' || fail 'Invalid cached image ID'
-"$engine" image inspect "$image" >/dev/null 2>&1 || fail 'Cached image absent from this engine; rebuild'
-# Arguments are deliberately narrow. No --trust, arbitrary mounts or network escape.
-target=
-case "$command" in
-    new)
-        [ "$#" -eq 3 ] && [ "$2" = --vcs-ref ] || fail 'new TARGET --vcs-ref TAG is required'
-        [ -f "$repo/copier.yml" ] || fail 'Repository generation is not shipped in this milestone'
-        target=$1; ref=$3
-        parent=$(CDPATH= cd -- "$(dirname -- "$target")" && pwd -P)
-        target=$parent/$(basename -- "$target")
-        case "$target" in "$repo"|"$repo"/*) fail 'Target must be outside the template clone' ;; esac
-        case "$repo" in "$target"/*) fail 'Target must not contain the template clone' ;; esac
-        [ ! -e "$target" ] || fail 'new target must not exist'
-        mkdir -p -- "$target"
-        target=$(CDPATH= cd -- "$target" && pwd -P)
-        set -- copy --vcs-ref "$ref" /template /target ;;
-    update)
-        [ "$#" -eq 2 ] && [ "$1" = --vcs-ref ] || fail 'update --vcs-ref TAG is required'
-        target=$(pwd -P)
-        [ -f "$target/.copier-answers.yml" ] || fail 'No Copier answers in current directory'
-        [ -z "$(git status --porcelain)" ] || fail 'Commit or preserve all changes before updating'
-        set -- update --vcs-ref "$2" ;;
-    version) [ "$#" -eq 0 ] || fail 'version takes no arguments'; set -- --version ;;
-esac
-case "$target" in "$repo"|"$repo"/*) fail 'Target must be outside the template clone' ;; esac
-# Inverse nesting would give the process write access to its own template source.
-case "$repo" in "$target"/*) [ -z "$target" ] || fail 'Target must not contain the template clone' ;; esac
-if [ "$engine" = podman ]; then
-    set -- --userns=keep-id --user "$(id -u):$(id -g)" "$image" "$@"
-else
-    set -- --user "$(id -u):$(id -g)" "$image" "$@"
-fi
-set -- --mount "type=bind,src=$repo,dst=/template,readonly" "$@"
-if [ -n "$target" ]; then set -- --mount "type=bind,src=$target,dst=/target" "$@"; fi
-if [ -t 0 ] && [ -t 1 ]; then set -- -it "$@"; fi
-exec "$engine" run --rm --platform=linux/amd64 --pull=never --network=none --read-only \
-    --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 \
-    --memory=512m --cpus=2 --tmpfs /tmp:rw,nosuid,nodev,size=256m \
-    --env HOME=/tmp/home --env GIT_CONFIG_COUNT=1 \
-    --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/template "$@"
+printf '%s\n' 'Copier is disabled pending the audited supply-chain recipe (ADR 0026).' >&2
+printf '%s\n' 'Available: ./mustertrol self-test (bootstrap owner approval required).' >&2
+exit 1

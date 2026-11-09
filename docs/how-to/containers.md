@@ -1,0 +1,39 @@
+# Audited container bootstrap
+
+The round 2c runner is a candidate awaiting live acceptance and peer review.
+Until it works, obtain owner approval for each pull, build and run, naming the
+image and purpose. Do not invoke engines directly or change host settings.
+
+After approval, the first validation command is:
+
+```sh
+make container-run RECIPE=self-test AGENT=gpt-6.1-sol
+```
+
+This attempts one uncached two-step probe build and one self-test image build,
+using the exact Debian digest in the recipe, then one self-test container run.
+The engine may fetch that pinned base if absent. Both builds run under the
+fixed user-scope budget. There are no package installs in this recipe. Missing
+delegation or any failed proof stops execution; report it instead of retrying
+with weaker flags. Another attempt needs approval while bootstrap is open.
+
+Review the one-line `.audit/runs.log` record. A PASS requires host proof, exit
+zero and successful cleanup. Only `dirty=no` on committed source counts as
+acceptance evidence. Exact recipe/enforcement snapshots are committed beside
+the ledger; full logs and failed workspaces stay ignored and local. The script
+prints only status and relative retained paths; the owner inspects full logs
+before sharing a redacted diagnostic. Do not paste raw logs into AI context.
+
+Send INT/TERM to the runner or its process group for graceful draining. It waits
+for started work and records the actual result. Killing the entire process tree
+does not have that guarantee. The shared budget lock stays held until completion.
+
+The earlier `./mustertrol image-build|new|update|version` interface is disabled
+because it bypassed the audited script. `./mustertrol self-test` is an alias for
+the same runner; choosing Docker is refused. Copier generation is not yet
+shipped. Bulk cleanup of retained failed runs is pending; do not use a broad
+recursive removal in its place. This candidate does not install hooks or claim
+the complete quality gate passes.
+
+Requirements and events: [CONT-001 through CONT-006](../reference/requirements.md),
+[ADR 0026](../adr/0026-audited-containers.md).

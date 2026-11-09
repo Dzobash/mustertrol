@@ -9,11 +9,16 @@ coherent change per Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`,
 `chore:`); use a scope when useful. Link stable requirement IDs. Use draft,
 small PRs and squash on merge once a forge exists.
 
-Run `make check` before a commit. A pre-commit framework configuration calls
-the same command, without changing files. Install the framework only through
-a reviewed tool container or another explicitly approved mechanism; host
-Python package installs are not the default. Hook installation is not yet
-automated. Commit-message checking also runs in `make check` against history.
+Run `make check` before a commit. Failed or unavailable gates block readiness
+and must be reported; never weaken the gate to make it pass.
+The old pre-commit framework configuration is superseded by the owner's
+plain-hook decision; `make setup` and its hooks are not implemented yet.
+Never bypass an installed hook. If a fresh clone has none, report that gap.
+The current gate still uses the legacy scanner pending supply-chain rework.
+
+Use only the [audited rootless runner](docs/how-to/containers.md) for container
+work. While bootstrap is open, every pull, build and run needs owner approval.
+Every AI commit names its model in a Co-Authored-By trailer.
 
 Before **every** push, get an independent local review on the exact commit.
 Use a new session for one tool or a different allowed provider with several.
