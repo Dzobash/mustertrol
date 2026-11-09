@@ -254,6 +254,31 @@ class ContainerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.prove_mounts(json.dumps([{'Mounts': mounts + [extra]}]), self.root, work)
 
+    def test_CONT004_detached_checkout_records_empty_branch(self):
+        common = self.root / 'common'
+        common.mkdir()
+        runner = c.Runner(self.root)
+
+        def git(*args):
+            if '--show-toplevel' in args:
+                return str(self.root)
+            if '--git-common-dir' in args:
+                return str(common)
+            if args[0] in ('branch', 'status'):
+                return ''
+            return 'a' * 40
+
+        def transaction(_runner, _recipe, _label, _digest, _work, source):
+            c.audit(self.root, source)
+            return 0
+
+        # A real fork and ledger write, but no engine/build/recipe execution.
+        with patch.object(c, 'ROOT', self.root), patch.object(c, 'Runner', return_value=runner), \
+                patch.object(runner, 'git', side_effect=git), patch.object(c, 'transaction', transaction):
+            self.assertEqual(c.main('self-test', 'test'), 0)
+        line = (self.root / '.audit/runs.log').read_text()
+        self.assertIn(' branch= commit=' + 'a' * 40 + ' dirty=no\n', line)
+
     def test_CONT004_snapshot_rejects_tampering_and_hash_covers_enforcement(self):
         digest = c.recipe_hash(self.root, 'self-test')
         target = c.snapshot(self.root, 'self-test', digest)

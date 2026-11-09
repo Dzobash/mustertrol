@@ -404,7 +404,7 @@ def main(recipe, label):
     require(not any(c in str(ROOT) for c in ',\n\r'), 'checkout path contains mount delimiters')
     runner = Runner()
     require(runner.git('rev-parse', '--show-toplevel') == str(ROOT), 'git describes another checkout')
-    require(runner.git('branch', '--show-current') not in ('main', ''), 'run from a named task branch')
+    require(runner.git('branch', '--show-current') != 'main', 'run from a task branch or detached checkout')
     digest = recipe_hash(ROOT, recipe)
     for name in ('.tmp', '.audit', '.audit/logs'):
         safe_path(ROOT / name, directory=True)
