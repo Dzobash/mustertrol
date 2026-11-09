@@ -31,7 +31,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0023: Use native forge security](0023-forge-native-security.md) — Superseded in stated scope by 0027 (consumer scheduled scan only); other decisions retained
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Superseded in stated scope by 0029 (template tooling only); other decisions retained
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
-- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d fix review pending; [approval gate](../../AGENTS.md#container-boundary-round-2c)
+- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d reviewed at 4699606 with G1 remaining ([known issue](../reference/known-issues.md)); [approval gate](../../AGENTS.md#container-boundary-round-2c)
 - [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Accepted
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
 - [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained

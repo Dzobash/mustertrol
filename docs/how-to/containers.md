@@ -3,7 +3,8 @@
 The self-test passed on committed sources `404cc62` and `7791522`, each with
 `dirty=no` and one owner-approved invocation; see ADR 0026's dated validation
 notes and `.audit/runs.log`. Peer review of `34d7c32` reported findings;
-independent exact-commit review of the round-2d fixes is still pending.
+round-2d review of 4699606 found G1 still open; see
+[the deferred finding](../reference/known-issues.md).
 Follow the [current approval gate](../../AGENTS.md#container-boundary-round-2c).
 Every operation must use the runner; do not invoke engines directly or change
 host settings. The one-shot bootstrap
