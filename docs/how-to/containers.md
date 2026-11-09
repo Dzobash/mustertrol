@@ -1,10 +1,11 @@
 # Audited container bootstrap
 
 The self-test passed once on committed source `404cc62`, with `dirty=no`;
-see the validation note in ADR 0026 and `.audit/runs.log`. Independent peer
-review is still pending. Until a runner has working live proof, obtain owner
-approval for each pull, build and run. Every operation must use the runner;
-do not invoke engines directly or change host settings. The one-shot bootstrap
+see the validation note in ADR 0026 and `.audit/runs.log`. Peer review of
+`34d7c32` reported findings; the changed runner has no new live evidence yet.
+Follow the [current approval gate](../../AGENTS.md#container-boundary-round-2c).
+Every operation must use the runner; do not invoke engines directly or change
+host settings. The one-shot bootstrap
 approval granted no retries and no waiver for the later toolchain findings.
 
 After approval, the first validation command is:
@@ -22,7 +23,7 @@ parser directives and `FROM` options are refused; use plain `FROM image [AS stag
 This pin check does not replace the dependency maintenance review. Both builds run under the
 fixed user-scope budget. There are no package installs in this recipe. Missing
 delegation or any failed proof stops execution; report it instead of retrying
-with weaker flags. Another attempt needs approval while bootstrap is open.
+with weaker flags. For another attempt, follow the approval gate linked above.
 
 Review the one-line `.audit/runs.log` record. A PASS requires host proof, exit
 zero and successful cleanup. Only `dirty=no` on committed source counts as

@@ -118,3 +118,15 @@ Independent peer review, command-policy adapters, CI artifact upload, bulk
 failed-run cleanup and application toolchain adoption remain pending. This
 single recipe does not establish support for other images, architectures,
 Forgejo workflows or generated repository checks.
+
+## Approval-gate clarification — 2026-11-09
+
+The original status line's “implementation not live-validated” predates the
+successful single invocation recorded above. Peer review of `34d7c32` has now
+identified F1–F9; the earlier statement that review is pending is historical.
+The round-2d changes require new live evidence and an exact-commit peer review.
+The current approval-gate decision is stated only in
+[AGENTS.md, Container boundary](../../AGENTS.md#container-boundary-round-2c);
+that decision supersedes this ADR's earlier acceptance/approval wording.
+The prior PASS covers its recorded revision only. It grants no approval for a
+round-2d invocation, retry or general toolchain use.

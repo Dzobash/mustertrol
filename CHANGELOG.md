@@ -10,7 +10,9 @@ release process are approved.
 - Add a fixed rootless Podman runner candidate with limited build scopes,
   host-read runtime proof, shared worktree budget and audit ledger.
 - Disable direct-engine Copier commands pending audited supply-chain recipes.
-  Live bootstrap validation and independent peer review remain pending.
+  One bootstrap invocation passed on `404cc62`; peer review of `34d7c32`
+  reported findings. See the [current approval gate](AGENTS.md#container-boundary-round-2c)
+  and ADR 0026's dated clarification; new runner changes need new evidence.
 
 ### Added
 

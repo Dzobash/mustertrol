@@ -20,13 +20,15 @@ Co-Authored-By trailer. Check the diff for private data before each commit
 and push; never bypass a hook or open its external personal-pattern list.
 
 Rootless Podman only. Every pull, build and run belongs to the one audited
-runner in ADR 0026. Until live validation establishes that it works, ask the
-owner before each pull, each build and each run, naming the image and purpose.
-Afterwards use only `make container-run RECIPE=<name> AGENT=<model>`.
+runner in ADR 0026. Owner decision, 2026-11-09: approval for each pull, each
+build and each run stays required until F1 and F2 are fixed and that commit has
+a clean review; the owner then closes the gate in writing. Name the image and
+purpose in each approval request. Afterwards use only
+`make container-run RECIPE=<name> AGENT=<model>`.
 Typed docker/podman/buildah, rootful engines, wrapper bypasses and host installs
 are forbidden. A missing capability fails; never weaken a limit or change
 host settings. The legacy Copier entry points are disabled during bootstrap.
-Tests with fake engines do not close the live-validation gate. Tool command
+Tests with fake engines do not close this approval gate. Tool command
 adapters and CI audit upload are not implemented at this checkpoint.
 
 ## Plan
