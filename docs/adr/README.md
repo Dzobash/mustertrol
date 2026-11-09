@@ -6,29 +6,32 @@ changed decisions get a new superseding ADR. Proposed is not permission.
 Opt-outs name the standard, reason, owner role, compensating control and review
 date. Sources in this directory record what was checked, not live capability.
 
-- [0001: Separate standards, patterns and choices](0001-three-content-kinds.md) — Accepted
-- [0002: Compose core, one profile and stacks](0002-template-layers.md) — Accepted
-- [0003: Use make, mise and pre-commit](0003-quality-gate.md) — Accepted
-- [0004: Raise maturity explicitly](0004-maturity.md) — Accepted
-- [0005: Review every exact commit locally before push](0005-local-review.md) — Accepted
-- [0006: Fail closed for missing personal patterns](0006-tier-two.md) — Accepted
+- [0001: Separate standards, patterns and choices](0001-three-content-kinds.md) — Superseded in stated scope by 0027; other decisions retained
+- [0002: Compose core, one profile and stacks](0002-template-layers.md) — Superseded in stated scope by 0028 and 0029; other decisions retained
+- [0003: Use make, mise and pre-commit](0003-quality-gate.md) — Superseded in stated scope by 0024 (hooks), 0029 (template tooling); other decisions retained
+- [0004: Raise maturity explicitly](0004-maturity.md) — Superseded in stated scope by 0029 (starter activation only); other decisions retained
+- [0005: Review every exact commit locally before push](0005-local-review.md) — Superseded in stated scope by 0027 (consumer timing only); other decisions retained
+- [0006: Fail closed for missing personal patterns](0006-tier-two.md) — Superseded in stated scope by 0027 (starter initialization and personal storage only); other decisions retained
 - [0007: Designate infrastructure data paths](0007-tier-three.md) — Accepted
 - [0008: Allow AI data recipients separately from tools](0008-ai-recipients.md) — Accepted
 - [0009: Ask where pipelines live](0009-pipeline-location.md) — Accepted
-- [0010: Separate forge from visibility](0010-forges.md) — Accepted
-- [0011: Review template updates as changes](0011-updates.md) — Accepted
+- [0010: Separate forge from visibility](0010-forges.md) — Superseded in stated scope by 0029 (v1 forge matrix); other decisions retained
+- [0011: Review template updates as changes](0011-updates.md) — Superseded in stated scope by 0028 (update mechanism); other decisions retained
 - [0012: Use forge-appropriate dependency automation](0012-dependency-updates.md) — Accepted
 - [0013: Keep release evidence portable](0013-portable-artifacts.md) — Accepted
-- [0014: Offer visual identity as an optional module](0014-visual-identity.md) — Accepted
+- [0014: Offer visual identity as an optional module](0014-visual-identity.md) — Superseded in stated scope by 0029 (v1 module delivery); other decisions retained
 - [0015: Choose the source and asset licences](0015-licence.md) — Proposed
 - [0016: Choose a mustertrol identity](0016-mustertrol-identity.md) — Proposed
 - [0017: Keep supplied design material out of distribution](0017-implementation-boundary.md) — Accepted
-- [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Superseded in part by 0026 (direct engine and external target mounts)
+- [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Superseded in stated scope by 0028 (creation); 0026 (development runner); other decisions retained
 - [0019: Choose the disclosure route](0019-security-contact.md) — Proposed
 - [0020: Keep this build free of infrastructure spend](0020-no-spend-build.md) — Accepted
-- [0021: Apply risk-scaled dependency trust](0021-dependency-trust.md) — Accepted
+- [0021: Apply risk-scaled dependency trust](0021-dependency-trust.md) — Superseded in stated scope by 0027 (consumer scheduled scan only); other decisions retained
 - [0022: Keep rules only in AGENTS.md](0022-instruction-sources.md) — Accepted
-- [0023: Use native forge security](0023-forge-native-security.md) — Accepted
-- [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Accepted
+- [0023: Use native forge security](0023-forge-native-security.md) — Superseded in stated scope by 0027 (consumer scheduled scan only); other decisions retained
+- [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Superseded in stated scope by 0029 (template tooling only); other decisions retained
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
 - [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d fix review pending; [approval gate](../../AGENTS.md#container-boundary-round-2c)
+- [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Accepted
+- [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
+- [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Accepted
