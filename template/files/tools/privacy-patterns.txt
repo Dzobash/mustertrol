@@ -1,0 +1,12 @@
+# Personal-data patterns: user-managed literal values, one per line.
+# This file belongs outside every repository. Agents must never open or fill it.
+# Remove the leading comment marker only after replacing an example yourself.
+# A file with only comments warns on every scan; examples protect no real data.
+# Full name: Example Person
+# Username or account name: example-user
+# E-mail address: person@example.com
+# Home path: /home/you
+# Host and device names: workstation.home.arpa
+# Phone number: replace with your own number
+# Employer or client names: Example Organisation
+# Add any other identifying values; prefer specific literals to common words.

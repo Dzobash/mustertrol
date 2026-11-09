@@ -54,6 +54,19 @@ class PrivacyTests(unittest.TestCase):
         initialize(fresh, self.root)
         self.assertEqual(fresh.stat().st_mode & 0o777, 0o600)
 
+    def test_starter_is_commented_and_warns_on_every_scan(self):
+        fresh = self.base / "starter.txt"
+        initialize(fresh, self.root)
+        text = fresh.read_text()
+        self.assertTrue(all(line.startswith("#") for line in text.splitlines()))
+        for category in ("Full name", "Username", "E-mail", "Home path", "Host and device", "Phone", "Employer or client"):
+            self.assertIn(category, text)
+        for _ in range(2):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                scan(self.root, fresh, [self.file], self.config)
+            self.assertIn("WARNING: tier-2 file is empty", output.getvalue())
+
     def test_patterns_reject_repos_other_repos_and_symlinks(self):
         with self.assertRaises(ValueError):
             validate_external(self.root / "patterns.txt", self.root)

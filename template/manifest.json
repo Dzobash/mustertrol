@@ -280,6 +280,10 @@
     {
       "source": "files/tools/policy.py",
       "target": "tools/policy.py"
+    },
+    {
+      "source": "files/tools/privacy-patterns.txt",
+      "target": "tools/privacy-patterns.txt"
     }
   ],
   "tailored_files": [
