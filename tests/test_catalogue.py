@@ -25,6 +25,16 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             render(duplicate)
 
+    def test_activation_level_drift_and_path_escape_fail(self):
+        changed = copy.deepcopy(self.data)
+        changed["standards"][0]["level"] = 3
+        with self.assertRaisesRegex(ValueError, "activation"):
+            render(changed)
+        changed = copy.deepcopy(self.data)
+        changed["standards"][0]["path"] = "standards/../README.md"
+        with self.assertRaisesRegex(ValueError, "document missing"):
+            render(changed)
+
     def test_metadata_cannot_drift_from_standard_or_hide_a_profile(self):
         changed = copy.deepcopy(self.data)
         changed["standards"][0]["evidence"] = "Invented evidence"

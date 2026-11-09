@@ -13,3 +13,5 @@
 [Known issues](reference/known-issues.md)
 
 [Kickoff guide](../KICKOFF.md) is the human/AI interview sequence.
+
+[Round 2 evidence and remaining work](reference/round-2-status.md).

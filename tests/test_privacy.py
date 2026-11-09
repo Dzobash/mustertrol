@@ -83,10 +83,28 @@ class PrivacyTests(unittest.TestCase):
         self.patterns.touch()
         self.file.write_text("address = " + "10." + "23.45.67\n")
         self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
-        (self.root / "decision.md").write_text("Accept `sample.txt` as inventory.")
+        (self.root / "decision.md").write_text("Status: Accepted\nAccept `sample.txt` as inventory.")
         scan(self.root, self.patterns, [self.file], self.config)
         self.config["tier3_files"] = ["*.txt"]
         with self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [self.file], self.config)
+
+    def test_invalid_visibility_cannot_downgrade_to_private(self):
+        self.patterns.touch()
+        self.config["visibility"] = "typo"
+        with self.assertRaisesRegex(ValueError, "visibility"):
+            scan(self.root, self.patterns, [self.file], self.config)
+
+    def test_fifo_cannot_block_scanner(self):
+        os.mkfifo(self.patterns)
+        with self.assertRaisesRegex(ValueError, "regular"):
+            scan(self.root, self.patterns, [self.file], self.config)
+
+    def test_proposed_adr_cannot_exempt_inventory(self):
+        self.patterns.touch()
+        self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
+        (self.root / "decision.md").write_text("Status: Proposed\nAccept `sample.txt`.")
+        with self.assertRaisesRegex(ValueError, "accepted"):
             scan(self.root, self.patterns, [self.file], self.config)
 
     def test_documentation_values_allowed(self):

@@ -78,9 +78,11 @@ def site_values(text):
 
 
 def scan(root, path, files, config):
+    if config.get("visibility") not in {"public", "private"}:
+        raise ValueError("visibility must be public or private; refusing to weaken privacy")
     path = validate_external(path, root)
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         raise ValueError("tier 2 NOT RUN: external pattern file missing; run make privacy-init") from None
     with os.fdopen(fd) as stream:
@@ -94,7 +96,12 @@ def scan(root, path, files, config):
         adr = config.get("tier3_adr")
         if not adr or not (root / adr).is_file():
             raise ValueError("tier-3 files need an ADR")
-        record = (root / adr).read_text()
+        adr_path = (root / adr).resolve()
+        if not adr_path.is_relative_to(root.resolve()):
+            raise ValueError("tier-3 ADR must be inside the repository")
+        record = adr_path.read_text()
+        if "Status: Accepted" not in record:
+            raise ValueError("tier-3 exemption requires an accepted repository ADR")
         for name in designated:
             if Path(name).is_absolute() or ".." in Path(name).parts or any(c in name for c in "*?[") or f"`{name}`" not in record:
                 raise ValueError("tier-3 file must be an exact path named in the ADR")
