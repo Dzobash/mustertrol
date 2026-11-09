@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "template_version": "round-2e-v1",
+  "platforms": {
+    "tested": [
+      "linux"
+    ],
+    "untested": [
+      "macos"
+    ],
+    "unsupported": [
+      "windows"
+    ]
+  },
+  "required_answers": [
+    "purpose",
+    "forge",
+    "visibility",
+    "ai_tools"
+  ],
+  "recommendations": {
+    "profile": "from output",
+    "maturity": 1,
+    "autonomy": "normal",
+    "main_workflow": "branch-owner",
+    "review_timing": "before-push",
+    "reviewers": 1,
+    "container_engine": "rootless-podman",
+    "container_runner": false,
+    "task_runner": "make",
+    "hook": "plain-git",
+    "pin_file": "mise.toml",
+    "secret_scanner": "gitleaks-existing-checkpoint",
+    "dependency_updates": "by forge",
+    "scheduled_scan": "forge-job-if-available",
+    "pipeline_location": "this-repository",
+    "tool_memory": "off"
+  },
+  "unresolved": [
+    "licence",
+    "visual_identity",
+    "tier3_files",
+    "tier2_path",
+    "ai_data_allowlist"
+  ],
+  "files": [
+    {
+      "source": "files/.claude/settings.json",
+      "target": ".claude/settings.json",
+      "when": {
+        "ai_tools_contains": "claude"
+      }
+    },
+    {
+      "source": "files/.githooks/commit-msg",
+      "target": ".githooks/commit-msg"
+    },
+    {
+      "source": "files/.githooks/pre-commit",
+      "target": ".githooks/pre-commit"
+    },
+    {
+      "source": "files/.githooks/pre-push",
+      "target": ".githooks/pre-push"
+    },
+    {
+      "source": "files/.gitignore",
+      "target": ".gitignore"
+    },
+    {
+      "source": "files/.gitleaks.toml",
+      "target": ".gitleaks.toml"
+    },
+    {
+      "source": "files/AGENTS.md",
+      "target": "AGENTS.md"
+    },
+    {
+      "source": "files/CLAUDE.md",
+      "target": "CLAUDE.md",
+      "when": {
+        "ai_tools_contains": "claude"
+      }
+    },
+    {
+      "source": "files/GEMINI.md",
+      "target": "GEMINI.md",
+      "when": {
+        "ai_tools_contains": "gemini"
+      }
+    },
+    {
+      "source": "files/Makefile",
+      "target": "Makefile"
+    },
+    {
+      "source": "files/docs/adr/template.md",
+      "target": "docs/adr/template.md"
+    },
+    {
+      "source": "files/docs/reference/checks.md",
+      "target": "docs/reference/checks.md"
+    },
+    {
+      "source": "files/docs/reference/standards.md",
+      "target": "docs/reference/standards.md"
+    },
+    {
+      "source": "files/mise.toml",
+      "target": "mise.toml"
+    },
+    {
+      "source": "files/tools/check.py",
+      "target": "tools/check.py"
+    },
+    {
+      "source": "files/tools/commitlint.py",
+      "target": "tools/commitlint.py"
+    },
+    {
+      "source": "files/tools/files.py",
+      "target": "tools/files.py"
+    },
+    {
+      "source": "files/tools/instructions.py",
+      "target": "tools/instructions.py"
+    },
+    {
+      "source": "files/tools/privacy.py",
+      "target": "tools/privacy.py"
+    }
+  ],
+  "tailored_files": [
+    "project.json",
+    "README.md",
+    "docs/adr/README.md",
+    "docs/adr/0001-kickoff.md",
+    "docs/requirements.md",
+    "tools/project_checks.py"
+  ],
+  "forged_files": "Tailor CI and native security only if a forge is selected; no fixed forge files or stacks."
+}
