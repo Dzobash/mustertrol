@@ -276,6 +276,10 @@
     {
       "source": "files/PLAYBOOK.md",
       "target": "PLAYBOOK.md"
+    },
+    {
+      "source": "files/tools/policy.py",
+      "target": "tools/policy.py"
     }
   ],
   "tailored_files": [

@@ -12,6 +12,7 @@ from instructions import check as instruction_check
 from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
+from policy import validate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -84,6 +85,7 @@ def history():
 def main():
     files = source_files(ROOT)
     config = json.loads((ROOT / "project.json").read_text())
+    validate(config)
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
     if config.get("visibility") not in {"public", "private"}:

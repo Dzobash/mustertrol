@@ -1,0 +1,53 @@
+import copy
+import importlib.util
+import unittest
+from pathlib import Path
+
+path = Path(__file__).resolve().parents[1] / 'template/files/tools/policy.py'
+spec = importlib.util.spec_from_file_location('template_policy', path)
+policy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(policy)
+
+
+def answers():
+    return dict(purpose='A documentation project', forge='none', visibility='private',
+                profile='docs', autonomy='normal', main_workflow='branch-owner',
+                review_timing='before-push', reviewers=1, container_engine='none',
+                container_runner=False, tool_memory='off', ai_tools=[],
+                ai_data_allowlist=[], ai_recipients={}, maturity=1,
+                template_version='round-2e-v1', answers_confirmed=True)
+
+
+class TemplatePolicyTests(unittest.TestCase):
+    def test_autonomy_never_selects_merge_workflow(self):
+        for autonomy in ('strict', 'normal', 'full-auto'):
+            for workflow in ('branch-owner', 'branch-agent', 'direct-main'):
+                config = answers()
+                config.update(autonomy=autonomy, main_workflow=workflow)
+                policy.validate(config)
+
+    def test_bad_or_unconfirmed_choices_refuse(self):
+        for key, value in (('autonomy', 'guess'), ('main_workflow', None),
+                           ('reviewers', 0), ('answers_confirmed', False),
+                           ('container_runner', True), ('visibility', 'guess')):
+            config = answers()
+            config[key] = value
+            with self.assertRaises(ValueError):
+                policy.validate(config)
+
+    def test_ai_tool_names_do_not_grant_data_permission(self):
+        config = answers()
+        config['ai_tools'] = ['example-tool']
+        with self.assertRaises(ValueError):
+            policy.validate(config)
+        config['ai_recipients'] = {'example-tool': 'https://example.com/ai'}
+        with self.assertRaises(ValueError):
+            policy.validate(config)
+        config['ai_data_allowlist'] = ['https://example.com/ai']
+        policy.validate(config)
+
+    def test_skeleton_is_short_and_independent_of_answers(self):
+        text = (path.parents[1] / 'AGENTS.md').read_text()
+        self.assertLess(len(text.splitlines()), 150)
+        self.assertIn('including under full auto', text)
+        self.assertNotIn('never Docker', text)
