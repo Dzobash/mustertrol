@@ -11,3 +11,4 @@ release process are approved.
 - A local quality gate and fail-closed privacy scanner.
 - All 26 owner standards plus process/privacy/update/accessibility/identity standards.
 - Machine-readable catalogue, generated overview drift checks and optional patterns.
+- Kickoff discovery, cost/exit-cost comparisons, owner decisions and generation guardrails.

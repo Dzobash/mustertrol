@@ -19,7 +19,7 @@ follow the same [bootstrap how-to](docs/how-to/bootstrap.md).
    [mise](https://mise.jdx.dev/getting-started.html), then run `mise install`
    against its reviewed tool pins. Do not install Python packages on the host.
 2. Obtain a local mustertrol clone from the owner. Read the licence status and
-   [kickoff flow](docs/how-to/bootstrap.md#decide-before-generating).
+   [kickoff guide](KICKOFF.md).
 3. Build the locked Copier image locally with `./mustertrol image-build`.
    The wrapper records the image's immutable local ID outside the repository;
    it never pulls a mutable runtime tag.

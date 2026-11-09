@@ -11,3 +11,5 @@
 
 [Standards playbook](../PLAYBOOK.md) · [Patterns](../PATTERNS.md) ·
 [Known issues](reference/known-issues.md)
+
+[Kickoff guide](../KICKOFF.md) is the human/AI interview sequence.
