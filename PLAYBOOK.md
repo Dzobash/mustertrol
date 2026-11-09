@@ -7,10 +7,12 @@ standard outcome --> optional patterns --> owner ADR --> repository evidence
 ```
 
 Levels: 1 at first commit; 2 before release/deploy; 3 before others rely on it.
-Each standard has a level-1 starting duty; heavier evidence activates later.
+Six starter standards are active; all others are available, activated only by user ADR.
 Human checks are named, never disguised as automated passes.
 
 ## [STD-01: Structured logging](standards/01-structured-logging.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -22,6 +24,8 @@ Declare whether this repo emits operational logs; document fixed messages and na
 
 ## [STD-02: Documentation](standards/02-documentation.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Keep plain Markdown in Diátaxis groups; add a text diagram when it explains a flow.
@@ -31,6 +35,8 @@ Keep plain Markdown in Diátaxis groups; add a text diagram when it explains a f
 **Evidence:** Formatting and local link targets automatically; document usefulness and diagram applicability reviewed by a human.
 
 ## [STD-03: Architecture decisions](standards/03-architecture-decisions.md)
+
+Starter status: **active**.
 
 Activation level: **1**.
 
@@ -42,6 +48,8 @@ Record one decision per ADR with context, alternatives, consequences and status;
 
 ## [STD-04: Stable requirements](standards/04-stable-requirements.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Use stable IDs, RFC 2119 obligations and a glossary; withdraw IDs rather than reusing them.
@@ -51,6 +59,8 @@ Use stable IDs, RFC 2119 obligations and a glossary; withdraw IDs rather than re
 **Evidence:** Human ID/trace review at L1; trace-index automation can check links at L2.
 
 ## [STD-05: Last known good](standards/05-last-known-good.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -62,6 +72,8 @@ For each write boundary, state validation and the safe behavior when validation 
 
 ## [STD-06: Regression evidence](standards/06-regression-evidence.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 A fix MUST include a check that fails without it, or an ADR explaining why automation is infeasible.
@@ -71,6 +83,8 @@ A fix MUST include a check that fails without it, or an ADR explaining why autom
 **Evidence:** Review requires reproduction and before/after result; privacy tests demonstrate this in mustertrol.
 
 ## [STD-07: Layered testing](standards/07-layered-testing.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -82,6 +96,8 @@ Document unit, integration and manual boundaries; use fakes where reality is una
 
 ## [STD-08: Change verification](standards/08-change-verification.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Run the smoke set and checks for affected requirement IDs; record what was not tested.
@@ -91,6 +107,8 @@ Run the smoke set and checks for affected requirement IDs; record what was not t
 **Evidence:** Human change-to-requirement mapping plus smoke command output.
 
 ## [STD-09: Audited risky actions](standards/09-audited-risky-actions.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -102,6 +120,8 @@ List risky actions and route them through one reviewed entry point with allowlis
 
 ## [STD-10: Supply chain](standards/10-supply-chain.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Pin tools and dependencies; document licences/provenance and the path for updates. No unaudited host Python bootstrap.
@@ -111,6 +131,8 @@ Pin tools and dependencies; document licences/provenance and the path for update
 **Evidence:** Pins/hashed bootstrap lock inspected at L1; SBOM, vulnerability and licence tools before release. Hashes alone do not establish safety.
 
 ## [STD-11: Change and maintenance process](standards/11-change-and-maintenance-process.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -122,6 +144,8 @@ Track bug/backlog/upstream issue types, known issues and an Unreleased changelog
 
 ## [STD-12: Reliability targets](standards/12-reliability-targets.md)
 
+Starter status: **available**.
+
 Activation level: **2**.
 
 Record applicability and identify the important user journeys; no invented SLO.
@@ -131,6 +155,8 @@ Record applicability and identify the important user journeys; no invented SLO.
 **Evidence:** L1 human applicability review; L2 measurement query and alert fixtures; L3 budget review.
 
 ## [STD-13: Alerts as code](standards/13-alerts-as-code.md)
+
+Starter status: **available**.
 
 Activation level: **2**.
 
@@ -142,6 +168,8 @@ Record whether the repository owns operational alerts.
 
 ## [STD-14: Tested restores](standards/14-tested-restores.md)
 
+Starter status: **available**.
+
 Activation level: **2**.
 
 Inventory irreplaceable state and identify whether backup/restore applies.
@@ -151,6 +179,8 @@ Inventory irreplaceable state and identify whether backup/restore applies.
 **Evidence:** Human state inventory; restore run record with exact version, RPO/RTO measurements and untested limits. No backup counts from configuration alone.
 
 ## [STD-15: Policy as code](standards/15-policy-as-code.md)
+
+Starter status: **active**.
 
 Activation level: **1**.
 
@@ -162,6 +192,8 @@ One make check entry point; failures do not become warnings without an ADR. Keep
 
 ## [STD-16: Build once](standards/16-build-once.md)
 
+Starter status: **available**.
+
 Activation level: **2**.
 
 Document which artifacts or plans will be promoted, or why this does not apply.
@@ -171,6 +203,8 @@ Document which artifacts or plans will be promoted, or why this does not apply.
 **Evidence:** Human artifact-flow review; deploy pipeline/digest or plan checks before deployment.
 
 ## [STD-17: Drift detection](standards/17-drift-detection.md)
+
+Starter status: **available**.
 
 Activation level: **2**.
 
@@ -182,15 +216,19 @@ Identify external state and the owner of drift checks, or record non-applicabili
 
 ## [STD-18: Pinned tooling](standards/18-pinned-tooling.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
-Pin tool versions in mise.toml; fail loudly when a required tool is unavailable. Bootstrap image base and Python closure are immutable.
+Pin tool versions in mise.toml; fail loudly when a required tool is unavailable.
 
 2: verify lockfiles, checksums and reproducible outputs. 3: periodically test clean-machine bootstrap.
 
-**Evidence:** Exact gitleaks version check; human review of mise/lock alignment now; broad tool drift automation planned.
+**Evidence:** Exact scanner version check; human review of pins; broad tool drift automation is project-specific.
 
 ## [STD-19: Threat model](standards/19-threat-model.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -202,6 +240,8 @@ Keep a lightweight asset/threat/mitigation/residual-risk table. Update decisions
 
 ## [STD-20: Incident process](standards/20-incident-process.md)
 
+Starter status: **available**.
+
 Activation level: **2**.
 
 State whether this repository has an operational incident responsibility.
@@ -211,6 +251,8 @@ State whether this repository has an operational incident responsibility.
 **Evidence:** Human applicability and process review; exercise records and issue links later.
 
 ## [STD-21: Code ownership](standards/21-code-ownership.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -222,6 +264,8 @@ Name ownership roles without inventing people; select the forge-specific CODEOWN
 
 ## [STD-22: Dependency maintenance](standards/22-dependency-maintenance.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Choose a forge-appropriate update bot and group changes for review; track EOL of languages, infra and the updater.
@@ -231,6 +275,8 @@ Choose a forge-appropriate update bot and group changes for review; track EOL of
 **Evidence:** Human bot/config review; scheduled dry-run in an isolated environment before claiming it works.
 
 ## [STD-23: Secret lifecycle](standards/23-secret-lifecycle.md)
+
+Starter status: **available**.
 
 Activation level: **1**.
 
@@ -242,15 +288,19 @@ Keep secrets out of git; inventory secret purpose/owner role and planned lifecyc
 
 ## [STD-24: Cost control](standards/24-cost-control.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
-Record a budget decision, including an explicit no-spend ADR for homelab work.
+Record a budget decision, including no spend when appropriate.
 
 2: alert before exceeding a budget; include retention and egress. 3: review actuals and exercise alerts.
 
 **Evidence:** Human budget ADR at L1; alert fixture and bill/export review at L2/3.
 
 ## [STD-25: Repository security posture](standards/25-repository-security-posture.md)
+
+Starter status: **available**.
 
 Activation level: **2**.
 
@@ -262,6 +312,8 @@ List applicable repository security controls and their evidence limits.
 
 ## [STD-26: Game days](standards/26-game-days.md)
 
+Starter status: **available**.
+
 Activation level: **3**.
 
 Identify whether there is a deployed system and who may authorize exercises.
@@ -272,15 +324,19 @@ Identify whether there is a deployed system and who may authorize exercises.
 
 ## [STD-27: Delivery workflow](standards/27-delivery-workflow.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
-Use typed branches, Conventional Commits, small coherent changes and exact-commit local independent review before every push, any visibility.
+Follow the chosen autonomy and branch/merge workflow; use Conventional Commits and small coherent changes. Review timing is a separate kickoff choice.
 
-2: draft PRs until ready and squash merge. 3: periodically audit records and protections.
+2: use pull requests only with a forge and follow the chosen merge method. 3: audit review records and protections.
 
-**Evidence:** Commit history lint; human exact-SHA review record and owner publication authorization. A push cannot be safely guaranteed by advisory files.
+**Evidence:** Commit history lint; human verification of the chosen workflow. Advisory files cannot guarantee enforcement.
 
 ## [STD-28: Privacy](standards/28-privacy.md)
+
+Starter status: **active**.
 
 Activation level: **1**.
 
@@ -292,15 +348,19 @@ Enforce secret scanning and external personal-pattern scanning; missing fails, e
 
 ## [STD-29: Template lifecycle](standards/29-template-lifecycle.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Record template revision and file ownership; updates are separate reviewed changes with explicit skip paths.
 
 2: test update/owner-file survival and conflicts per release. 3: track template lag and migrations.
 
-**Evidence:** L1 human ownership plan; executable update round-trip must pass before claiming Copier updates shipped.
+**Evidence:** Human ownership plan; record template version and answers; no automated update route is shipped.
 
 ## [STD-30: Accessible public interfaces](standards/30-accessible-public-interfaces.md)
+
+Starter status: **available**.
 
 Activation level: **2**.
 
@@ -312,6 +372,8 @@ Record whether there is a public UI and capture content/asset provenance.
 
 ## [STD-31: Visual identity](standards/31-visual-identity.md)
 
+Starter status: **available**.
+
 Activation level: **1**.
 
 Ask now/later/never for a public face; do not generate a brand without exploration and an owner ADR.
@@ -322,10 +384,36 @@ Ask now/later/never for a public face; do not generate a brand without explorati
 
 ## [STD-32: Dependency trust](standards/32-dependency-trust.md)
 
+Starter status: **active**.
+
 Activation level: **1**.
 
-Use pinned, hash-locked dependencies and automatic transitive vulnerability scans in make check and CI; review maintenance of direct dependencies before recommending or changing them.
+Pin tools and dependencies, keep applicable hashed locks and scan transitives; check direct dependency maintenance before recommendation or change.
 
-2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the scheduled local scan.
+2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the chosen scheduled scan.
 
-**Evidence:** Lockfile scans and reviewed update PRs; source-backed maintenance ADRs; scheduled scan records distinguish pass, fail and not run. Missing scan evidence blocks readiness.
+**Evidence:** Version checks, lockfile scans and source-backed maintenance ADRs. Missing evidence is NOT RUN, never a pass.
+
+## [STD-33: Independent review](standards/33-independent-review.md)
+
+Starter status: **active**.
+
+Activation level: **1**.
+
+Every change is reviewed by someone other than its author on an exact commit. Use a different allowed provider when available, otherwise a fresh session without prior chat, recorded as weaker. Fixes need a new commit and review.
+
+2: retain release evidence with its limits. 3: audit evidence and unresolved gaps.
+
+**Evidence:** Human record: reviewer, provider, SHA, findings, executed and unrun checks. Timing and reviewer count follow confirmed answers.
+
+## [STD-34: Honest check results](standards/34-honest-check-results.md)
+
+Starter status: **active**.
+
+Activation level: **1**.
+
+Report executed checks as PASS or FAIL; unavailable or unexecuted checks are NOT RUN. Never weaken a refusal or claim runtime evidence from static checks.
+
+2: retain release evidence with its limits. 3: audit evidence and unresolved gaps.
+
+**Evidence:** Human evidence review plus negative tests proving missing prerequisites refuse success.

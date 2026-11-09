@@ -6,8 +6,10 @@ Make a fixed fault hard to reintroduce.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** A fix MUST include a check that fails without it, or an ADR explaining why automation is infeasible.
 - **Later readiness:** 2: highest-risk faults need integration evidence. 3: production signals protect critical failure modes.

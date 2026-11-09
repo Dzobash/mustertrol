@@ -13,7 +13,8 @@
       ],
       "level_1": "Declare whether this repo emits operational logs; document fixed messages and named attributes if it does.",
       "later": "2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.",
-      "evidence": "Human log-contract review at L1; attribute schema/fixture tests at L2; collector smoke at L3."
+      "evidence": "Human log-contract review at L1; attribute schema/fixture tests at L2; collector smoke at L3.",
+      "starter_status": "available"
     },
     {
       "id": "STD-02",
@@ -27,7 +28,8 @@
       ],
       "level_1": "Keep plain Markdown in Di\u00e1taxis groups; add a text diagram when it explains a flow.",
       "later": "2: Add deployable runbooks, architecture, inventory and change procedures. 3: exercise them with another operator.",
-      "evidence": "Formatting and local link targets automatically; document usefulness and diagram applicability reviewed by a human."
+      "evidence": "Formatting and local link targets automatically; document usefulness and diagram applicability reviewed by a human.",
+      "starter_status": "available"
     },
     {
       "id": "STD-03",
@@ -41,7 +43,8 @@
       ],
       "level_1": "Record one decision per ADR with context, alternatives, consequences and status; unresolved choices remain Proposed.",
       "later": "2: supersede changed decisions without rewriting history. 3: review opt-outs on their review dates.",
-      "evidence": "ADR section/status check planned; human checks immutable intent, ownership and alternatives."
+      "evidence": "ADR section/status check planned; human checks immutable intent, ownership and alternatives.",
+      "starter_status": "active"
     },
     {
       "id": "STD-04",
@@ -55,7 +58,8 @@
       ],
       "level_1": "Use stable IDs, RFC 2119 obligations and a glossary; withdraw IDs rather than reusing them.",
       "later": "2: trace changed IDs through commits, automated checks and manual cases. 3: audit trace coverage.",
-      "evidence": "Human ID/trace review at L1; trace-index automation can check links at L2."
+      "evidence": "Human ID/trace review at L1; trace-index automation can check links at L2.",
+      "starter_status": "available"
     },
     {
       "id": "STD-05",
@@ -69,7 +73,8 @@
       ],
       "level_1": "For each write boundary, state validation and the safe behavior when validation fails.",
       "later": "2: prove invalid input causes no write and preserves the running version. 3: test recovery under partial failure.",
-      "evidence": "Human write-boundary review at L1; negative regression tests at L2."
+      "evidence": "Human write-boundary review at L1; negative regression tests at L2.",
+      "starter_status": "available"
     },
     {
       "id": "STD-06",
@@ -83,7 +88,8 @@
       ],
       "level_1": "A fix MUST include a check that fails without it, or an ADR explaining why automation is infeasible.",
       "later": "2: highest-risk faults need integration evidence. 3: production signals protect critical failure modes.",
-      "evidence": "Review requires reproduction and before/after result; privacy tests demonstrate this in mustertrol."
+      "evidence": "Review requires reproduction and before/after result; privacy tests demonstrate this in mustertrol.",
+      "starter_status": "available"
     },
     {
       "id": "STD-07",
@@ -97,7 +103,8 @@
       ],
       "level_1": "Document unit, integration and manual boundaries; use fakes where reality is unavailable; state unrun checks.",
       "later": "2: set justified coverage floors and risk-ordered manual cases with run records. 3: validate realistic failure/recovery.",
-      "evidence": "Local test runner plus human strategy/run-record review; no coverage target invented by the template."
+      "evidence": "Local test runner plus human strategy/run-record review; no coverage target invented by the template.",
+      "starter_status": "available"
     },
     {
       "id": "STD-08",
@@ -111,7 +118,8 @@
       ],
       "level_1": "Run the smoke set and checks for affected requirement IDs; record what was not tested.",
       "later": "2: retain reproducible run records per candidate. 3: validate rollback and recovery with operations owners.",
-      "evidence": "Human change-to-requirement mapping plus smoke command output."
+      "evidence": "Human change-to-requirement mapping plus smoke command output.",
+      "starter_status": "available"
     },
     {
       "id": "STD-09",
@@ -125,7 +133,8 @@
       ],
       "level_1": "List risky actions and route them through one reviewed entry point with allowlists; no production credentials for agents.",
       "later": "2: validate arguments and retain redacted audit records. 3: test break-glass paths and credential boundaries.",
-      "evidence": "Policy review at L1; negative argument/audit tests at L2; live authorization checks at L3."
+      "evidence": "Policy review at L1; negative argument/audit tests at L2; live authorization checks at L3.",
+      "starter_status": "available"
     },
     {
       "id": "STD-10",
@@ -139,7 +148,8 @@
       ],
       "level_1": "Pin tools and dependencies; document licences/provenance and the path for updates. No unaudited host Python bootstrap.",
       "later": "2: block known vulnerabilities by an ADR-reviewed policy; produce checksums, SBOM and signed provenance. 3: verify promoted artifact evidence.",
-      "evidence": "Pins/hashed bootstrap lock inspected at L1; SBOM, vulnerability and licence tools before release. Hashes alone do not establish safety."
+      "evidence": "Pins/hashed bootstrap lock inspected at L1; SBOM, vulnerability and licence tools before release. Hashes alone do not establish safety.",
+      "starter_status": "available"
     },
     {
       "id": "STD-11",
@@ -153,7 +163,8 @@
       ],
       "level_1": "Track bug/backlog/upstream issue types, known issues and an Unreleased changelog; separate core logic from I/O. Upstream workarounds need a tested ADR exception with owner and removal condition.",
       "later": "2: apply SemVer to released software/modules; infrastructure changelog describes system changes. 3: maintain support/EOL policy.",
-      "evidence": "History/Conventional Commit check plus human issue/changelog and architecture review. Forge issue automation comes later."
+      "evidence": "History/Conventional Commit check plus human issue/changelog and architecture review. Forge issue automation comes later.",
+      "starter_status": "available"
     },
     {
       "id": "STD-12",
@@ -167,7 +178,8 @@
       ],
       "level_1": "Record applicability and identify the important user journeys; no invented SLO.",
       "later": "2: express SLOs as requirements, measure them and define an error budget. 3: use budget policy to govern changes.",
-      "evidence": "L1 human applicability review; L2 measurement query and alert fixtures; L3 budget review."
+      "evidence": "L1 human applicability review; L2 measurement query and alert fixtures; L3 budget review.",
+      "starter_status": "available"
     },
     {
       "id": "STD-13",
@@ -181,7 +193,8 @@
       ],
       "level_1": "Record whether the repository owns operational alerts.",
       "later": "2: each alert names a requirement and runbook; keep rules in version control. 3: exercise notification and runbook.",
-      "evidence": "Human applicability review; rule lint/fixtures and link checks before deployment; live notification test later."
+      "evidence": "Human applicability review; rule lint/fixtures and link checks before deployment; live notification test later.",
+      "starter_status": "available"
     },
     {
       "id": "STD-14",
@@ -195,7 +208,8 @@
       ],
       "level_1": "Inventory irreplaceable state and identify whether backup/restore applies.",
       "later": "2: define RPO/RTO requirements and record a real restore test. 3: repeat on schedule and test loss of the normal control plane.",
-      "evidence": "Human state inventory; restore run record with exact version, RPO/RTO measurements and untested limits. No backup counts from configuration alone."
+      "evidence": "Human state inventory; restore run record with exact version, RPO/RTO measurements and untested limits. No backup counts from configuration alone.",
+      "starter_status": "available"
     },
     {
       "id": "STD-15",
@@ -209,7 +223,8 @@
       ],
       "level_1": "One make check entry point; failures do not become warnings without an ADR. Keep a check inventory with manual boundaries.",
       "later": "2: enforce higher-level checks before release/deploy. 3: audit exceptions and enforcement drift.",
-      "evidence": "Gate command, hook/CI command equality, drift checks and meaningful negative tests."
+      "evidence": "Gate command, hook/CI command equality, drift checks and meaningful negative tests.",
+      "starter_status": "active"
     },
     {
       "id": "STD-16",
@@ -223,7 +238,8 @@
       ],
       "level_1": "Document which artifacts or plans will be promoted, or why this does not apply.",
       "later": "2: promote one artifact digest; infrastructure applies the saved reviewed plan without re-planning. 3: verify provenance across environments.",
-      "evidence": "Human artifact-flow review; deploy pipeline/digest or plan checks before deployment."
+      "evidence": "Human artifact-flow review; deploy pipeline/digest or plan checks before deployment.",
+      "starter_status": "available"
     },
     {
       "id": "STD-17",
@@ -237,7 +253,8 @@
       ],
       "level_1": "Identify external state and the owner of drift checks, or record non-applicability.",
       "later": "2: schedule safe read-only comparisons and route findings. 3: test drift detection and avoid automatic destructive reconciliation.",
-      "evidence": "Human scope review, then scheduled check and injected disposable drift test."
+      "evidence": "Human scope review, then scheduled check and injected disposable drift test.",
+      "starter_status": "available"
     },
     {
       "id": "STD-18",
@@ -249,9 +266,10 @@
         "infrastructure",
         "docs"
       ],
-      "level_1": "Pin tool versions in mise.toml; fail loudly when a required tool is unavailable. Bootstrap image base and Python closure are immutable.",
+      "level_1": "Pin tool versions in mise.toml; fail loudly when a required tool is unavailable.",
       "later": "2: verify lockfiles, checksums and reproducible outputs. 3: periodically test clean-machine bootstrap.",
-      "evidence": "Exact gitleaks version check; human review of mise/lock alignment now; broad tool drift automation planned."
+      "evidence": "Exact scanner version check; human review of pins; broad tool drift automation is project-specific.",
+      "starter_status": "available"
     },
     {
       "id": "STD-19",
@@ -265,7 +283,8 @@
       ],
       "level_1": "Keep a lightweight asset/threat/mitigation/residual-risk table. Update decisions through ADRs.",
       "later": "2: verify critical credential and data boundaries. 3: review model after incidents and major trust changes.",
-      "evidence": "Human threat-model review; automated negative boundary tests where possible."
+      "evidence": "Human threat-model review; automated negative boundary tests where possible.",
+      "starter_status": "available"
     },
     {
       "id": "STD-20",
@@ -279,7 +298,8 @@
       ],
       "level_1": "State whether this repository has an operational incident responsibility.",
       "later": "2: define severity, roles, communication and blameless review; actions become issues. 3: exercise and improve the process.",
-      "evidence": "Human applicability and process review; exercise records and issue links later."
+      "evidence": "Human applicability and process review; exercise records and issue links later.",
+      "starter_status": "available"
     },
     {
       "id": "STD-21",
@@ -293,7 +313,8 @@
       ],
       "level_1": "Name ownership roles without inventing people; select the forge-specific CODEOWNERS location/syntax.",
       "later": "2: validate ownership coverage on the installed forge. 3: enforce reviews when two or more humans can supply them.",
-      "evidence": "Human role review at L1; live forge ownership/enforcement test at L2/3. A file existing is not proof."
+      "evidence": "Human role review at L1; live forge ownership/enforcement test at L2/3. A file existing is not proof.",
+      "starter_status": "available"
     },
     {
       "id": "STD-22",
@@ -307,7 +328,8 @@
       ],
       "level_1": "Choose a forge-appropriate update bot and group changes for review; track EOL of languages, infra and the updater.",
       "later": "2: verify bot scheduling and restricted credentials. 3: define response times for security/EOL updates.",
-      "evidence": "Human bot/config review; scheduled dry-run in an isolated environment before claiming it works."
+      "evidence": "Human bot/config review; scheduled dry-run in an isolated environment before claiming it works.",
+      "starter_status": "available"
     },
     {
       "id": "STD-23",
@@ -321,7 +343,8 @@
       ],
       "level_1": "Keep secrets out of git; inventory secret purpose/owner role and planned lifecycle without values.",
       "later": "2: expiry and rotation runbook for each secret; use OIDC only where installed forge capability is verified. 3: exercise rotation and revocation.",
-      "evidence": "Gitleaks blocks at L1; human lifecycle review; real non-production rotation/OIDC tests before operational use."
+      "evidence": "Gitleaks blocks at L1; human lifecycle review; real non-production rotation/OIDC tests before operational use.",
+      "starter_status": "available"
     },
     {
       "id": "STD-24",
@@ -333,9 +356,10 @@
         "infrastructure",
         "docs"
       ],
-      "level_1": "Record a budget decision, including an explicit no-spend ADR for homelab work.",
+      "level_1": "Record a budget decision, including no spend when appropriate.",
       "later": "2: alert before exceeding a budget; include retention and egress. 3: review actuals and exercise alerts.",
-      "evidence": "Human budget ADR at L1; alert fixture and bill/export review at L2/3."
+      "evidence": "Human budget ADR at L1; alert fixture and bill/export review at L2/3.",
+      "starter_status": "available"
     },
     {
       "id": "STD-25",
@@ -349,7 +373,8 @@
       ],
       "level_1": "List applicable repository security controls and their evidence limits.",
       "later": "2: advisory OpenSSF Scorecard only for public GitHub; use in-tree equivalent checks elsewhere. 3: review exceptions and settings drift.",
-      "evidence": "Human L1 checklist. Scorecard is advisory and forge/visibility gated; settings API/live enforcement checks later."
+      "evidence": "Human L1 checklist. Scorecard is advisory and forge/visibility gated; settings API/live enforcement checks later.",
+      "starter_status": "available"
     },
     {
       "id": "STD-26",
@@ -363,7 +388,8 @@
       ],
       "level_1": "Identify whether there is a deployed system and who may authorize exercises.",
       "later": "2: propose isolated failure scenarios and abort conditions. 3: exercise runbooks in test, record findings and follow-up issues.",
-      "evidence": "Human applicability at L1; authorized test-environment records at L3. Never run against production by default."
+      "evidence": "Human applicability at L1; authorized test-environment records at L3. Never run against production by default.",
+      "starter_status": "available"
     },
     {
       "id": "STD-27",
@@ -375,9 +401,10 @@
         "infrastructure",
         "docs"
       ],
-      "level_1": "Use typed branches, Conventional Commits, small coherent changes and exact-commit local independent review before every push, any visibility.",
-      "later": "2: draft PRs until ready and squash merge. 3: periodically audit records and protections.",
-      "evidence": "Commit history lint; human exact-SHA review record and owner publication authorization. A push cannot be safely guaranteed by advisory files."
+      "level_1": "Follow the chosen autonomy and branch/merge workflow; use Conventional Commits and small coherent changes. Review timing is a separate kickoff choice.",
+      "later": "2: use pull requests only with a forge and follow the chosen merge method. 3: audit review records and protections.",
+      "evidence": "Commit history lint; human verification of the chosen workflow. Advisory files cannot guarantee enforcement.",
+      "starter_status": "available"
     },
     {
       "id": "STD-28",
@@ -391,7 +418,8 @@
       ],
       "level_1": "Enforce secret scanning and external personal-pattern scanning; missing fails, empty warns; real site values outside ADR paths block public/warn private.",
       "later": "2: review completeness and encrypted inventory flows. 3: test sync/recovery of private pattern storage without exposing it.",
-      "evidence": "Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps."
+      "evidence": "Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps.",
+      "starter_status": "active"
     },
     {
       "id": "STD-29",
@@ -405,7 +433,8 @@
       ],
       "level_1": "Record template revision and file ownership; updates are separate reviewed changes with explicit skip paths.",
       "later": "2: test update/owner-file survival and conflicts per release. 3: track template lag and migrations.",
-      "evidence": "L1 human ownership plan; executable update round-trip must pass before claiming Copier updates shipped."
+      "evidence": "Human ownership plan; record template version and answers; no automated update route is shipped.",
+      "starter_status": "available"
     },
     {
       "id": "STD-30",
@@ -419,7 +448,8 @@
       ],
       "level_1": "Record whether there is a public UI and capture content/asset provenance.",
       "later": "2: public UI accessibility checks and retention/data-protection inventory. 3: exercise critical flows with users.",
-      "evidence": "Human L1 applicability/licence review; axe/pa11y or equivalent measured checks selected per repo at L2."
+      "evidence": "Human L1 applicability/licence review; axe/pa11y or equivalent measured checks selected per repo at L2.",
+      "starter_status": "available"
     },
     {
       "id": "STD-31",
@@ -433,7 +463,8 @@
       ],
       "level_1": "Ask now/later/never for a public face; do not generate a brand without exploration and an owner ADR.",
       "later": "2: brand guide, grid, semantic palette, measured WCAG ratios, licensed typeface, clear space/minimum size/donts; self-contained outlined SVG, fixed PNGs, 16 px drawing and social preview. 3: verify consistent use.",
-      "evidence": "Human direction/ADR review at L1; SVG safety/source-vs-PNG/contrast/font-licence checks in the optional module (not yet implemented)."
+      "evidence": "Human direction/ADR review at L1; SVG safety/source-vs-PNG/contrast/font-licence checks in the optional module (not yet implemented).",
+      "starter_status": "available"
     },
     {
       "id": "STD-32",
@@ -445,9 +476,40 @@
         "infrastructure",
         "docs"
       ],
-      "level_1": "Use pinned, hash-locked dependencies and automatic transitive vulnerability scans in make check and CI; review maintenance of direct dependencies before recommending or changing them.",
-      "later": "2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the scheduled local scan.",
-      "evidence": "Lockfile scans and reviewed update PRs; source-backed maintenance ADRs; scheduled scan records distinguish pass, fail and not run. Missing scan evidence blocks readiness."
+      "level_1": "Pin tools and dependencies, keep applicable hashed locks and scan transitives; check direct dependency maintenance before recommendation or change.",
+      "later": "2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the chosen scheduled scan.",
+      "evidence": "Version checks, lockfile scans and source-backed maintenance ADRs. Missing evidence is NOT RUN, never a pass.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-33",
+      "title": "Independent review",
+      "path": "standards/33-independent-review.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Every change is reviewed by someone other than its author on an exact commit. Use a different allowed provider when available, otherwise a fresh session without prior chat, recorded as weaker. Fixes need a new commit and review.",
+      "later": "2: retain release evidence with its limits. 3: audit evidence and unresolved gaps.",
+      "evidence": "Human record: reviewer, provider, SHA, findings, executed and unrun checks. Timing and reviewer count follow confirmed answers.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-34",
+      "title": "Honest check results",
+      "path": "standards/34-honest-check-results.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Report executed checks as PASS or FAIL; unavailable or unexecuted checks are NOT RUN. Never weaken a refusal or claim runtime evidence from static checks.",
+      "later": "2: retain release evidence with its limits. 3: audit evidence and unresolved gaps.",
+      "evidence": "Human evidence review plus negative tests proving missing prerequisites refuse success.",
+      "starter_status": "active"
     }
   ]
 }

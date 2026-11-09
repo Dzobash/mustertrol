@@ -10,12 +10,18 @@ ROOT = Path(__file__).resolve().parents[1]
 def render(data):
     if data["schema_version"] != 1:
         raise ValueError("unsupported catalogue schema")
-    lines = ["# Standards playbook", "", "Generated from `standards.json`; edit metadata and standard documents together.", "", "```text", "standard outcome --> optional patterns --> owner ADR --> repository evidence", "```", "", "Levels: 1 at first commit; 2 before release/deploy; 3 before others rely on it.", "Each standard has a level-1 starting duty; heavier evidence activates later.", "Human checks are named, never disguised as automated passes.", ""]
+    lines = ["# Standards playbook", "", "Generated from `standards.json`; edit metadata and standard documents together.", "", "```text", "standard outcome --> optional patterns --> owner ADR --> repository evidence", "```", "", "Levels: 1 at first commit; 2 before release/deploy; 3 before others rely on it.", "Six starter standards are active; all others are available, activated only by user ADR.", "Human checks are named, never disguised as automated passes.", ""]
     seen = set()
+    active = set()
     for entry in data["standards"]:
         if not re.fullmatch(r"STD-[0-9]{2,}", entry["id"]) or entry["id"] in seen or entry["level"] not in (1, 2, 3) or set(entry["applies_to"]) != {"software", "infrastructure", "docs"}:
             raise ValueError("invalid standard identity or applicability")
         seen.add(entry["id"])
+        if entry.get("starter_status") not in {"active", "available"}:
+            raise ValueError("invalid starter status")
+        if entry["starter_status"] == "active":
+            active.add(entry["id"])
+
         path = (ROOT / entry["path"]).resolve()
         if not path.is_relative_to((ROOT / "standards").resolve()) or not path.is_file():
             raise ValueError("standard document missing")
@@ -25,12 +31,16 @@ def render(data):
                 raise ValueError("standard document differs from metadata: " + entry["id"])
         if f"Activation level: **{entry['level']}**." not in body:
             raise ValueError("standard activation level differs from metadata")
+        if f"Starter status: **{entry['starter_status']}**." not in body:
+            raise ValueError("standard starter status differs from metadata")
         for section in ("Purpose", "Levels", "Applies to", "How checked", "Opt out"):
             if f"## {section}" not in body:
                 raise ValueError("standard section missing: " + entry["id"])
-        lines.extend([f"## [{entry['id']}: {entry['title']}]({entry['path']})", "", f"Activation level: **{entry['level']}**.", "", entry["level_1"], "", entry["later"], "", "**Evidence:** " + entry["evidence"], ""])
+        lines.extend([f"## [{entry['id']}: {entry['title']}]({entry['path']})", "", f"Starter status: **{entry['starter_status']}**.", "", f"Activation level: **{entry['level']}**.", "", entry["level_1"], "", entry["later"], "", "**Evidence:** " + entry["evidence"], ""])
     if not {f"STD-{i:02}" for i in range(1, 32)}.issubset(seen):
         raise ValueError("catalogue must preserve the 26 owner standards and 5 process/module standards; additions are allowed")
+    if active != {"STD-03", "STD-15", "STD-28", "STD-32", "STD-33", "STD-34"}:
+        raise ValueError("exactly the six owner-confirmed starter standards must be active")
     return "\n".join(lines)
 
 

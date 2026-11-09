@@ -6,8 +6,10 @@ Make alerts actionable and traceable.
 
 ## Levels
 
-Activation level: **2**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **2**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Record whether the repository owns operational alerts.
 - **Later readiness:** 2: each alert names a requirement and runbook; keep rules in version control. 3: exercise notification and runbook.

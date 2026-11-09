@@ -6,10 +6,12 @@ Run reproducible checks across machines.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
 
-- **1 — first commit:** Pin tool versions in mise.toml; fail loudly when a required tool is unavailable. Bootstrap image base and Python closure are immutable.
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
+
+- **1 — first commit:** Pin tool versions in mise.toml; fail loudly when a required tool is unavailable.
 - **Later readiness:** 2: verify lockfiles, checksums and reproducible outputs. 3: periodically test clean-machine bootstrap.
 
 ## Applies to
@@ -18,7 +20,7 @@ software: language tools; infrastructure: validators/providers; docs: generator 
 
 ## How checked
 
-Exact gitleaks version check; human review of mise/lock alignment now; broad tool drift automation planned.
+Exact scanner version check; human review of pins; broad tool drift automation is project-specific.
 
 Human evidence is explicit; a document existing does not prove an operational
 control. See [actual check coverage](../docs/reference/checks.md). Inactive higher

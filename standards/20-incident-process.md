@@ -6,8 +6,10 @@ Recover without blame and convert learning into work.
 
 ## Levels
 
-Activation level: **2**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **2**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** State whether this repository has an operational incident responsibility.
 - **Later readiness:** 2: define severity, roles, communication and blameless review; actions become issues. 3: exercise and improve the process.

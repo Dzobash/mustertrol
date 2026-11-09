@@ -6,8 +6,10 @@ Make learning, operating and reasoning easy to find.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Keep plain Markdown in Diátaxis groups; add a text diagram when it explains a flow.
 - **Later readiness:** 2: Add deployable runbooks, architecture, inventory and change procedures. 3: exercise them with another operator.

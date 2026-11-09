@@ -6,8 +6,10 @@ Define how reliable the output needs to be.
 
 ## Levels
 
-Activation level: **2**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **2**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Record applicability and identify the important user journeys; no invented SLO.
 - **Later readiness:** 2: express SLOs as requirements, measure them and define an error budget. 3: use budget policy to govern changes.

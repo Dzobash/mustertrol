@@ -6,8 +6,10 @@ Verify the behavior touched by a change.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Run the smoke set and checks for affected requirement IDs; record what was not tested.
 - **Later readiness:** 2: retain reproducible run records per candidate. 3: validate rollback and recovery with operations owners.

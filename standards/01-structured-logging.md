@@ -6,8 +6,10 @@ Understand decisions without coupling to a backend.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Declare whether this repo emits operational logs; document fixed messages and named attributes if it does.
 - **Later readiness:** 2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.

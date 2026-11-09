@@ -6,8 +6,10 @@ Make standards check themselves where feasible.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **active**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** One make check entry point; failures do not become warnings without an ADR. Keep a check inventory with manual boundaries.
 - **Later readiness:** 2: enforce higher-level checks before release/deploy. 3: audit exceptions and enforcement drift.

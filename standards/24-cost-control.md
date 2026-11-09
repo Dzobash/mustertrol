@@ -6,10 +6,12 @@ Prevent unexpected spend and hidden operating burden.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
 
-- **1 — first commit:** Record a budget decision, including an explicit no-spend ADR for homelab work.
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
+
+- **1 — first commit:** Record a budget decision, including no spend when appropriate.
 - **Later readiness:** 2: alert before exceeding a budget; include retention and egress. 3: review actuals and exercise alerts.
 
 ## Applies to

@@ -6,8 +6,10 @@ Know what changed and what evidence protects it.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Use stable IDs, RFC 2119 obligations and a glossary; withdraw IDs rather than reusing them.
 - **Later readiness:** 2: trace changed IDs through commits, automated checks and manual cases. 3: audit trace coverage.

@@ -6,8 +6,10 @@ Prove runbooks under deliberate safe failure.
 
 ## Levels
 
-Activation level: **3**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **3**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Identify whether there is a deployed system and who may authorize exercises.
 - **Later readiness:** 2: propose isolated failure scenarios and abort conditions. 3: exercise runbooks in test, record findings and follow-up issues.

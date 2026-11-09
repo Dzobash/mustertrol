@@ -6,8 +6,10 @@ Carry improvements without overwriting repository decisions.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Record template revision and file ownership; updates are separate reviewed changes with explicit skip paths.
 - **Later readiness:** 2: test update/owner-file survival and conflicts per release. 3: track template lag and migrations.
@@ -18,7 +20,7 @@ All profiles protect owner ADRs, source, inventories and requirements.
 
 ## How checked
 
-L1 human ownership plan; executable update round-trip must pass before claiming Copier updates shipped.
+Human ownership plan; record template version and answers; no automated update route is shipped.
 
 Human evidence is explicit; a document existing does not prove an operational
 control. See [actual check coverage](../docs/reference/checks.md). Inactive higher

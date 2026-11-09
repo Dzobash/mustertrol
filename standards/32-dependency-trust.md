@@ -7,24 +7,25 @@ This applies to every language, tool, library, image and service, from any sourc
 
 ## Levels
 
+Starter status: **active**.
+
 Activation level: **1**.
 
-- **1 — first commit:** Use pinned, hash-locked dependencies and automatic transitive vulnerability scans in make check and CI; review maintenance of direct dependencies before recommending or changing them.
-- **Later readiness:** 2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the scheduled local scan.
+- **1 — first commit:** Pin tools and dependencies, keep applicable hashed locks and scan transitives; check direct dependency maintenance before recommendation or change.
+- **Later readiness:** 2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the chosen scheduled scan.
 
 ## Applies to
 
-All profiles and stacks, including their build tools and updaters.
+All profiles, including their build tools and updaters.
 
 ## Always
 
 Pin versions and keep lockfiles with hashes. Automatically scan locks, including
-transitives, in `make check` and CI. Updates are reviewable PRs with scan results.
+transitives, in `make check` and CI. Updates are reviewable changes with scan results; PRs require a forge.
 Before suggesting, pinning or approving a direct dependency, read its own page
 and releases. Quote deprecation/EOL/archived/feature-complete/successor notices,
 latest release and date, open OSV/CVE findings and responses, security contact,
-verification method and maintainers if visible. Recheck on updates and a local
-schedule independent of forge bots. Missing facts are unknown, never clean.
+verification method and maintainers if visible. Recheck on updates and the chosen scan schedule. Missing facts are unknown, never clean.
 
 ## Never
 
@@ -44,12 +45,13 @@ discuss every other maintenance flag with the owner and record the decision.
 
 Hosted forges must use available native security/dependency tooling as well.
 At kickoff check current forge docs for the actual plan/visibility and record
-enabled and unavailable features and reasons in an ADR. The scheduled local
-scan is the baseline, with alertable not-run outcomes and no finding values.
+enabled and unavailable features and reasons in an ADR. Choose a schedule at kickoff: none, forge job where available, or a user-operated
+local scanner. With no forge, native controls are not applicable. Missing scans
+are never reported as passes.
 
 ## How checked
 
-Lockfile scans and reviewed update PRs; source-backed maintenance ADRs; scheduled scan records distinguish pass, fail and not run. Missing scan evidence blocks readiness.
+Version checks, lockfile scans and source-backed maintenance ADRs. Missing evidence is NOT RUN, never a pass.
 
 The current build's executed/unrun checks are in the check inventory. A written
 standard is not evidence that a scanner, schedule or forge setting ran.

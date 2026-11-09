@@ -93,6 +93,7 @@ def main():
     scan(ROOT, pattern_path(), files, config)
     secrets(files)
     history()
+    subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
     tailored = ROOT / "tools/project_checks.py"
     if not tailored.is_file():
         raise ValueError("language/content checks NOT RUN: tools/project_checks.py is missing")

@@ -6,8 +6,10 @@ Treat restore evidence as the proof of a backup.
 
 ## Levels
 
-Activation level: **2**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **2**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Inventory irreplaceable state and identify whether backup/restore applies.
 - **Later readiness:** 2: define RPO/RTO requirements and record a real restore test. 3: repeat on schedule and test loss of the normal control plane.
