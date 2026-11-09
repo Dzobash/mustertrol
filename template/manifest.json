@@ -294,5 +294,12 @@
     "docs/requirements.md",
     "tools/project_checks.py"
   ],
-  "forged_files": "Tailor CI and native security only if a forge is selected; no fixed forge files or stacks."
+  "forged_files": "Tailor CI and native security only if a forge is selected; no fixed forge files or stacks.",
+  "answer_effects": {
+    "all_answers": "All unconditional files are fixed; record complete confirmed answers in tailored project.json. Policy interprets autonomy, main_workflow and review choices without rewriting AGENTS.md.",
+    "ai_tools": "Conditional imports/settings only; other tools require documented native discovery or reviewed import-only adapters.",
+    "forge": "No fixed forge files. AI writes CI/security when selected, otherwise records not applicable.",
+    "container_engine": "Recorded choice only; no v1 container module.",
+    "secret_scanner": "Existing gitleaks checkpoint retained, not a maintenance approval. A different scanner needs a separate reviewed change."
+  }
 }
