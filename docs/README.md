@@ -8,3 +8,6 @@
 | Explanation | [Architecture](explanation/architecture.md), [threat model](explanation/threat-model.md) |
 
 [Architecture decisions](adr/README.md) include open owner decisions.
+
+[Standards playbook](../PLAYBOOK.md) · [Patterns](../PATTERNS.md) ·
+[Known issues](reference/known-issues.md)

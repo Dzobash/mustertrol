@@ -9,3 +9,5 @@ release process are approved.
 
 - Round 2 foundation, owner decisions as ADRs and human bootstrap documentation.
 - A local quality gate and fail-closed privacy scanner.
+- All 26 owner standards plus process/privacy/update/accessibility/identity standards.
+- Machine-readable catalogue, generated overview drift checks and optional patterns.

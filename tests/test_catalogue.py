@@ -1,0 +1,40 @@
+import copy
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from catalogue import render, ROOT
+
+
+class CatalogueTests(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads((ROOT / "standards.json").read_text())
+
+    def test_generated_overview_matches(self):
+        self.assertEqual(render(self.data), (ROOT / "PLAYBOOK.md").read_text())
+
+    def test_standard_cannot_be_lost_or_duplicated(self):
+        lost = copy.deepcopy(self.data)
+        lost["standards"].pop()
+        with self.assertRaises(ValueError):
+            render(lost)
+        duplicate = copy.deepcopy(self.data)
+        duplicate["standards"].append(duplicate["standards"][0])
+        with self.assertRaises(ValueError):
+            render(duplicate)
+
+    def test_metadata_cannot_drift_from_standard_or_hide_a_profile(self):
+        changed = copy.deepcopy(self.data)
+        changed["standards"][0]["evidence"] = "Invented evidence"
+        with self.assertRaises(ValueError):
+            render(changed)
+        changed = copy.deepcopy(self.data)
+        changed["standards"][0]["applies_to"].remove("infrastructure")
+        with self.assertRaises(ValueError):
+            render(changed)
+
+
+if __name__ == "__main__":
+    unittest.main()

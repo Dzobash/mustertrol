@@ -1,0 +1,439 @@
+{
+  "schema_version": 1,
+  "standards": [
+    {
+      "id": "STD-01",
+      "title": "Structured logging",
+      "path": "standards/01-structured-logging.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Declare whether this repo emits operational logs; document fixed messages and named attributes if it does.",
+      "later": "2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.",
+      "evidence": "Human log-contract review at L1; attribute schema/fixture tests at L2; collector smoke at L3."
+    },
+    {
+      "id": "STD-02",
+      "title": "Documentation",
+      "path": "standards/02-documentation.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Keep plain Markdown in Di\u00e1taxis groups; add a text diagram when it explains a flow.",
+      "later": "2: Add deployable runbooks, architecture, inventory and change procedures. 3: exercise them with another operator.",
+      "evidence": "Formatting and local link targets automatically; document usefulness and diagram applicability reviewed by a human."
+    },
+    {
+      "id": "STD-03",
+      "title": "Architecture decisions",
+      "path": "standards/03-architecture-decisions.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record one decision per ADR with context, alternatives, consequences and status; unresolved choices remain Proposed.",
+      "later": "2: supersede changed decisions without rewriting history. 3: review opt-outs on their review dates.",
+      "evidence": "ADR section/status check planned; human checks immutable intent, ownership and alternatives."
+    },
+    {
+      "id": "STD-04",
+      "title": "Stable requirements",
+      "path": "standards/04-stable-requirements.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Use stable IDs, RFC 2119 obligations and a glossary; withdraw IDs rather than reusing them.",
+      "later": "2: trace changed IDs through commits, automated checks and manual cases. 3: audit trace coverage.",
+      "evidence": "Human ID/trace review at L1; trace-index automation can check links at L2."
+    },
+    {
+      "id": "STD-05",
+      "title": "Last known good",
+      "path": "standards/05-last-known-good.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "For each write boundary, state validation and the safe behavior when validation fails.",
+      "later": "2: prove invalid input causes no write and preserves the running version. 3: test recovery under partial failure.",
+      "evidence": "Human write-boundary review at L1; negative regression tests at L2."
+    },
+    {
+      "id": "STD-06",
+      "title": "Regression evidence",
+      "path": "standards/06-regression-evidence.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "A fix MUST include a check that fails without it, or an ADR explaining why automation is infeasible.",
+      "later": "2: highest-risk faults need integration evidence. 3: production signals protect critical failure modes.",
+      "evidence": "Review requires reproduction and before/after result; privacy tests demonstrate this in mustertrol."
+    },
+    {
+      "id": "STD-07",
+      "title": "Layered testing",
+      "path": "standards/07-layered-testing.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Document unit, integration and manual boundaries; use fakes where reality is unavailable; state unrun checks.",
+      "later": "2: set justified coverage floors and risk-ordered manual cases with run records. 3: validate realistic failure/recovery.",
+      "evidence": "Local test runner plus human strategy/run-record review; no coverage target invented by the template."
+    },
+    {
+      "id": "STD-08",
+      "title": "Change verification",
+      "path": "standards/08-change-verification.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Run the smoke set and checks for affected requirement IDs; record what was not tested.",
+      "later": "2: retain reproducible run records per candidate. 3: validate rollback and recovery with operations owners.",
+      "evidence": "Human change-to-requirement mapping plus smoke command output."
+    },
+    {
+      "id": "STD-09",
+      "title": "Audited risky actions",
+      "path": "standards/09-audited-risky-actions.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "List risky actions and route them through one reviewed entry point with allowlists; no production credentials for agents.",
+      "later": "2: validate arguments and retain redacted audit records. 3: test break-glass paths and credential boundaries.",
+      "evidence": "Policy review at L1; negative argument/audit tests at L2; live authorization checks at L3."
+    },
+    {
+      "id": "STD-10",
+      "title": "Supply chain",
+      "path": "standards/10-supply-chain.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Pin tools and dependencies; document licences/provenance and the path for updates. No unaudited host Python bootstrap.",
+      "later": "2: block known vulnerabilities by an ADR-reviewed policy; produce checksums, SBOM and signed provenance. 3: verify promoted artifact evidence.",
+      "evidence": "Pins/hashed bootstrap lock inspected at L1; SBOM, vulnerability and licence tools before release. Hashes alone do not establish safety."
+    },
+    {
+      "id": "STD-11",
+      "title": "Change and maintenance process",
+      "path": "standards/11-change-and-maintenance-process.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Track bug/backlog/upstream issue types, known issues and an Unreleased changelog; separate core logic from I/O. Upstream workarounds need a tested ADR exception with owner and removal condition.",
+      "later": "2: apply SemVer to released software/modules; infrastructure changelog describes system changes. 3: maintain support/EOL policy.",
+      "evidence": "History/Conventional Commit check plus human issue/changelog and architecture review. Forge issue automation comes later."
+    },
+    {
+      "id": "STD-12",
+      "title": "Reliability targets",
+      "path": "standards/12-reliability-targets.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record applicability and identify the important user journeys; no invented SLO.",
+      "later": "2: express SLOs as requirements, measure them and define an error budget. 3: use budget policy to govern changes.",
+      "evidence": "L1 human applicability review; L2 measurement query and alert fixtures; L3 budget review."
+    },
+    {
+      "id": "STD-13",
+      "title": "Alerts as code",
+      "path": "standards/13-alerts-as-code.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record whether the repository owns operational alerts.",
+      "later": "2: each alert names a requirement and runbook; keep rules in version control. 3: exercise notification and runbook.",
+      "evidence": "Human applicability review; rule lint/fixtures and link checks before deployment; live notification test later."
+    },
+    {
+      "id": "STD-14",
+      "title": "Tested restores",
+      "path": "standards/14-tested-restores.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Inventory irreplaceable state and identify whether backup/restore applies.",
+      "later": "2: define RPO/RTO requirements and record a real restore test. 3: repeat on schedule and test loss of the normal control plane.",
+      "evidence": "Human state inventory; restore run record with exact version, RPO/RTO measurements and untested limits. No backup counts from configuration alone."
+    },
+    {
+      "id": "STD-15",
+      "title": "Policy as code",
+      "path": "standards/15-policy-as-code.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "One make check entry point; failures do not become warnings without an ADR. Keep a check inventory with manual boundaries.",
+      "later": "2: enforce higher-level checks before release/deploy. 3: audit exceptions and enforcement drift.",
+      "evidence": "Gate command, hook/CI command equality, drift checks and meaningful negative tests."
+    },
+    {
+      "id": "STD-16",
+      "title": "Build once",
+      "path": "standards/16-build-once.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Document which artifacts or plans will be promoted, or why this does not apply.",
+      "later": "2: promote one artifact digest; infrastructure applies the saved reviewed plan without re-planning. 3: verify provenance across environments.",
+      "evidence": "Human artifact-flow review; deploy pipeline/digest or plan checks before deployment."
+    },
+    {
+      "id": "STD-17",
+      "title": "Drift detection",
+      "path": "standards/17-drift-detection.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Identify external state and the owner of drift checks, or record non-applicability.",
+      "later": "2: schedule safe read-only comparisons and route findings. 3: test drift detection and avoid automatic destructive reconciliation.",
+      "evidence": "Human scope review, then scheduled check and injected disposable drift test."
+    },
+    {
+      "id": "STD-18",
+      "title": "Pinned tooling",
+      "path": "standards/18-pinned-tooling.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Pin tool versions in mise.toml; fail loudly when a required tool is unavailable. Bootstrap image base and Python closure are immutable.",
+      "later": "2: verify lockfiles, checksums and reproducible outputs. 3: periodically test clean-machine bootstrap.",
+      "evidence": "Exact gitleaks version check; human review of mise/lock alignment now; broad tool drift automation planned."
+    },
+    {
+      "id": "STD-19",
+      "title": "Threat model",
+      "path": "standards/19-threat-model.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Keep a lightweight asset/threat/mitigation/residual-risk table. Update decisions through ADRs.",
+      "later": "2: verify critical credential and data boundaries. 3: review model after incidents and major trust changes.",
+      "evidence": "Human threat-model review; automated negative boundary tests where possible."
+    },
+    {
+      "id": "STD-20",
+      "title": "Incident process",
+      "path": "standards/20-incident-process.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "State whether this repository has an operational incident responsibility.",
+      "later": "2: define severity, roles, communication and blameless review; actions become issues. 3: exercise and improve the process.",
+      "evidence": "Human applicability and process review; exercise records and issue links later."
+    },
+    {
+      "id": "STD-21",
+      "title": "Code ownership",
+      "path": "standards/21-code-ownership.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Name ownership roles without inventing people; select the forge-specific CODEOWNERS location/syntax.",
+      "later": "2: validate ownership coverage on the installed forge. 3: enforce reviews when two or more humans can supply them.",
+      "evidence": "Human role review at L1; live forge ownership/enforcement test at L2/3. A file existing is not proof."
+    },
+    {
+      "id": "STD-22",
+      "title": "Dependency maintenance",
+      "path": "standards/22-dependency-maintenance.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Choose a forge-appropriate update bot and group changes for review; track EOL of languages, infra and the updater.",
+      "later": "2: verify bot scheduling and restricted credentials. 3: define response times for security/EOL updates.",
+      "evidence": "Human bot/config review; scheduled dry-run in an isolated environment before claiming it works."
+    },
+    {
+      "id": "STD-23",
+      "title": "Secret lifecycle",
+      "path": "standards/23-secret-lifecycle.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Keep secrets out of git; inventory secret purpose/owner role and planned lifecycle without values.",
+      "later": "2: expiry and rotation runbook for each secret; use OIDC only where installed forge capability is verified. 3: exercise rotation and revocation.",
+      "evidence": "Gitleaks blocks at L1; human lifecycle review; real non-production rotation/OIDC tests before operational use."
+    },
+    {
+      "id": "STD-24",
+      "title": "Cost control",
+      "path": "standards/24-cost-control.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record a budget decision, including an explicit no-spend ADR for homelab work.",
+      "later": "2: alert before exceeding a budget; include retention and egress. 3: review actuals and exercise alerts.",
+      "evidence": "Human budget ADR at L1; alert fixture and bill/export review at L2/3."
+    },
+    {
+      "id": "STD-25",
+      "title": "Repository security posture",
+      "path": "standards/25-repository-security-posture.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "List applicable repository security controls and their evidence limits.",
+      "later": "2: advisory OpenSSF Scorecard only for public GitHub; use in-tree equivalent checks elsewhere. 3: review exceptions and settings drift.",
+      "evidence": "Human L1 checklist. Scorecard is advisory and forge/visibility gated; settings API/live enforcement checks later."
+    },
+    {
+      "id": "STD-26",
+      "title": "Game days",
+      "path": "standards/26-game-days.md",
+      "level": 3,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Identify whether there is a deployed system and who may authorize exercises.",
+      "later": "2: propose isolated failure scenarios and abort conditions. 3: exercise runbooks in test, record findings and follow-up issues.",
+      "evidence": "Human applicability at L1; authorized test-environment records at L3. Never run against production by default."
+    },
+    {
+      "id": "STD-27",
+      "title": "Delivery workflow",
+      "path": "standards/27-delivery-workflow.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Use typed branches, Conventional Commits, small coherent changes and exact-commit local independent review before every push, any visibility.",
+      "later": "2: draft PRs until ready and squash merge. 3: periodically audit records and protections.",
+      "evidence": "Commit history lint; human exact-SHA review record and owner publication authorization. A push cannot be safely guaranteed by advisory files."
+    },
+    {
+      "id": "STD-28",
+      "title": "Privacy",
+      "path": "standards/28-privacy.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Enforce secret scanning and external personal-pattern scanning; missing fails, empty warns; real site values outside ADR paths block public/warn private.",
+      "later": "2: review completeness and encrypted inventory flows. 3: test sync/recovery of private pattern storage without exposing it.",
+      "evidence": "Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps."
+    },
+    {
+      "id": "STD-29",
+      "title": "Template lifecycle",
+      "path": "standards/29-template-lifecycle.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record template revision and file ownership; updates are separate reviewed changes with explicit skip paths.",
+      "later": "2: test update/owner-file survival and conflicts per release. 3: track template lag and migrations.",
+      "evidence": "L1 human ownership plan; executable update round-trip must pass before claiming Copier updates shipped."
+    },
+    {
+      "id": "STD-30",
+      "title": "Accessible public interfaces",
+      "path": "standards/30-accessible-public-interfaces.md",
+      "level": 2,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record whether there is a public UI and capture content/asset provenance.",
+      "later": "2: public UI accessibility checks and retention/data-protection inventory. 3: exercise critical flows with users.",
+      "evidence": "Human L1 applicability/licence review; axe/pa11y or equivalent measured checks selected per repo at L2."
+    },
+    {
+      "id": "STD-31",
+      "title": "Visual identity",
+      "path": "standards/31-visual-identity.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Ask now/later/never for a public face; do not generate a brand without exploration and an owner ADR.",
+      "later": "2: brand guide, grid, semantic palette, measured WCAG ratios, licensed typeface, clear space/minimum size/donts; self-contained outlined SVG, fixed PNGs, 16 px drawing and social preview. 3: verify consistent use.",
+      "evidence": "Human direction/ADR review at L1; SVG safety/source-vs-PNG/contrast/font-licence checks in the optional module (not yet implemented)."
+    }
+  ]
+}
