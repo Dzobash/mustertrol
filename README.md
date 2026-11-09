@@ -15,8 +15,10 @@ follow the same [bootstrap how-to](docs/how-to/bootstrap.md).
 ## Round 2c bootstrap checkpoint
 
 Container execution now goes through one audited rootless Podman candidate.
-Live validation and peer review are pending; ask the owner before every pull,
-build and run until it works. Earlier Copier commands fail closed. See the
+The self-test passed once on committed source `404cc62`; independent peer
+review and toolchain adoption remain pending. Every operation uses the runner;
+bootstrap approvals are required until it works. Earlier Copier commands fail
+closed. See the
 [container bootstrap guide](docs/how-to/containers.md). Generation is not ready.
 
 ## Bootstrap

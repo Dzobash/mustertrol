@@ -1,8 +1,11 @@
 # Audited container bootstrap
 
-The round 2c runner is a candidate awaiting live acceptance and peer review.
-Until it works, obtain owner approval for each pull, build and run, naming the
-image and purpose. Do not invoke engines directly or change host settings.
+The self-test passed once on committed source `404cc62`, with `dirty=no`;
+see the validation note in ADR 0026 and `.audit/runs.log`. Independent peer
+review is still pending. Until a runner has working live proof, obtain owner
+approval for each pull, build and run. Every operation must use the runner;
+do not invoke engines directly or change host settings. The one-shot bootstrap
+approval granted no retries and no waiver for the later toolchain findings.
 
 After approval, the first validation command is:
 

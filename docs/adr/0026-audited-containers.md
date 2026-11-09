@@ -89,3 +89,32 @@ round trip. No host install, delegation, remote or forge change is authorized.
 The sole new image pin is the Debian self-test/probe base. See
 [maintenance evidence](../reference/round-2c-maintenance.md) for current flags;
 it is a bootstrap candidate, not an approved general-purpose tool image.
+
+## Validation note — 2026-11-09
+
+The owner approved exactly one bootstrap invocation on committed source
+`404cc626f164d78970acb9da304750d884ec69e7`: fetch the pinned Debian base if
+absent, build the temporary two-step probe, build the self-test image and run
+it once. No retries, host setting changes or general toolchain waiver were
+approved. The known source-package flags in the maintenance record were part
+of that request; this is not approval of the Copier candidate in ADR 0025.
+
+The invocation passed. Ledger record `run-b93fed5b` identifies `dirty=no`,
+recipe hash `69651b28c8e1ccb41ba8b226cca0ead10701a2d5b03c919a25275a58019777fc`,
+image `sha256:de2937be5799ee6e008c8471963ae5bafef3263d2725efe60f0dc0776babab7a`
+and PASS. The runtime transaction took 2 seconds. This proves the two build
+steps, host-read runtime proof, recipe exit status and successful cleanup on
+this host for this exact revision. The retained ledger and archived inputs
+are the evidence; no additional invocation was made.
+
+The temporary probe image was removed. The self-test image was built under
+`localhost/mustertrol:<recipe-hash>`. The pinned base was available to both
+builds; the ledger does not distinguish an actual base fetch from a cache hit
+or retain the temporary probe's image ID. That provenance limitation must not
+be described as a verified new pull. The successful workspace and local log
+were confirmed absent; the archived recipe still matches the source hash.
+
+Independent peer review, command-policy adapters, CI artifact upload, bulk
+failed-run cleanup and application toolchain adoption remain pending. This
+single recipe does not establish support for other images, architectures,
+Forgejo workflows or generated repository checks.

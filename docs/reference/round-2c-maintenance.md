@@ -66,3 +66,12 @@ kernel delegation and runtime enforcement must be proven by the runner.
 Recheck the base and all tool/security sources on updates and on a forge-bot-
 independent schedule. Do not promote this candidate to a tool image or suppress
 findings without the owner's recorded decision and the required exact-SHA review.
+
+## Bootstrap execution note — 2026-11-09
+
+The owner approved one bounded validation using this base, with the flags
+above disclosed. Both probe and self-test builds and the self-test run passed
+on source `404cc62`, `dirty=no`, in ledger record `run-b93fed5b`. This was not
+a fresh vulnerability scan, package inventory, signature verification or
+approval of the earlier Copier/Betterleaks candidate. No additional third-
+party tool was pinned or installed by this validation.
