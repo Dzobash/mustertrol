@@ -127,31 +127,15 @@ The owner confirms the final answers and target. This is the final approval
 point before generation; do not ask again for routine reversible steps already
 authorized by that confirmation.
 
-## 5. Generate through the container
+## 5. Repository creation is not available yet
 
-Check that the selected release actually contains `copier.yml`, its template
-tree and documented checks. If not, stop with "generation NOT RUN". Check the
-licence before redistribution. Use a reviewed local clone and release tag;
-fetch remote sources with Git separately, inspect them, then run offline.
-
-```sh
-cd /path/to/mustertrol
-./mustertrol image-build
-./mustertrol new ../my-project --vcs-ref <reviewed-tag>
-```
-
-The wrapper runs `copier copy --vcs-ref <reviewed-tag> /template /target` with
-only those two mounts, the template read-only. The image comes from a
-digest-pinned slim-trixie base, a signed Debian snapshot and the complete Python
-hash lock. It runs non-root, capabilities dropped, network disabled and root
-filesystem read-only. Prefer rootless Podman; select Docker explicitly with
-`MUSTERTROL_ENGINE=docker` if needed. Linux amd64 is the current audited wheel
-closure; do not imply another architecture is verified.
-
-The wrapper's interactive questionnaire must match the shown answers. Stop on
-a mismatch rather than accepting a new default. No executable template tasks
-or `--trust` bypass. Generation must preserve literal Go/HCL/Helm braces in
-plain files through `_templates_suffix: .jinja`.
+Creating a repository is not available in this checkout. Stop here and record
+“generation NOT RUN”. Discovery and draft decisions can be prepared, but do
+not claim a generated repository or continue to the first-hour steps below.
+The earlier generation commands are disabled. The audited container runner is
+mustertrol's development tool; its self-test does not create a repository.
+The repository-creation flow belongs to the next implementation round. No
+licence or release has been approved for redistribution.
 
 ## 6. First check and first hour
 
