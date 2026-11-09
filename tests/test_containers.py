@@ -44,10 +44,17 @@ class ContainerTests(unittest.TestCase):
     def test_CONT001_arguments_and_environment_are_fixed(self):
         work = self.root / '.tmp/run-12345678'
         args = c.create_args(self.root, work, 'check', 'sha256:' + 'a' * 64, 'b' * 64)
-        for flag in ('--network=none', '--pull=never', '--read-only', '--cap-drop=ALL',
-                     '--memory=512m', '--memory-swap=512m', '--pids-limit=256', '--unsetenv-all'):
-            self.assertIn(flag, args)
-        self.assertEqual(args.count('--mount'), 2)
+        self.assertEqual(args, [
+            'create', '--name', 'check', '--pull=never', '--network=none',
+            '--memory=512m', '--memory-swap=512m', '--pids-limit=256',
+            '--http-proxy=false', '--unsetenv-all', '--image-volume=ignore',
+            '--systemd=false', '--cgroupns=private', '--read-only', '--cap-drop=ALL',
+            '--security-opt=no-new-privileges', '--user=0:0', '--workdir=/work',
+            '--env', 'PATH=/usr/bin:/bin', '--env', 'HOME=/work/home',
+            '--mount', f'type=bind,src={self.root},dst=/src,ro=true',
+            '--mount', f'type=bind,src={work},dst=/work,rw=true',
+            '--entrypoint', '/bin/sh', 'sha256:' + 'a' * 64,
+            '/src/.audit/recipes/' + 'b' * 64 + '/commands.sh'])
         with patch.dict(os.environ, {'SSH_AUTH_SOCK': '/agent', 'FLAGS': '--privileged',
                                      'CONTAINER_HOST': 'ssh://example.com', 'HTTP_PROXY': 'http://example.com'}):
             env = c.environment(self.root)
@@ -84,6 +91,33 @@ class ContainerTests(unittest.TestCase):
         (self.root / 'containers/empty-hooks/host-hook.json').write_text('{}')
         with self.assertRaises(ValueError):
             c.recipe_hash(self.root, 'self-test')
+
+    def test_CONT001_engine_prefix_is_complete(self):
+        runner = c.Runner(self.root)
+        prefix = ['/usr/bin/podman', '--remote=false',
+                  '--default-mounts-file=/dev/null',
+                  f'--hooks-dir={self.root}/containers/empty-hooks']
+        for build in (False, True):
+            for nice in (False, True):
+                with self.subTest(build=build, nice=nice), patch.object(runner, 'call') as call:
+                    runner.engine(self.root, 'info', capture=True, build=build, nice=nice)
+                    expected = prefix + (['--cgroup-manager=cgroupfs'] if build else [])
+                    if nice:
+                        expected = ['/usr/bin/nice', '-n', '10', *expected]
+                    call.assert_called_once_with([*expected, 'info'], capture=True)
+
+    def test_CONT001_main_and_wrong_checkout_refused_before_engine(self):
+        for branch, checkout, message in (('main', str(self.root), 'task branch'),
+                                           ('feat/test', '/wrong-checkout', 'another checkout')):
+            with self.subTest(branch=branch, checkout=checkout):
+                def git(*args):
+                    return checkout if '--show-toplevel' in args else branch
+                with patch.object(c, 'ROOT', self.root), patch.object(c.Runner, 'git', side_effect=git), \
+                        patch.object(c, 'recipe_hash', side_effect=AssertionError('passed refusal')), \
+                        patch.object(c.Runner, 'engine') as engine:
+                    with self.assertRaisesRegex(ValueError, message):
+                        c.main('self-test', 'test')
+                    engine.assert_not_called()
 
     def test_CONT001_names_never_become_paths_or_flags(self):
         for name in ('../escape', '--privileged', 'a,b', 'a\nb', '$(touch x)', '@build'):
@@ -126,20 +160,26 @@ class ContainerTests(unittest.TestCase):
 
         def engine(_runner, _work, *args, **kwargs):
             calls.append((args, kwargs))
+            self.assertEqual(json.loads((work / 'registry-auth.json').read_text()), {'auths': {}})
+            self.assertEqual(list((work / 'registry-certs').iterdir()), [])
             if args[0] == 'build':
                 Path(args[args.index('--iidfile') + 1]).write_text('sha256:' + 'a' * 64)
 
         with patch.object(c, 'ROOT', self.root), patch.object(c, 'PROC', self.proc), \
                 patch.object(c, 'prove_limits', return_value=scope), patch.object(c.Runner, 'engine', engine):
             c.build_worker(work, 'b' * 64)
-        builds = [args for args, _ in calls if args[0] == 'build']
-        self.assertEqual(len(builds), 2)
-        self.assertIn('--cgroupns=host', builds[0])
-        self.assertIn('--cgroupns=private', builds[1])
-        for args in builds:
-            for flag in ('--no-cache', '--layers=false', '--jobs=1', '--memory=512m', '--memory-swap=512m'):
-                self.assertIn(flag, args)
-            self.assertIn('--cgroup-parent=' + group + '/build', args)
+        args = [f'--cgroup-parent={group}/build', '--memory=512m', '--memory-swap=512m',
+                '--http-proxy=false', '--jobs=1', f'--authfile={work}/registry-auth.json',
+                f'--cert-dir={work}/registry-certs', '--pull=missing', '--no-cache', '--layers=false']
+        self.assertEqual(calls, [
+            (('build', *args, '--cgroupns=host', '--build-arg', f'EXPECTED_SCOPE={group}',
+              '--iidfile', work / 'probe.image', '--file', self.root / 'containers/probe.Containerfile',
+              self.root / 'containers'), {'build': True, 'nice': True}),
+            (('image', 'rm', 'sha256:' + 'a' * 64), {'build': True}),
+            (('build', *args, '--cgroupns=private', '--iidfile', work / 'recipe.image',
+              '--tag', 'localhost/mustertrol:' + 'b' * 64, '--file',
+              self.root / '.audit/recipes' / ('b' * 64) / 'Containerfile',
+              self.root / '.audit/recipes' / ('b' * 64)), {'build': True, 'nice': True})])
         self.assertFalse((work / 'registry-auth.json').exists())
         probe = (ROOT / 'containers/probe.Containerfile').read_text()
         self.assertEqual(probe.count('RUN /bin/sh /probe.sh'), 2)
@@ -200,7 +240,7 @@ class ContainerTests(unittest.TestCase):
         common = self.root.parent / 'common'
         common.mkdir()
         program = '''
-import importlib.util, sys, time
+import importlib.util, json, sys, time
 from pathlib import Path
 spec = importlib.util.spec_from_file_location('runner', sys.argv[1] + '/tools/container_runner.py')
 c = importlib.util.module_from_spec(spec)
@@ -214,10 +254,11 @@ class FakeRunner:
         if '--show-toplevel' in args: return str(root)
         if '--git-common-dir' in args: return str(common)
         if args[0] == 'branch': return 'feat/test'
-        if args[0] == 'status': return ''
+        if args[0] == 'status': return ' M tracked' if name == 'two' else ''
         return 'a' * 40
 c.Runner = FakeRunner
 def transaction(*args):
+    (common / ('source-' + name)).write_text(json.dumps(args[-1]))
     with (common / 'events').open('a') as stream:
         stream.write('begin-' + name + '\\n')
     print('started', flush=True)
@@ -242,6 +283,10 @@ sys.exit(c.main('self-test', 'test'))
             processes.append(other)
             first.communicate(timeout=5)
             _, errors = other.communicate(timeout=5)
+            self.assertEqual(json.loads((common / 'source-one').read_text()),
+                             {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'no'})
+            self.assertEqual(json.loads((common / 'source-two').read_text()),
+                             {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'yes'})
             self.assertEqual(first.returncode, 143)
             self.assertEqual(other.returncode, 0, errors)
             self.assertEqual((common / 'events').read_text().splitlines(),
@@ -271,55 +316,112 @@ sys.exit(c.main('self-test', 'test'))
     def test_CONT004_success_removes_workspace_and_local_log(self):
         self.exercise_transaction(fail=False)
 
-    def exercise_transaction(self, fail, cleanup_fails=False):
+    def test_CONT001_rootless_and_not_root_refusals(self):
+        self.exercise_transaction(False, rootless='false', stopped_at='rootless')
+
+    def test_CONT001_host_root_refused_before_engine(self):
+        self.exercise_transaction(False, uid=0, stopped_at='root')
+
+    def test_CONT006_memory_reserve_refused_before_engine(self):
+        self.exercise_transaction(False, memory=4718591, stopped_at='memory')
+
+    def test_CONT003_nonzero_exit_status_retains_failure(self):
+        self.exercise_transaction(False, exit_code='7', stopped_at='exit')
+
+    def test_CONT003_mount_refusal_precedes_init_and_proof(self):
+        self.exercise_transaction(False, extra_mount=True, stopped_at='mounts')
+
+    def test_CONT005_mounted_workspace_retained_before_cleanup(self):
+        self.exercise_transaction(False, mounted=True, stopped_at='cleanup')
+
+    def exercise_transaction(self, fail, cleanup_fails=False, *, rootless='true', uid=1000,
+                             memory=8388608, exit_code='0', extra_mount=False, mounted=False,
+                             stopped_at=None):
         root = self.root
         work = root / '.tmp/run-12345678'
         work.mkdir()
         digest = c.recipe_hash(root, 'self-test')
         calls = []
+        events = []
+        container = 'mustertrol-run-12345678'
 
-        class FakeRunner:
-            def __init__(self):
-                self.root = root
-
-            def call(self, args):
-                calls.append([str(a) for a in args])
+        def call(args, capture=False):
+            calls.append([str(a) for a in args])
+            # Runner.engine itself runs: the only replacement is the subprocess boundary.
+            if args[0] == '/usr/bin/systemd-run':
+                events.append('build')
+                self.assertEqual(args, [
+                    '/usr/bin/systemd-run', '--user', '--scope',
+                    '--unit=mustertrol-build-run-12345678', '-p', 'Delegate=yes',
+                    '-p', 'TasksMax=256', '-p', 'MemoryMax=512M', '-p', 'MemorySwapMax=0',
+                    '/usr/bin/env', '-i', 'PATH=/usr/bin:/bin', '/usr/bin/python3', '-I',
+                    root / 'tools/container_runner.py', '@build', work, digest])
                 (work / 'recipe.image').write_text('sha256:' + 'a' * 64)
+                return
+            index = args.index('/usr/bin/podman') + 4
+            command = args[index:]
+            events.append(command[0])
+            if command[0] in ('create', 'init', 'start'):
+                self.assertEqual(args[:3], ['/usr/bin/nice', '-n', '10'])
+            if command[:1] == ['info']:
+                return rootless + '\n'
+            if command == ['inspect', container]:
+                mounts = [{'Source': str(root), 'Destination': '/src', 'RW': False, 'Type': 'bind'},
+                          {'Source': str(work), 'Destination': '/work', 'RW': True, 'Type': 'bind'}]
+                if extra_mount:
+                    mounts.append({'Source': '/host', 'Destination': '/host', 'RW': True, 'Type': 'bind'})
+                return json.dumps([{'Mounts': mounts}])
+            if '{{.State.Pid}}' in command:
+                return '123\n'
+            if '{{.State.ExitCode}}' in command:
+                return exit_code + '\n'
+            if command[:1] == ['unshare']:
+                if cleanup_fails:
+                    raise ValueError('fake cleanup failure')
+                shutil.rmtree(work)
 
-            def engine(self, folder, *args, **kwargs):
-                calls.append(list(args))
-                if args[:1] == ('info',):
-                    return 'true\n'
-                if args == ('inspect', 'mustertrol-run-12345678'):
-                    mounts = [{'Source': str(root), 'Destination': '/src', 'RW': False, 'Type': 'bind'},
-                              {'Source': str(work), 'Destination': '/work', 'RW': True, 'Type': 'bind'}]
-                    return json.dumps([{'Mounts': mounts}])
-                if '{{.State.Pid}}' in args:
-                    return '123\n'
-                if '{{.State.ExitCode}}' in args:
-                    return '0\n'
-                if args[:1] == ('unshare',):
-                    if cleanup_fails:
-                        raise ValueError('fake cleanup failure')
-                    shutil.rmtree(folder)
+        def proof(pid):
+            events.append('proof')
+            self.assertEqual(pid, '123')
+            self.assertEqual(events, ['info', 'build', 'create', 'inspect', 'init', 'inspect', 'proof'])
+            if fail:
+                raise ValueError('fake host proof failure')
 
-        (self.proc / 'meminfo').write_text('MemAvailable: 8388608 kB\n')
+        (self.proc / 'meminfo').write_text(f'MemAvailable: {memory} kB\n')
         (self.proc / 'self').mkdir()
-        (self.proc / 'self/mountinfo').write_text('1 2 0:1 / / rw - ext4 disk rw\n')
+        mountpoint = work / 'nested' if mounted else Path('/')
+        (self.proc / 'self/mountinfo').write_text(f'1 2 0:1 / {mountpoint} rw - ext4 disk rw\n')
         source = {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'no'}
-        proof = ValueError('fake host proof failure') if fail else None
-        with patch.object(c, 'PROC', self.proc), patch.object(c.os, 'getuid', return_value=1000), \
-                patch.object(c, 'prove_runtime', side_effect=proof):
-            status = c.transaction(FakeRunner(), 'self-test', 'test', digest, work, source)
-        self.assertEqual(status, int(fail or cleanup_fails))
-        self.assertEqual(any(args[0] == 'start' for args in calls), not fail)
-        self.assertTrue(any(args[0] == 'rm' for args in calls))
+        runner = c.Runner(root)
+        with patch.object(c, 'PROC', self.proc), patch.object(c.os, 'getuid', return_value=uid), \
+                patch.object(c, 'prove_runtime', side_effect=proof), patch.object(runner, 'call', side_effect=call):
+            status = c.transaction(runner, 'self-test', 'test', digest, work, source)
+        failed = fail or cleanup_fails or stopped_at is not None
+        self.assertEqual(status, int(failed))
+        expected = {
+            'memory': [], 'root': [], 'rootless': ['info'],
+            'mounts': ['info', 'build', 'create', 'inspect', 'rm'],
+        }.get(stopped_at)
+        if expected is None:
+            expected = ['info', 'build', 'create', 'inspect', 'init', 'inspect', 'proof']
+            if not fail:
+                expected += ['start', 'inspect']
+            expected += ['rm']
+            if not fail and stopped_at not in ('exit', 'cleanup'):
+                expected += ['unshare']
+        self.assertEqual(events, expected)
         lines = (root / '.audit/runs.log').read_text().splitlines()
         self.assertEqual(len(lines), 1)
-        self.assertIn('result=' + ('FAIL' if fail or cleanup_fails else 'PASS'), lines[0])
+        self.assertIn('result=' + ('FAIL' if failed else 'PASS'), lines[0])
         self.assertNotIn(str(root), lines[0])
-        self.assertEqual(work.exists(), fail or cleanup_fails)
-        self.assertEqual((root / '.audit/logs/run-12345678.log').exists(), fail or cleanup_fails)
+        self.assertEqual(work.exists(), bool(failed))
+        log = root / '.audit/logs/run-12345678.log'
+        self.assertEqual(log.exists(), bool(failed))
+        if stopped_at:
+            message = {'rootless': 'Podman rootless proof failed', 'root': 'rootless user required',
+                       'memory': 'cannot reserve 4 GiB', 'exit': 'recipe exit status failed',
+                       'mounts': 'unexpected container mounts', 'cleanup': 'workspace contains a mount'}
+            self.assertIn(message[stopped_at], log.read_text())
 
 
 if __name__ == '__main__':
