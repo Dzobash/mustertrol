@@ -1,8 +1,9 @@
 # Audited container bootstrap
 
-The self-test passed once on committed source `404cc62`, with `dirty=no`;
-see the validation note in ADR 0026 and `.audit/runs.log`. Peer review of
-`34d7c32` reported findings; the changed runner has no new live evidence yet.
+The self-test passed on committed sources `404cc62` and `7791522`, each with
+`dirty=no` and one owner-approved invocation; see ADR 0026's dated validation
+notes and `.audit/runs.log`. Peer review of `34d7c32` reported findings;
+independent exact-commit review of the round-2d fixes is still pending.
 Follow the [current approval gate](../../AGENTS.md#container-boundary-round-2c).
 Every operation must use the runner; do not invoke engines directly or change
 host settings. The one-shot bootstrap

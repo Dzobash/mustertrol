@@ -11,8 +11,10 @@ release process are approved.
   host-read runtime proof, shared worktree budget and audit ledger.
 - Disable direct-engine Copier commands pending audited supply-chain recipes.
   One bootstrap invocation passed on `404cc62`; peer review of `34d7c32`
-  reported findings. See the [current approval gate](AGENTS.md#container-boundary-round-2c)
-  and ADR 0026's dated clarification; new runner changes need new evidence.
+  reported findings. Round-2d fixes passed one approved self-test on `7791522`;
+  their independent review is pending. See the
+  [current approval gate](AGENTS.md#container-boundary-round-2c) and ADR 0026's
+  dated evidence; the gate remains open.
 
 ### Added
 

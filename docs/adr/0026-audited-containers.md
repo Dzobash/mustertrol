@@ -130,3 +130,25 @@ The current approval-gate decision is stated only in
 that decision supersedes this ADR's earlier acceptance/approval wording.
 The prior PASS covers its recorded revision only. It grants no approval for a
 round-2d invocation, retry or general toolchain use.
+
+## Round-2d single validation — 2026-11-09
+
+After F1–F8 were committed and the tree was clean, the owner approved exactly
+one `make container-run RECIPE=self-test AGENT=gpt-6.1-sol` invocation on
+`779152285e224f7e391436cc75417d46ab4a89c7`. Approval named the existing pinned
+Debian base, temporary probe and self-test image; it covered a base fetch if
+absent, both builds and one run, with no retry. No other invocation was made.
+
+Ledger `run-9c7e6d6f` records `dirty=no`, PASS and 2 seconds, recipe hash
+`e12723b603133c631d2477f11defc3d150c1f3cb30ceec08401f6466384122c4`, image
+`sha256:a86b306f9d1462874f0db2e72718f6246fa766d343ec9b1a65762c0454b8d19a`.
+The archived bytes match the source's recipe and enforcement inputs. The
+successful workspace and local log were confirmed absent. This revision's
+PASS also requires removal of the built recipe image; no separate image-store
+inspection was performed. The ledger does not distinguish a base fetch from
+reuse of the pinned base and does not record the temporary probe image ID.
+
+This evidence covers this one recipe and source revision on this host.
+Independent exact-commit peer review of the fixes is still pending. The
+[approval gate](../../AGENTS.md#container-boundary-round-2c) is unchanged;
+this invocation does not close it or authorize another operation.

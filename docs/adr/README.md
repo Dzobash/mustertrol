@@ -31,4 +31,4 @@ date. Sources in this directory record what was checked, not live capability.
 - [0023: Use native forge security](0023-forge-native-security.md) — Accepted
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Accepted
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
-- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; one revision passed live, peer findings under repair; [approval gate](../../AGENTS.md#container-boundary-round-2c)
+- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d fix review pending; [approval gate](../../AGENTS.md#container-boundary-round-2c)
