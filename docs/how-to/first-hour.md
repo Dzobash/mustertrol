@@ -1,20 +1,19 @@
 # First hour
 
-- [ ] Confirm licence, scope, glossary, related repos and definition of done.
-- [ ] Read accepted and Proposed ADRs; resolve release-blocking decisions.
-- [ ] Confirm forge and visibility independently, plus actual forge version.
-- [ ] Verify the AI receiving-data allowlist before giving tools a clone.
-- [ ] Run `make check`; initialize the external personal patterns yourself.
-- [ ] Install pinned tools and configure pre-commit to run `make check`.
-- [ ] Test the hook and the local CI command without bypasses.
-- [ ] Choose the private security-reporting route before publication.
-- [ ] Set repository protections and labels on the selected forge when authorized.
-- [ ] Choose CODEOWNERS; enforcement needs a real forge test and multiple humans.
-- [ ] Keep untrusted PRs away from credentials and trusted network runners.
-- [ ] Create the first milestone and highest-risk manual cases.
-- [ ] Commit, then get a local exact-commit independent review before any push.
-- [ ] Measure kickoff to first green gate; record delays instead of weakening checks.
+- [ ] Confirm complete answers, target, scope, initial requirements and glossary.
+- [ ] Resolve release-blocking ADRs; licence/contact may stay Proposed until publication.
+- [ ] Confirm forge or none, visibility and the AI receiving-data allowlist.
+- [ ] Compare and maintenance-check language/tools; user decides.
+- [ ] Copy selected fixed files unchanged; write tailored files and version/answers.
+- [ ] Run make check; the user initializes and fills external patterns, never the AI.
+- [ ] Obtain reviewed pinned tools through the allowed route; missing means NOT RUN.
+- [ ] In the new repository run make setup and verify plain hooks use make check.
+- [ ] With a forge, document current capabilities and authorize settings separately.
+- [ ] Without a forge, record PRs/CI/native security/update bots as not applicable.
+- [ ] Verify language/content checks fail on a representative bad input.
+- [ ] Inspect the diff for private data, commit with model attribution, review exact SHA.
+- [ ] Follow chosen autonomy and the separate branch/merge workflow.
+- [ ] Record time to first passing gate and friction; never weaken a failed check.
 
-No-spend repositories can meet the cost standard with a no-spend ADR.
-Before release/deploy, raise maturity deliberately; higher levels must not be
-claimed merely because their documents exist.
+Only six starter standards are active initially. Activate other catalogue
+entries by user ADR when needed; maturity levels do not activate everything.

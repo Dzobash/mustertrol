@@ -42,12 +42,11 @@ A contending caller prints one waiting line before blocking for that slot.
 There is no build, run or drain deadline; a hung operation can retain the slot
 indefinitely (see ADR 0026).
 
-The earlier `./mustertrol image-build|new|update|version` interface is disabled
-because it bypassed the audited script. `./mustertrol self-test` is an alias for
-the same runner; choosing Docker is refused. Copier generation is not yet
-shipped. Bulk cleanup of retained failed runs is pending; do not use a broad
-recursive removal in its place. This candidate does not install hooks or claim
-the complete quality gate passes.
+The old generator wrapper and its files are withdrawn by ADR 0028. The only
+entry remains make container-run under explicit owner approval. Repository
+creation is a separate engine-free route in KICKOFF.md. Bulk retained-run
+cleanup is pending; never use broad recursive removal in its place. This
+round changes no runner code and performs no container operation.
 
 Requirements and events: [CONT-001 through CONT-006](../reference/requirements.md),
 [ADR 0026](../adr/0026-audited-containers.md).

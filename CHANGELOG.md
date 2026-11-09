@@ -9,7 +9,8 @@ release process are approved.
 
 - Add a fixed rootless Podman runner candidate with limited build scopes,
   host-read runtime proof, shared worktree budget and audit ledger.
-- Disable direct-engine Copier commands pending audited supply-chain recipes.
+- Withdraw the generator wrapper, image, lock and obsolete creation/update docs
+  under ADRs 0027–0029; use AI interview plus fixed manifest files instead.
   One bootstrap invocation passed on `404cc62`; peer review of `34d7c32`
   reported findings. Round-2d fixes passed one approved self-test on `7791522`;
   their independent review is pending. See the
@@ -17,6 +18,9 @@ release process are approved.
   dated evidence; the gate remains open.
 
 ### Added
+
+- A separate fixed consumer tree, six active starter standards, answer-based
+  policy, commented privacy starter and stdlib sample assembly checks.
 
 - Round 2 foundation, owner decisions as ADRs and human bootstrap documentation.
 - A local quality gate and fail-closed privacy scanner.

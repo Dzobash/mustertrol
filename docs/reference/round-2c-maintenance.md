@@ -1,5 +1,9 @@
 # Round 2c container boundary maintenance evidence
 
+Historical evidence only, not a current recommendation or adoption approval.
+The generator route is withdrawn by ADR 0028; its old candidate evaluations
+remain for provenance. No tool or image was rechecked or installed in round 2e.
+
 Checked 2026-11-09. This step adds one image pin and no downloaded host tools.
 Facts here are evaluation evidence, not vulnerability waivers. Owner discussion
 of the base flags and live bootstrap approval remain required.

@@ -24,9 +24,15 @@ not distribution files; they remain unmodified and must not be published.
 
 Run `make privacy-init` yourself. It creates the external file mode 0600,
 refuses paths in any Git repository and symlinks, and never reads/overwrites an
-existing file. Keep the canonical file in a private repo excluded from AI and
-its own tier-2 scan, then sync a copy outside **all** repos for scanners.
+existing file. It writes commented categories and placeholder examples from the starter template.
+The user replaces them; a comment-only starter warns on every scan. The user
+chooses storage/sync; the active file remains outside **all** repositories.
+
+The fixed consumer scanner uses `PROJECT_PRIVACY_FILE`, defaulting to
+`~/.config/repository-privacy/personal-patterns.txt`. mustertrol development
+keeps its separate variable and default above; neither actual file is opened
+or recreated by the implementation agent.
 
 CI must mount/create patterns outside the checkout. Never give fork PRs secrets
-or genuine personal patterns. For a clean synthetic matrix, explicitly create
-an empty file and retain the warning; that does not prove an owner's data safe.
+or genuine personal patterns. For a clean synthetic matrix, use only a synthetic temporary
+file and retain the warning; that does not prove an owner's data safe.

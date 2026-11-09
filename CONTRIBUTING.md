@@ -11,8 +11,8 @@ small PRs and squash on merge once a forge exists.
 
 Run `make check` before a commit. Failed or unavailable gates block readiness
 and must be reported; never weaken the gate to make it pass.
-The old pre-commit framework configuration is superseded by the owner's
-plain-hook decision; `make setup` and its hooks are not implemented yet.
+Consumer plain hooks and make setup live only in template/files/. This
+development checkout has no make setup target; report installed-hook status.
 Never bypass an installed hook. If a fresh clone has none, report that gap.
 The current gate still uses the legacy scanner pending supply-chain rework.
 
@@ -27,4 +27,5 @@ Publication requires owner authorization. No remote exists for this build.
 
 Documentation follows [Diátaxis](docs/explanation/architecture.md). New rules
 have one home; decisions change through superseding ADRs. Improvements learned
-in consumers become template proposals and travel through `copier update`.
+in consumers become template proposals and later reviewed branch changes.
+No automated update route is shipped.

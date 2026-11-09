@@ -27,7 +27,8 @@ purpose in each approval request. Afterwards use only
 `make container-run RECIPE=<name> AGENT=<model>`.
 Typed docker/podman/buildah, rootful engines, wrapper bypasses and host installs
 are forbidden. A missing capability fails; never weaken a limit or change
-host settings. The legacy Copier entry points are disabled during bootstrap.
+host settings. The legacy Copier files and entry points are withdrawn. Repository creation
+follows KICKOFF.md and needs no engine.
 Tests with fake engines do not close this approval gate. Tool command
 adapters and CI audit upload are not implemented at this checkpoint.
 

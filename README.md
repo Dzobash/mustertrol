@@ -1,49 +1,23 @@
 # mustertrol
 
-An AI-guided Copier template for one repository at a time: software,
-infrastructure or documentation. Standards say what must be true; patterns offer
-options; the owner records choices as ADRs.
+Development checkpoint for a public, AI-guided repository template. The AI
+interviews the user, copies fixed files from `template/` and writes tailored
+files. Creation needs git and file access, no generator or container.
 
-**Round 2 is under construction.** The foundation and interview materials are
-usable. Repository generation is not yet shipped. There is no release tag,
-published image, remote URL or granted redistribution licence yet.
+Read [KICKOFF.md](KICKOFF.md) for the creation route and
+[the manifest](template/manifest.json) for the fixed inventory. Six starter
+standards are active; others are available by user ADR. No stacks, fixed forge
+files or consumer container module ship in v1. Linux is tested; macOS is
+untested; Windows is unsupported.
 
-With an AI tool, say: **"use mustertrol to start a new repository"**. The tool
-must interview you and get decisions before generating anything. Without AI,
-follow the same [bootstrap how-to](docs/how-to/bootstrap.md).
+This checkout is not a public release. Licence, identity and disclosure route
+remain Proposed. The README for strangers, example repository, update guide
+and real-project kickoff trials are deferred. No publication is authorized.
+The existing secret-scanner checkpoint is retained, not newly approved.
 
-## Round 2c bootstrap checkpoint
-
-Container execution now goes through one audited rootless Podman candidate.
-The self-test passed once on committed source `404cc62`; independent peer
-review and toolchain adoption remain pending. Every operation uses the runner;
-bootstrap approvals are required until it works. Earlier Copier commands fail
-closed. See the
-[container bootstrap guide](docs/how-to/containers.md). Generation is not ready.
-
-## Bootstrap
-
-1. Obtain a local clone from the owner; read the licence status and
-   [kickoff guide](KICKOFF.md). Decide the product profile, optional stacks,
-   forge, visibility, AI receiving providers/endpoints and definition of done.
-2. The audited runner needs existing Git, GNU Make, Python 3, rootless Podman,
-   and a delegated systemd user manager with cgroup v2. Agents do not install
-   host tools or change host settings. `mise.toml` is a pin file only.
-3. Follow the [container bootstrap guide](docs/how-to/containers.md).
-   Its self-test is the only enabled recipe; separate owner approval remains
-   required for each pull, build and run until live validation succeeds.
-4. Copier generation and updates remain unavailable. The intended Copier
-   interface is `copier copy --vcs-ref <reviewed-tag> <local-template> <target>`
-   inside an audited recipe, with no executable template tasks or host Python
-   installs. The per-run output and offline update round trip still need tests.
-5. Once generation ships, the new repository runs `make check`; a missing
-   external tier-2 file fails closed. The owner uses `make privacy-init` and
-   populates the file. Agents never read it. Hooks will be plain git hooks
-   installed by `make setup`; that setup milestone is pending.
-
-See the [bootstrap how-to](docs/how-to/bootstrap.md),
-[questions](docs/reference/questions.md), [first-hour checklist](docs/how-to/first-hour.md)
-and [planned update ownership](docs/how-to/template-updates.md).
+mustertrol development uses its own [AGENTS.md](AGENTS.md), ADRs and
+[audited container runner](docs/how-to/containers.md). These are never copied
+into consumer repositories. The container approval gate remains open.
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) ·
 [Security](SECURITY.md) · [Decisions](docs/adr/README.md)
