@@ -432,7 +432,11 @@ def main(recipe, label):
     # A serialized runner uses fewer than the eight allowed slots and holds the
     # shared worktree budget until its started work has drained (CONT-006).
     with os.fdopen(os.open(lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as budget:
-        fcntl.flock(budget, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(budget, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('Waiting for the shared container slot...', flush=True)
+            fcntl.flock(budget, fcntl.LOCK_EX)
         source = dict(branch=runner.git('branch', '--show-current'), commit=runner.git('rev-parse', 'HEAD'),
                       dirty='yes' if runner.git('status', '--porcelain', '--untracked-files=normal', '--',
                                                '.', ':!.audit/runs.log') else 'no')

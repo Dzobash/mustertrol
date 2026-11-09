@@ -335,7 +335,9 @@ def transaction(*args):
     with (common / 'events').open('a') as stream:
         stream.write('begin-' + name + '\\n')
     print('started', flush=True)
-    time.sleep(0.4)
+    if name == 'one':
+        while not (common / 'release-one').exists():
+            time.sleep(0.01)
     with (common / 'events').open('a') as stream:
         stream.write('end-' + name + '\\n')
     return 0
@@ -354,8 +356,14 @@ sys.exit(c.main('self-test', 'test'))
             other = subprocess.Popen([sys.executable, '-I', '-c', program, str(second), str(common), 'two'],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
             processes.append(other)
-            first.communicate(timeout=5)
-            _, errors = other.communicate(timeout=5)
+            ready, _, _ = select.select([other.stdout], [], [], 5)
+            self.assertTrue(ready, 'waiting runner did not report contention')
+            self.assertEqual(other.stdout.readline(), 'Waiting for the shared container slot...\n')
+            (common / 'release-one').touch()
+            first_output, _ = first.communicate(timeout=5)
+            other_output, errors = other.communicate(timeout=5)
+            self.assertNotIn('Waiting for', first_output)
+            self.assertNotIn('Waiting for', other_output)
             self.assertEqual(json.loads((common / 'source-one').read_text()),
                              {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'no'})
             self.assertEqual(json.loads((common / 'source-two').read_text()),
@@ -365,6 +373,7 @@ sys.exit(c.main('self-test', 'test'))
             self.assertEqual((common / 'events').read_text().splitlines(),
                              ['begin-one', 'end-one', 'begin-two', 'end-two'])
         finally:
+            (common / 'release-one').touch()
             for process in processes:
                 if process.poll() is None:
                     process.kill()

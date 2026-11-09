@@ -37,6 +37,9 @@ before sharing a redacted diagnostic. Do not paste raw logs into AI context.
 Send INT/TERM to the runner or its process group for graceful draining. It waits
 for started work and records the actual result. Killing the entire process tree
 does not have that guarantee. The shared budget lock stays held until completion.
+A contending caller prints one waiting line before blocking for that slot.
+There is no build, run or drain deadline; a hung operation can retain the slot
+indefinitely (see ADR 0026).
 
 The earlier `./mustertrol image-build|new|update|version` interface is disabled
 because it bypassed the audited script. `./mustertrol self-test` is an alias for
