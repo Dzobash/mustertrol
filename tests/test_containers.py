@@ -279,6 +279,24 @@ class ContainerTests(unittest.TestCase):
         line = (self.root / '.audit/runs.log').read_text()
         self.assertIn(' branch= commit=' + 'a' * 40 + ' dirty=no\n', line)
 
+    def test_CONT004_recipe_runner_namespace_refused_before_hash_or_snapshot(self):
+        folder = self.root / 'containers/recipes/self-test'
+        digest = 'a' * 64
+        for name in ('_runner/tools/container_runner.py', '_runner/other.txt', '_runner'):
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('not enforcement\n')
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, 'reserved _runner'):
+                    c.recipe_hash(self.root, 'self-test')
+                with self.assertRaisesRegex(ValueError, 'reserved _runner'):
+                    c.snapshot(self.root, 'self-test', digest)
+                self.assertFalse((self.root / '.audit/recipes' / digest).exists())
+            if (folder / '_runner').is_dir():
+                shutil.rmtree(folder / '_runner')
+            else:
+                path.unlink()
+
     def test_CONT004_snapshot_rejects_tampering_and_hash_covers_enforcement(self):
         digest = c.recipe_hash(self.root, 'self-test')
         target = c.snapshot(self.root, 'self-test', digest)

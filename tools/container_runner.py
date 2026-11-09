@@ -138,6 +138,17 @@ def validate_bases(root, recipe_file):
     pinned_bases(recipe_file)
 
 
+def recipe_inputs(folder):
+    """CONT-004: reserve the enforcement archive namespace before hashing/copying."""
+    inputs = {}
+    for path in files_under(folder):
+        name = path.relative_to(folder).as_posix()
+        require(name != '_runner' and not name.startswith('_runner/'),
+                'recipe path uses reserved _runner namespace')
+        inputs[name] = path.read_bytes()
+    return inputs
+
+
 def recipe_hash(root, recipe):
     """CONT-004: changing recipe or enforcement invalidates images (ADR 0026)."""
     for name in ('containers', 'containers/recipes', 'containers/empty-hooks', 'tools'):
@@ -145,7 +156,7 @@ def recipe_hash(root, recipe):
     require([p.name for p in files_under(root / 'containers/empty-hooks')] == ['.keep'],
             'OCI hooks directory must stay empty')
     folder = root / 'containers/recipes' / recipe
-    inputs = [(p.relative_to(folder).as_posix(), p.read_bytes()) for p in files_under(folder)]
+    inputs = list(recipe_inputs(folder).items())
     require({'Containerfile', 'commands.sh'} <= {name for name, _ in inputs},
             'recipe needs Containerfile and commands.sh')
     for name in ('tools/container-run', 'tools/container_runner.py',
@@ -169,7 +180,7 @@ def snapshot(root, recipe, digest):
     target = parent / digest
     safe_path(target, directory=True)
     source = root / 'containers/recipes' / recipe
-    expected = {p.relative_to(source).as_posix(): p.read_bytes() for p in files_under(source)}
+    expected = recipe_inputs(source)
     # The probe and runner are also part of the hash and the archived recipe.
     for name in ('tools/container-run', 'tools/container_runner.py',
                  'containers/containers.conf', 'containers/probe.Containerfile', 'containers/probe.sh',
