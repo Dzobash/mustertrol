@@ -93,6 +93,7 @@ def main():
     history()
     if (ROOT / "standards.json").exists():
         subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "tools/template_samples.py"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], cwd=ROOT, check=True)
     print("PASS: make check at maturity 1; levels 2/3 inactive")
 
