@@ -50,3 +50,8 @@ authorized. See [updates and file ownership](docs/how-to/template-updates.md).
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) ·
 [Security](SECURITY.md) · [Decisions](docs/adr/README.md)
+
+## Origins
+
+mustertrol generalises practices developed in apptrol. apptrol link: **owner to
+supply**.

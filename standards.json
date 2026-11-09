@@ -434,6 +434,20 @@
       "level_1": "Ask now/later/never for a public face; do not generate a brand without exploration and an owner ADR.",
       "later": "2: brand guide, grid, semantic palette, measured WCAG ratios, licensed typeface, clear space/minimum size/donts; self-contained outlined SVG, fixed PNGs, 16 px drawing and social preview. 3: verify consistent use.",
       "evidence": "Human direction/ADR review at L1; SVG safety/source-vs-PNG/contrast/font-licence checks in the optional module (not yet implemented)."
+    },
+    {
+      "id": "STD-32",
+      "title": "Dependency trust",
+      "path": "standards/32-dependency-trust.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Use pinned, hash-locked dependencies and automatic transitive vulnerability scans in make check and CI; review maintenance of direct dependencies before recommending or changing them.",
+      "later": "2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the scheduled local scan.",
+      "evidence": "Lockfile scans and reviewed update PRs; source-backed maintenance ADRs; scheduled scan records distinguish pass, fail and not run. Missing scan evidence blocks readiness."
     }
   ]
 }

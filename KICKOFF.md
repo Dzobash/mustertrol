@@ -185,3 +185,12 @@ again. Publication still requires owner authorization.
 For later changes, use [Copier updates](docs/how-to/template-updates.md) on a
 clean branch. Protect repo-owned files, resolve conflicts manually, regenerate
 adapters, run the same gate and review the exact result before publication.
+
+## Post-review requirements
+
+Before recommending any dependency, apply the AGENTS.md maintenance check and
+STD-32. Record source evidence and owner decisions in ADRs. Ask which AI tools
+are used from the complete supported list, not just installed tools. Project
+memory defaults off where supported; opt-in needs an ADR. Check the selected
+forge's current security documentation for the actual plan and visibility,
+record enabled/missing controls and reasons, and plan the local scheduled scan.

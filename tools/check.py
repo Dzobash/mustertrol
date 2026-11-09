@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from instructions import check as instruction_check
 from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
@@ -86,6 +87,7 @@ def main():
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
     structure(files)
+    instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)
     secrets(files)
     history()

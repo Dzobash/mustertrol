@@ -25,6 +25,37 @@ Fixes need a check that fails without the fix. Use Conventional Commits.
 `make check` is the local, hook and CI gate; never skip or weaken it.
 Report every unavailable check as NOT RUN, never as passed.
 
+## Dependency maintenance
+
+Before suggesting, pinning or approving any third-party tool, library, image,
+service or repository, read its own project page and releases. Quote notices
+of deprecation, EOL, archive, feature completeness or successors; latest release
+and date; open known OSV/CVE vulnerabilities and responses; security contact;
+release verification; maintainers if visible. Never infer these from memory.
+Archived or deprecated projects are rejected. There is no fixed age threshold.
+Discuss other flags with the owner and record the decision and sources in an
+ADR. Recheck on updates and independently scheduled local scans. Direct
+dependencies need this human check; automated lockfile scans cover transitives.
+Follow STD-32: safe practical defaults, risk-scaled judgement, no host package
+installs by agents. Prefer locally built isolated containers for host tools.
+
+## Instruction sources
+
+AGENTS.md is the only home of project rules. Tool instruction files only import
+it, or are absent when the tool reads it natively. Tool automatic memory is off
+per project where supported unless the owner decides otherwise in an ADR.
+Never save project rules in memory or tool-local settings. Other tools may read
+those files too: Grok reads CLAUDE.md, OpenCode has a global Claude fallback,
+and Antigravity loads .agents/ rules. Do not edit personal/global instructions;
+check current tool docs and show proposed changes to the owner first.
+
+## Forge security
+
+At kickoff, read the current hosted forge's security/dependency documentation
+for the actual plan and visibility. Record enabled features and unavailable
+ones with reasons in an ADR. Use available native tooling in addition to the
+scheduled local scan, which is the baseline on every forge. No forge default.
+
 ## Review
 
 Review an exact commit locally before every push, for every visibility.

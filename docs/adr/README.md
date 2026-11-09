@@ -26,3 +26,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Accepted
 - [0019: Choose the disclosure route](0019-security-contact.md) — Proposed
 - [0020: Keep this build free of infrastructure spend](0020-no-spend-build.md) — Accepted
+- [0021: Apply risk-scaled dependency trust](0021-dependency-trust.md) — Accepted
+- [0022: Keep rules only in AGENTS.md](0022-instruction-sources.md) — Accepted
+- [0023: Use native forge security](0023-forge-native-security.md) — Accepted
+- [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Accepted

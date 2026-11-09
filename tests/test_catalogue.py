@@ -17,7 +17,7 @@ class CatalogueTests(unittest.TestCase):
 
     def test_standard_cannot_be_lost_or_duplicated(self):
         lost = copy.deepcopy(self.data)
-        lost["standards"].pop()
+        lost["standards"].pop(0)
         with self.assertRaises(ValueError):
             render(lost)
         duplicate = copy.deepcopy(self.data)
