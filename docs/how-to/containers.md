@@ -15,7 +15,11 @@ make container-run RECIPE=self-test AGENT=gpt-6.1-sol
 
 This attempts one uncached two-step probe build and one self-test image build,
 using the exact Debian digest in the recipe, then one self-test container run.
-The engine may fetch that pinned base if absent. Both builds run under the
+The engine may fetch that pinned base if absent. Every `FROM` in the probe and
+recipe must name an image with `@sha256:<64 hex>` or a previously declared stage.
+The runner checks this before any engine operation. Variables, unpinned tags,
+parser directives and `FROM` options are refused; use plain `FROM image [AS stage]`.
+This pin check does not replace the dependency maintenance review. Both builds run under the
 fixed user-scope budget. There are no package installs in this recipe. Missing
 delegation or any failed proof stops execution; report it instead of retrying
 with weaker flags. Another attempt needs approval while bootstrap is open.

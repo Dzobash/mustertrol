@@ -126,6 +126,52 @@ class ContainerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.main('self-test', 'bad label')
 
+    def test_CONT002_all_from_bases_require_digest_or_earlier_stage(self):
+        path = self.root / 'Containerfile'
+        pin = 'example.com/base@sha256:' + 'a' * 64
+        for content in (f'FROM {pin}\n', f'from {pin} as build\nFROM BUILD AS final\n',
+                        f'FROM {pin} AS build\nFROM \\\n build\n'):
+            path.write_text(content)
+            c.pinned_bases(path)
+        for content in ('FROM debian:latest\n', 'FROM debian:stable\n', 'FROM scratch\n',
+                        'FROM $BASE\n', 'ARG BASE=debian:latest\nFROM ${BASE}\n',
+                        f'FROM later\nFROM {pin} AS later\n',
+                        'FROM example.com/base@sha256:' + 'a' * 63 + '\n',
+                        f'FROM {pin} AS build\nFROM debian:latest\n',
+                        f'FROM --platform=linux/amd64 {pin}\n',
+                        '# escape=`\nFROM debian:latest\n',
+                        '# syntax=example.com/parser\nFROM ' + pin + '\n',
+                        f'FROM {pin}\nFROM \\\n debian:latest\n',
+                        f'FROM {pin}\nRUN incomplete \\\n', '', '# FROM ignored\n'):
+            with self.subTest(content=content):
+                path.write_text(content)
+                with self.assertRaises(ValueError):
+                    c.pinned_bases(path)
+
+    def test_CONT002_unpinned_probe_or_recipe_refused_before_engine(self):
+        for name in ('containers/probe.Containerfile', 'containers/recipes/self-test/Containerfile'):
+            path = self.root / name
+            original = path.read_text()
+            path.write_text('FROM debian:latest\n')
+            with self.subTest(name=name), patch.object(c.Runner, 'engine') as engine:
+                with self.assertRaises(ValueError):
+                    c.recipe_hash(self.root, 'self-test')
+                engine.assert_not_called()
+            path.write_text(original)
+
+    def test_CONT002_build_worker_checks_archived_bases_before_engine(self):
+        digest = 'b' * 64
+        target = c.snapshot(self.root, 'self-test', digest)
+        for path in (target / 'Containerfile', self.root / 'containers/probe.Containerfile'):
+            original = path.read_text()
+            path.write_text('FROM debian:latest\n')
+            with self.subTest(path=path.name), patch.object(c, 'ROOT', self.root), \
+                    patch.object(c.Runner, 'engine') as engine:
+                with self.assertRaisesRegex(ValueError, 'FROM must use'):
+                    c.build_worker(self.root / '.tmp/run-12345678', digest)
+                engine.assert_not_called()
+            path.write_text(original)
+
     def test_CONT002_each_kernel_limit_is_required(self):
         for file, value in c.LIMITS.items():
             path = self.groups / 'test' / file
@@ -136,6 +182,7 @@ class ContainerTests(unittest.TestCase):
         c.prove_limits('/test', self.groups)
 
     def test_CONT002_build_worker_requires_scope_before_engine(self):
+        c.snapshot(self.root, 'self-test', 'a' * 64)
         with patch.object(c, 'ROOT', self.root), patch.object(c, 'PROC', self.proc):
             (self.proc / 'self').mkdir()
             (self.proc / 'self/cgroup').write_text('0::/unlimited\n')
@@ -156,6 +203,7 @@ class ContainerTests(unittest.TestCase):
             (scope / file).write_text(value)
         (self.proc / 'self').mkdir()
         (self.proc / 'self/cgroup').write_text('0::' + group + '\n')
+        c.snapshot(self.root, 'self-test', 'b' * 64)
         calls = []
 
         def engine(_runner, _work, *args, **kwargs):

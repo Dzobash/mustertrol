@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CGROUP = Path('/sys/fs/cgroup')
 PROC = Path('/proc')
 LIMITS = {'memory.max': '536870912', 'memory.swap.max': '0', 'pids.max': '256'}
-BASE = 'docker.io/library/debian@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2'
 
 
 def require(condition, message):
@@ -100,6 +99,45 @@ def files_under(root):
     return result
 
 
+def pinned_bases(path):
+    """CONT-001/002: accept digest bases or previously declared stages only."""
+    stages = set()
+    count = 0
+    pending = ''
+    for line in path.read_text().splitlines():
+        stripped = line.strip()
+        # Alternate parser frontends/escape rules are outside this runner's grammar.
+        require(not re.match(r'#\s*(syntax|escape)\s*=', stripped, re.IGNORECASE),
+                'Containerfile parser directives refused')
+        if not stripped or stripped.startswith('#'):
+            continue
+        pending += stripped
+        if pending.endswith('\\'):
+            pending = pending[:-1]
+            continue
+        parts = pending.split()
+        pending = ''
+        if parts[0].upper() != 'FROM':
+            continue
+        require(len(parts) == 2 or (len(parts) == 4 and parts[2].upper() == 'AS'
+                and plain(parts[3], r'[a-zA-Z][a-zA-Z0-9_-]*')),
+                'unsupported FROM syntax; require a digest or earlier stage')
+        base = parts[1]
+        require(base.lower() in stages or plain(
+            base, r'[a-zA-Z0-9][a-zA-Z0-9./:_-]*@sha256:[a-fA-F0-9]{64}'),
+            'FROM must use a sha256 digest or earlier stage')
+        if len(parts) == 4:
+            stages.add(parts[3].lower())
+        count += 1
+    require(not pending and count > 0, 'Containerfile needs complete pinned FROM instructions')
+
+
+def validate_bases(root, recipe_file):
+    """CONT-002: check probe and recipe before any engine operation."""
+    pinned_bases(root / 'containers/probe.Containerfile')
+    pinned_bases(recipe_file)
+
+
 def recipe_hash(root, recipe):
     """CONT-004: changing recipe or enforcement invalidates images (ADR 0026)."""
     for name in ('containers', 'containers/recipes', 'containers/empty-hooks', 'tools'):
@@ -116,6 +154,7 @@ def recipe_hash(root, recipe):
         path = root / name
         safe_path(path)
         inputs.append((name, path.read_bytes()))
+    validate_bases(root, folder / 'Containerfile')
     digest = hashlib.sha256()
     for name, data in inputs:
         digest.update(name.encode() + b'\0' + str(len(data)).encode() + b'\0' + data)
@@ -189,6 +228,7 @@ def build_worker(work, digest):
     require(plain(work.name, r'run-[a-z0-9]{8}'), 'invalid build workspace')
     require(work.parent == ROOT / '.tmp', 'build workspace outside checkout')
     require(plain(digest, r'[a-f0-9]{64}'), 'invalid recipe digest')
+    validate_bases(ROOT, ROOT / '.audit/recipes' / digest / 'Containerfile')
     group = cgroup_path((PROC / 'self/cgroup').read_text())
     require(group.endswith(f'/mustertrol-build-{work.name}.scope'), 'dedicated user scope required')
     base = prove_limits(group)
@@ -299,6 +339,7 @@ def transaction(runner, recipe, label, digest, work, source):
             sys.stderr.flush()
             os.dup2(output.fileno(), 1)
             os.dup2(output.fileno(), 2)
+            validate_bases(root, root / 'containers/recipes' / recipe / 'Containerfile')
             available = re.search(r'^MemAvailable:\s+(\d+) kB$',
                                   (PROC / 'meminfo').read_text(), re.MULTILINE)
             require(available and int(available[1]) >= 4194304 + 524288,
