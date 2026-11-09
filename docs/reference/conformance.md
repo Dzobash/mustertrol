@@ -1,7 +1,7 @@
 # Conformance boundaries
 
 This is a development checkpoint, not a released template or live deployment.
-The [catalogue](../../PLAYBOOK.md) has six active starter standards: STD-03,
+The [catalogue](../../PLAYBOOK.md) has seven active starter standards: STD-01, 03,
 15, 28, 32, 33 and 34. All others are available; activation needs a user ADR.
 Maturity controls evidence depth after activation, not blanket first-commit duties.
 

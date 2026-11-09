@@ -11,7 +11,7 @@ pin. The pin is retained, not a new maintenance approval. No host installs.
 | Privacy tiers 2/3 | External literal file; missing fails; unfilled warns; tier-3 heuristics |
 | Secrets | Exact gitleaks version; worktree scan, not history |
 | History | Conventional Commit subjects |
-| Catalogue | Metadata/document consistency and generated view; exactly six active starters |
+| Catalogue | Metadata/document consistency and generated view; exactly seven active starters |
 | Manifest samples | Stdlib assembly, bytes/modes, conditional adapters; each sample make check |
 | Unit regressions | Privacy, policy, assembly, instructions, catalogue, withdrawal and fake-engine boundaries |
 

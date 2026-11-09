@@ -1,7 +1,8 @@
 # Starter standards
 
-[Catalogue](../../PLAYBOOK.md): six standards are active from the first commit.
+[Catalogue](../../PLAYBOOK.md): seven standards are active from the first commit.
 
+- STD-01: structured logging for runtime outputs; docs-only not applicable.
 - STD-15: one check command.
 - STD-28: secret and personal-data scanning.
 - STD-03: architecture decisions.

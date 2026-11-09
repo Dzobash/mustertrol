@@ -7,20 +7,20 @@ standard outcome --> optional patterns --> owner ADR --> repository evidence
 ```
 
 Levels: 1 at first commit; 2 before release/deploy; 3 before others rely on it.
-Six starter standards are active; all others are available, activated only by user ADR.
+Seven starter standards are active; all others are available, activated only by user ADR.
 Human checks are named, never disguised as automated passes.
 
 ## [STD-01: Structured logging](standards/01-structured-logging.md)
 
-Starter status: **available**.
+Starter status: **active**.
 
 Activation level: **1**.
 
-Declare whether this repo emits operational logs; document fixed messages and named attributes if it does.
+Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; docs-only is not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.
 
 2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.
 
-**Evidence:** Human log-contract review at L1; attribute schema/fixture tests at L2; collector smoke at L3.
+**Evidence:** Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Docs-only records not applicable.
 
 ## [STD-02: Documentation](standards/02-documentation.md)
 

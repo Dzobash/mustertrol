@@ -19,7 +19,7 @@ release process are approved.
 
 ### Added
 
-- A separate fixed consumer tree, six active starter standards, answer-based
+- A separate fixed consumer tree, seven active starter standards, answer-based
   policy, commented privacy starter and stdlib sample assembly checks.
 
 - Round 2 foundation, owner decisions as ADRs and human bootstrap documentation.

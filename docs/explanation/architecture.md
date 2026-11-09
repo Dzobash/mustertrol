@@ -11,7 +11,7 @@ README, ADRs, requirements, project.json, language/content checks and forge CI
 where applicable. The stdlib sample assembler tests the same manifest without
 an AI. There are no fixed stacks or forge files in v1.
 
-Six starter standards are active. The remaining catalogue is available and
+Seven starter standards are active. The remaining catalogue is available and
 activated only by user ADR. Autonomy and how changes reach main are independent
 answers interpreted by the fixed AGENTS.md. Diátaxis separates tutorials,
 how-tos, references and explanations; docs belong next to relevant changes.

@@ -34,4 +34,5 @@ date. Sources in this directory record what was checked, not live capability.
 - [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d fix review pending; [approval gate](../../AGENTS.md#container-boundary-round-2c)
 - [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Accepted
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
-- [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Accepted
+- [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained
+- [0030: Keep structured logging in seven starter standards](0030-seven-starter-standards.md) — Accepted

@@ -14,7 +14,7 @@ TEMPLATE = ROOT / 'template'
 
 
 def samples():
-    common = dict(purpose='A small reference document', profile='docs', maturity=1,
+    common = dict(produces_runtime=False, logging_applicability='not-applicable', purpose='A small reference document', profile='docs', maturity=1,
                   visibility='private', forge='none', ai_tools=[], ai_data_allowlist=[],
                   ai_recipients={}, autonomy='normal', main_workflow='branch-owner',
                   review_timing='before-push', reviewers=1, container_engine='none',

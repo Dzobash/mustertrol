@@ -45,6 +45,18 @@ Docs and requirements change with behavior. Shared live systems have one
 agent at a time. Ready means the applicable checks and reviews are complete;
 list remaining gaps before publication.
 
+## Structured logging (STD-01)
+
+Wherever the repository produces something that runs, set up structured
+logging for its chosen language: OpenTelemetry conventions, fixed messages,
+values as named attributes, decisions with their reason, records to stdout,
+backend-neutral. Every record is one line of key-value pairs, losslessly
+representable as JSON. JSON is the form for machine readers; terminal
+name=value pairs preserve the same record. No library or language is mandated.
+Keep an attribute reference and test representative records.
+A docs-only repository records **not applicable**; do not require runtime
+logging for documents. See [STD-01](standards/01-structured-logging.md).
+
 ## Decisions and review
 
 Record one choice per ADR: options, monetary/operator cost, exit cost, user

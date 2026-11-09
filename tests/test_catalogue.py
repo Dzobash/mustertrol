@@ -15,8 +15,8 @@ class CatalogueTests(unittest.TestCase):
     def test_generated_overview_matches(self):
         self.assertEqual(render(self.data), (ROOT / "PLAYBOOK.md").read_text())
 
-    def test_six_starters_cannot_be_silently_changed(self):
-        for identity, status in (("STD-03", "available"), ("STD-01", "active")):
+    def test_seven_starters_cannot_be_silently_changed(self):
+        for identity, status in (("STD-01", "available"), ("STD-02", "active")):
             changed = copy.deepcopy(self.data)
             next(e for e in changed["standards"] if e["id"] == identity)["starter_status"] = status
             with self.assertRaises(ValueError):

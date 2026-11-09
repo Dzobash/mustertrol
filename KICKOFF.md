@@ -42,6 +42,19 @@ state and recovery). The user decides; no fixed stack ships in v1. For docs,
 compare plain text plus checks with appropriate publishing tools if needed.
 A pattern is an example, not a decision.
 
+Set up structured logging for the chosen language wherever the repository
+produces something that runs: OpenTelemetry conventions, fixed messages,
+values as named attributes, decisions logged with their reason, records to
+stdout and no backend coupling. Every log record is one line of key-value
+pairs that can be represented as JSON without losing anything. Terminal
+`name=value` pairs and a JSON object preserve the same record; anything a
+machine reads (including files and collectors) uses JSON. This specifies the
+outcome, not a library or language. Keep an attribute reference and test emitted
+records through the tailored check. This is active starter STD-01, not an
+optional logging stack. For a docs-only repository record **not applicable**.
+Show `produces_runtime` and `logging_applicability` in the confirmed answers;
+do not require a collector, backend or logging dependency just to meet it.
+
 Before suggesting, pinning or approving third-party tools read their project
 pages and releases. Record notices of deprecation/EOL/archive/feature
 completeness/successors, latest release/date, open OSV/CVE issues and responses,
@@ -75,7 +88,8 @@ If that cannot be done safely, stop and resolve storage with the user.
 the manifest, `answers_confirmed: true` only after confirmation, `purpose`,
 `profile`, `forge` (literal `none` for local), `visibility`, `maturity: 1`,
 `ai_tools`, `ai_data_allowlist`, `ai_recipients` (tool-to-allowed-recipient map),
-`autonomy`, `main_workflow`, `review_timing`, `reviewers`, `container_engine`,
+`autonomy`, `main_workflow`, `review_timing`, `reviewers`, `produces_runtime`,
+`logging_applicability`, `container_engine`,
 `container_runner: false`, `tool_memory`, `tier3_files` and `tier3_adr`.
 Also record the task runner, hook, pin file, scanner choice/checkpoint,
 dependency updates, scheduled scan, pipeline location, licence status, visual

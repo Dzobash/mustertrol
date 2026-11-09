@@ -5,7 +5,7 @@ interviews the user, copies fixed files from `template/` and writes tailored
 files. Creation needs git and file access, no generator or container.
 
 Read [KICKOFF.md](KICKOFF.md) for the creation route and
-[the manifest](template/manifest.json) for the fixed inventory. Six starter
+[the manifest](template/manifest.json) for the fixed inventory. Seven starter
 standards are active; others are available by user ADR. No stacks, fixed forge
 files or consumer container module ship in v1. Linux is tested; macOS is
 untested; Windows is unsupported.

@@ -11,10 +11,10 @@
         "infrastructure",
         "docs"
       ],
-      "level_1": "Declare whether this repo emits operational logs; document fixed messages and named attributes if it does.",
+      "level_1": "Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; docs-only is not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.",
       "later": "2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.",
-      "evidence": "Human log-contract review at L1; attribute schema/fixture tests at L2; collector smoke at L3.",
-      "starter_status": "available"
+      "evidence": "Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Docs-only records not applicable.",
+      "starter_status": "active"
     },
     {
       "id": "STD-02",

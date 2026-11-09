@@ -34,3 +34,10 @@ def validate(config):
         raise ValueError("AI recipient is outside the receiving-data allowlist")
     if config.get("maturity") != 1:
         raise ValueError("higher maturity checks NOT RUN: not implemented in v1")
+    if type(config.get("produces_runtime")) is not bool:
+        raise ValueError("runtime output applicability must be recorded")
+    expected = "required" if config["produces_runtime"] else "not-applicable"
+    if config.get("logging_applicability") != expected:
+        raise ValueError("structured logging cannot be disabled for runtime outputs")
+    if not config["produces_runtime"] and config["profile"] != "docs":
+        raise ValueError("only a docs-only output may mark structured logging not applicable")

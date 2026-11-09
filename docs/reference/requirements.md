@@ -20,7 +20,7 @@ Trace changed IDs through commits, code/checks and manual records.
 
 | GEN-002 | Fixed consumer files MUST be selected from the manifest and copied unchanged | Stdlib sample assembly and byte/mode checks |
 | GEN-003 | Template version and complete confirmed answers MUST be recorded | project.json in each sample; kickoff guide |
-| GEN-004 | Exactly six starter standards MUST be active; others are available | Catalogue negative/drift tests |
+| GEN-004 | Exactly seven starter standards MUST be active; others are available | Catalogue negative/drift tests |
 
 Standard: tool-neutral outcome. Pattern: optional approach with costs. Choice:
 owner decision in an ADR. Profile: kind of output. Stack: future optional technology

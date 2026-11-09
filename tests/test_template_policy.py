@@ -10,7 +10,7 @@ spec.loader.exec_module(policy)
 
 
 def answers():
-    return dict(purpose='A documentation project', forge='none', visibility='private',
+    return dict(produces_runtime=False, logging_applicability='not-applicable', purpose='A documentation project', forge='none', visibility='private',
                 profile='docs', autonomy='normal', main_workflow='branch-owner',
                 review_timing='before-push', reviewers=1, container_engine='none',
                 container_runner=False, tool_memory='off', ai_tools=[],
@@ -45,6 +45,19 @@ class TemplatePolicyTests(unittest.TestCase):
             policy.validate(config)
         config['ai_data_allowlist'] = ['https://example.com/ai']
         policy.validate(config)
+
+    def test_logging_is_required_for_runtime_and_not_applicable_for_docs_only(self):
+        config = answers()
+        policy.validate(config)
+        config.update(profile='software', produces_runtime=True)
+        with self.assertRaisesRegex(ValueError, 'logging'):
+            policy.validate(config)
+        config['logging_applicability'] = 'required'
+        policy.validate(config)
+        config.update(profile='infrastructure', produces_runtime=False,
+                      logging_applicability='not-applicable')
+        with self.assertRaisesRegex(ValueError, 'docs-only'):
+            policy.validate(config)
 
     def test_skeleton_is_short_and_independent_of_answers(self):
         text = (path.parents[1] / 'AGENTS.md').read_text()

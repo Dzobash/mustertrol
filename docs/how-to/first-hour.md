@@ -15,5 +15,5 @@
 - [ ] Follow chosen autonomy and the separate branch/merge workflow.
 - [ ] Record time to first passing gate and friction; never weaken a failed check.
 
-Only six starter standards are active initially. Activate other catalogue
+Only seven starter standards are active initially. Activate other catalogue
 entries by user ADR when needed; maturity levels do not activate everything.
