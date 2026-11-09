@@ -1,0 +1,48 @@
+{
+  "status": "fail",
+  "scope": "scratch candidate only; not the repository toolchain",
+  "image_id": "sha256:c7739b3a5d75462f3382a48bf53f715bcbaed4f983cded74a79c66d828ac5c6d",
+  "base_index_digest": "sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2",
+  "tool": "trivy",
+  "tool_version": "0.76.2",
+  "database": {
+    "Version": 2,
+    "NextUpdate": "2026-11-10T13:58:27.621115641Z",
+    "UpdatedAt": "2026-11-09T13:58:27.621115901Z",
+    "DownloadedAt": "2026-11-09T19:26:02.693658177Z"
+  },
+  "raw_report_sha256": "696dd7840eb1e3d3444aae99ff154d2ec5c94d9135b5f9c9d07e844cd14a1d05",
+  "counts": {
+    "HIGH": 82,
+    "LOW": 147,
+    "MEDIUM": 151,
+    "UNKNOWN": 3
+  },
+  "unique_cves": 186,
+  "unique_high_cves": 28,
+  "betterleaks_module_findings": [
+    {
+      "VulnerabilityID": "CVE-2026-63209",
+      "PkgName": "compress",
+      "InstalledVersion": "v1.18.6",
+      "FixedVersion": "1.18.7",
+      "Severity": "HIGH"
+    },
+    {
+      "VulnerabilityID": "CVE-2026-56854",
+      "PkgName": "x/crypto",
+      "InstalledVersion": "v0.53.0",
+      "FixedVersion": "0.55.0",
+      "Severity": "HIGH"
+    },
+    {
+      "VulnerabilityID": "CVE-2026-56851",
+      "PkgName": "x/text",
+      "InstalledVersion": "v0.39.0",
+      "FixedVersion": "0.41.0",
+      "Severity": "HIGH"
+    }
+  ],
+  "reachability": "Linux x64 function-name inspection: SSH and PRECIS packages absent; S2 NewDict and Dict.Encode absent. Not a full call-graph analysis; arm64 not inspected.",
+  "binary_sha256": "d9deb306c80b489512bbca87c39bf4b5f529ce1ab43cd8e0aa444c603085db7e"
+}

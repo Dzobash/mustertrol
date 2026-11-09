@@ -30,3 +30,17 @@ class InstructionTests(unittest.TestCase):
                 check(root, [path])
             path.write_text('{"autoMemoryEnabled":false}')
             check(root, [path])
+
+    def test_settings_cannot_carry_project_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, text in (
+                (".claude/settings.local.json", '{"customInstructions":"rule"}'),
+                (".vibe/config.toml", 'system_prompt = "rule"'),
+                ("opencode.json", '{"instructions":["extra-rules.md"]}'),
+            ):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                with self.assertRaisesRegex(ValueError, "instruction drift"):
+                    check(root, [path])

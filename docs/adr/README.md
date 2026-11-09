@@ -30,3 +30,4 @@ date. Sources in this directory record what was checked, not live capability.
 - [0022: Keep rules only in AGENTS.md](0022-instruction-sources.md) — Accepted
 - [0023: Use native forge security](0023-forge-native-security.md) — Accepted
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Accepted
+- [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed

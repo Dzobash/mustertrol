@@ -1,10 +1,24 @@
 """Reject secondary project-rule stores; no personal files are read."""
 import json
+import tomllib
 from pathlib import Path
 
 IMPORTS = {"@AGENTS.md", "Read and follow [AGENTS.md](AGENTS.md)."}
 RULE_DIRS = (".claude/rules/", ".grok/rules/", ".cursor/rules/", ".kiro/steering/", ".agents/")
 RULE_NAMES = {"CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", "AGENTS.override.md", ".cursorrules", ".clinerules", "SYSTEM.md", "MEMORY.md"}
+
+
+def contains_rules(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            key = key.casefold().replace("_", "").replace("-", "")
+            if key in {"instructions", "custominstructions", "systemprompt", "systempromptid", "rules", "customrules", "prompts"} and item:
+                return True
+            if contains_rules(item):
+                return True
+    elif isinstance(value, list):
+        return any(contains_rules(item) for item in value)
+    return False
 
 
 def check(root, files):
@@ -13,6 +27,11 @@ def check(root, files):
         if path.name in RULE_NAMES or name.startswith(RULE_DIRS):
             if path.read_text().strip() not in IMPORTS:
                 raise ValueError("instruction drift: tool rule files must only import AGENTS.md (path withheld)")
+        if name.startswith((".claude/", ".vibe/", ".grok/", ".gemini/", ".codex/")) or name == "opencode.json":
+            if path.suffix in {".json", ".toml"}:
+                config = (json.loads if path.suffix == ".json" else tomllib.loads)(path.read_text())
+                if contains_rules(config):
+                    raise ValueError("instruction drift: project rules found in tool settings (path withheld)")
         if name == ".claude/settings.json":
             settings = json.loads(path.read_text())
             if settings.get("autoMemoryEnabled") is not False:

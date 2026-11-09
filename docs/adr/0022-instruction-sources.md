@@ -32,3 +32,7 @@ Source checked 2026-11-09:
 [Claude memory](https://code.claude.com/docs/en/memory), sections AGENTS.md,
 imports and Enable or disable auto memory. Current docs explicitly show the
 project setting `"autoMemoryEnabled": false`.
+
+Gemini import syntax was also rechecked on 2026-11-09 against
+[the official context-file documentation](https://geminicli.com/docs/cli/gemini-md/).
+The thin GEMINI.md uses only the documented @file import.
