@@ -64,9 +64,26 @@ class AssemblyTests(unittest.TestCase):
                 scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
                                    'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.0")\n')
 
-    def test_development_catalogue_views_match_fixed_sources(self):
-        for relative in ['standards.json', 'PLAYBOOK.md', 'tools/catalogue.py']:
-            self.assertEqual((samples.ROOT / relative).read_bytes(),
-                             (samples.TEMPLATE / 'files' / relative).read_bytes())
+    def test_reduced_catalogue_preserves_exact_active_rules(self):
+        full = json.loads((samples.ROOT / 'standards.json').read_text())
+        reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text())
+        self.assertEqual(reduced['standards'], [e for e in full['standards'] if e['starter_status'] == 'active'])
+        self.assertEqual(reduced['available'], [dict(id=e['id'], title=e['title']) for e in full['standards'] if e['starter_status'] == 'available'])
+        self.assertEqual(len(list((samples.TEMPLATE / 'files/standards').glob('*.md'))), 7)
+        self.assertFalse((samples.TEMPLATE / 'files/PLAYBOOK.md').exists())
         for source in (samples.TEMPLATE / 'files/standards').glob('*.md'):
             self.assertEqual(source.read_bytes(), (samples.ROOT / 'standards' / source.name).read_bytes())
+
+    def test_reduced_catalogue_refuses_lost_rules_and_metadata_drift(self):
+        import runpy
+        render = runpy.run_path(str(samples.TEMPLATE / 'files/tools/catalogue.py'))['render']
+        reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text())
+        for field in ('standards', 'available'):
+            changed = copy.deepcopy(reduced)
+            changed[field].pop()
+            with self.assertRaises(ValueError):
+                render(changed)
+        changed = copy.deepcopy(reduced)
+        changed['standards'][0]['evidence'] = 'Invented evidence'
+        with self.assertRaises(ValueError):
+            render(changed)

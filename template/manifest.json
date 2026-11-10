@@ -130,104 +130,16 @@
       "target": "standards.json"
     },
     {
-      "source": "files/standards/27-delivery-workflow.md",
-      "target": "standards/27-delivery-workflow.md"
-    },
-    {
-      "source": "files/standards/30-accessible-public-interfaces.md",
-      "target": "standards/30-accessible-public-interfaces.md"
-    },
-    {
-      "source": "files/standards/21-code-ownership.md",
-      "target": "standards/21-code-ownership.md"
-    },
-    {
-      "source": "files/standards/25-repository-security-posture.md",
-      "target": "standards/25-repository-security-posture.md"
-    },
-    {
-      "source": "files/standards/17-drift-detection.md",
-      "target": "standards/17-drift-detection.md"
-    },
-    {
-      "source": "files/standards/05-last-known-good.md",
-      "target": "standards/05-last-known-good.md"
-    },
-    {
-      "source": "files/standards/10-supply-chain.md",
-      "target": "standards/10-supply-chain.md"
-    },
-    {
       "source": "files/standards/33-independent-review.md",
       "target": "standards/33-independent-review.md"
-    },
-    {
-      "source": "files/standards/29-template-lifecycle.md",
-      "target": "standards/29-template-lifecycle.md"
-    },
-    {
-      "source": "files/standards/02-documentation.md",
-      "target": "standards/02-documentation.md"
-    },
-    {
-      "source": "files/standards/07-layered-testing.md",
-      "target": "standards/07-layered-testing.md"
     },
     {
       "source": "files/standards/32-dependency-trust.md",
       "target": "standards/32-dependency-trust.md"
     },
     {
-      "source": "files/standards/26-game-days.md",
-      "target": "standards/26-game-days.md"
-    },
-    {
-      "source": "files/standards/08-change-verification.md",
-      "target": "standards/08-change-verification.md"
-    },
-    {
-      "source": "files/standards/13-alerts-as-code.md",
-      "target": "standards/13-alerts-as-code.md"
-    },
-    {
-      "source": "files/standards/20-incident-process.md",
-      "target": "standards/20-incident-process.md"
-    },
-    {
-      "source": "files/standards/24-cost-control.md",
-      "target": "standards/24-cost-control.md"
-    },
-    {
-      "source": "files/standards/14-tested-restores.md",
-      "target": "standards/14-tested-restores.md"
-    },
-    {
-      "source": "files/standards/23-secret-lifecycle.md",
-      "target": "standards/23-secret-lifecycle.md"
-    },
-    {
-      "source": "files/standards/11-change-and-maintenance-process.md",
-      "target": "standards/11-change-and-maintenance-process.md"
-    },
-    {
-      "source": "files/standards/06-regression-evidence.md",
-      "target": "standards/06-regression-evidence.md"
-    },
-    {
       "source": "files/standards/03-architecture-decisions.md",
       "target": "standards/03-architecture-decisions.md"
-    },
-    {
-      "source": "files/standards/04-stable-requirements.md",
-      "target": "standards/04-stable-requirements.md"
-    },
-    {
-      "source": "files/standards/12-reliability-targets.md",
-      "target": "standards/12-reliability-targets.md"
-    },
-    {
-      "source": "files/standards/31-visual-identity.md",
-      "target": "standards/31-visual-identity.md"
     },
     {
       "source": "files/standards/34-honest-check-results.md",
@@ -238,40 +150,16 @@
       "target": "standards/15-policy-as-code.md"
     },
     {
-      "source": "files/standards/18-pinned-tooling.md",
-      "target": "standards/18-pinned-tooling.md"
-    },
-    {
-      "source": "files/standards/22-dependency-maintenance.md",
-      "target": "standards/22-dependency-maintenance.md"
-    },
-    {
       "source": "files/standards/28-privacy.md",
       "target": "standards/28-privacy.md"
-    },
-    {
-      "source": "files/standards/19-threat-model.md",
-      "target": "standards/19-threat-model.md"
-    },
-    {
-      "source": "files/standards/09-audited-risky-actions.md",
-      "target": "standards/09-audited-risky-actions.md"
     },
     {
       "source": "files/standards/01-structured-logging.md",
       "target": "standards/01-structured-logging.md"
     },
     {
-      "source": "files/standards/16-build-once.md",
-      "target": "standards/16-build-once.md"
-    },
-    {
       "source": "files/tools/catalogue.py",
       "target": "tools/catalogue.py"
-    },
-    {
-      "source": "files/PLAYBOOK.md",
-      "target": "PLAYBOOK.md"
     },
     {
       "source": "files/tools/policy.py",

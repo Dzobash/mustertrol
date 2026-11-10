@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def render(data):
     if data["schema_version"] != 1:
         raise ValueError("unsupported catalogue schema")
-    lines = ["# Standards playbook", "", "Generated from `standards.json`; edit metadata and standard documents together.", "", "```text", "standard outcome --> optional patterns --> owner ADR --> repository evidence", "```", "", "Levels: 1 at first commit; 2 before release/deploy; 3 before others rely on it.", "Seven starter standards are active; all others are available, activated only by user ADR.", "Human checks are named, never disguised as automated passes.", ""]
+    lines = ["# Starter standards", "", "Seven standards apply from the first commit. Their full rules are linked below.", "Human checks are named, never disguised as automated passes.", ""]
     seen = set()
     active = set()
     for entry in data["standards"]:
@@ -36,20 +36,28 @@ def render(data):
         for section in ("Purpose", "Levels", "Applies to", "How checked", "Opt out"):
             if f"## {section}" not in body:
                 raise ValueError("standard section missing: " + entry["id"])
-        lines.extend([f"## [{entry['id']}: {entry['title']}]({entry['path']})", "", f"Starter status: **{entry['starter_status']}**.", "", f"Activation level: **{entry['level']}**.", "", entry["level_1"], "", entry["later"], "", "**Evidence:** " + entry["evidence"], ""])
-    if not {f"STD-{i:02}" for i in range(1, 32)}.issubset(seen):
-        raise ValueError("catalogue must preserve the 26 owner standards and 5 process/module standards; additions are allowed")
+        lines.append(f"- [{entry['id']}: {entry['title']}](../../{entry['path']})")
     if active != {"STD-01", "STD-03", "STD-15", "STD-28", "STD-32", "STD-33", "STD-34"}:
         raise ValueError("exactly the seven owner-confirmed starter standards must be active")
-    return "\n".join(lines)
+    available = data["available"]
+    identities = [entry["id"] for entry in available]
+    if len(identities) != len(set(identities)) or set(identities) & seen or set(identities) | seen != {f"STD-{i:02}" for i in range(1, 35)}:
+        raise ValueError("available-standard inventory is incomplete or duplicated")
+    lines.extend(["", "## Add when needed", "", "The remaining standards are listed below, without copying their documents.",
+                  "Open the original mustertrol template checkout's `PLAYBOOK.md` for the full", "catalogue and `standards/` for the rules. Use the template version recorded in",
+                  "`project.json`; ask the user for the source location if it is unavailable.",
+                  "Activate a standard only by a user-accepted ADR. Maturity describes later", "evidence depth. An opt-out names scope, reason, owner role, compensating", "control and review date in an accepted ADR.", ""])
+    lines.extend(f"- {entry['id']}: {entry['title']}" for entry in available)
+    return "\n".join(lines) + "\n"
+
 
 
 def main():
     output = render(json.loads((ROOT / "standards.json").read_text()))
-    target = ROOT / "PLAYBOOK.md"
+    target = ROOT / "docs/reference/standards.md"
     if sys.argv[1:] == ["--check"]:
         if not target.exists() or target.read_text() != output:
-            raise ValueError("PLAYBOOK drift: run python3 tools/catalogue.py")
+            raise ValueError("starter overview drift: run python3 tools/catalogue.py")
         print("PASS: standards schema, document metadata and generated playbook")
     elif not sys.argv[1:]:
         target.write_text(output)
