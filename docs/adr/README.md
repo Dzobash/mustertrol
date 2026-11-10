@@ -36,3 +36,4 @@ date. Sources in this directory record what was checked, not live capability.
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
 - [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained
 - [0030: Keep structured logging in seven starter standards](0030-seven-starter-standards.md) — Accepted
+- [0031: Review a new Betterleaks detection flag before adoption](0031-betterleaks-new-maintenance-flag.md) — Proposed; round 2f stopped before pinning, no accepted decision superseded
