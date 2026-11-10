@@ -1,6 +1,7 @@
 """Offline scanner setup and command tests; never download or execute upstream code."""
 import contextlib
 import hashlib
+from http.client import IncompleteRead
 import io
 import json
 import os
@@ -45,6 +46,98 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(url, 'https://github.com/betterleaks/betterleaks/releases/download/v1.10.0/betterleaks_1.10.0_linux_' + ('arm64' if machine == 'aarch64' else 'x64') + '.tar.gz')
             return io.BytesIO(self.payload)
         scanner.install(self.root, system='Linux', machine=machine, opener=fake_open)
+
+    def setup_message(self, *, system='Linux', machine='x86_64', opener=None):
+        # Exercise the CLI's real install/refusal path with local fake bytes.
+        # No upstream binary is downloaded, installed or executed.
+        install = scanner.install
+        if opener is None:
+            opener = lambda url, timeout: io.BytesIO(self.payload)
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(scanner, 'install', side_effect=lambda: install(
+                self.root, system=system, machine=machine, opener=opener)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = scanner.main([])
+        self.assertEqual(status, 1)
+        self.assertEqual(err.getvalue(), '')
+        self.assertNotIn(str(self.root), out.getvalue())
+        self.assertNotIn('synthetic-private-detail', out.getvalue())
+        return out.getvalue().strip()
+
+    def test_setup_message_wrong_platform(self):
+        for system, machine in (('Darwin', 'arm64'), ('Linux', 'riscv64')):
+            with self.subTest(system=system, machine=machine):
+                self.assertEqual(self.setup_message(system=system, machine=machine),
+                                 'FAIL: scanner setup refused: wrong platform; scanner setup supports Linux x64 and arm64 only')
+        self.assertFalse((self.root / '.tools').exists())
+
+    def test_setup_message_invalid_pin(self):
+        path = self.root / 'tools/scanner-pin.json'
+        for content in ('synthetic-private-detail', '{}', '[]',
+                        '{"version":3,"sha256":{}}',
+                        '{"version":"2.0.0","sha256":{}}',
+                        '{"version":"1.10.0","sha256":[]}',
+                        '{"version":"1.10.0","sha256":{"x64":1,"arm64":2}}',
+                        '{"version":"1.10.0","sha256":{"x64":"bad","arm64":"bad"}}'):
+            with self.subTest(content=content):
+                path.write_text(content)
+                self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: invalid scanner pin')
+        path.unlink()
+        self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: invalid scanner pin')
+        self.assertFalse((self.root / '.tools').exists())
+
+    def test_setup_message_download_failed(self):
+        for error in (OSError('synthetic-private-detail'), TimeoutError('synthetic-private-detail'),
+                      IncompleteRead(b'synthetic-private-detail')):
+            with self.subTest(error=type(error).__name__):
+                def failed_open(url, timeout):
+                    raise error
+                self.assertEqual(self.setup_message(opener=failed_open),
+                                 'FAIL: scanner setup refused: download failed')
+        self.assertFalse((self.root / '.tools').exists())
+
+    def test_setup_message_hash_mismatch(self):
+        self.payload += b'wrong hash'
+        self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: scanner archive SHA-256 mismatch')
+        self.assertFalse((self.root / '.tools').exists())
+
+    def test_setup_message_size_limit(self):
+        with patch.object(scanner, 'MAX_ARCHIVE', len(self.payload) - 1):
+            self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: scanner archive size limit exceeded')
+        self.assertFalse((self.root / '.tools').exists())
+
+    def test_setup_message_unsafe_archive(self):
+        for payload, message in (
+                (b'synthetic-private-detail', 'unsafe scanner archive'),
+                (b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x00' + b'corrupt data', 'unsafe scanner archive'),
+                (archive('../synthetic-private-detail'), 'unsafe scanner archive member'),
+                (archive('betterleaks', tarfile.SYMTYPE), 'unsafe scanner archive member'),
+                (archive('other'), 'unsafe scanner archive; expected one regular betterleaks file')):
+            self.payload = payload
+            self.set_hash(payload)
+            self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: ' + message)
+        self.assertFalse((self.root / '.tools').exists())
+
+    def test_setup_message_existing_different_file(self):
+        target = scanner.local_path(self.root)
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b'synthetic-private-detail')
+        self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: existing scanner differs; refusing replacement')
+        self.assertEqual(target.read_bytes(), b'synthetic-private-detail')
+
+    def test_setup_message_racing_file_and_io_error(self):
+        target = scanner.local_path(self.root)
+        def racing_link(source, destination):
+            destination.write_bytes(b'synthetic-private-detail')
+            raise FileExistsError('synthetic-private-detail')
+        with patch.object(scanner.os, 'link', side_effect=racing_link):
+            self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: existing scanner appeared; refusing replacement')
+        self.assertEqual(target.read_bytes(), b'synthetic-private-detail')
+        with patch.object(scanner, 'install', side_effect=OSError('synthetic-private-detail')):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(scanner.main([]), 1)
+            self.assertEqual(out.getvalue(), 'FAIL: scanner setup refused: file operation failed (details withheld)\n')
 
     def test_fake_archives_both_arches_and_idempotence(self):
         for machine in ('x86_64', 'aarch64'):
