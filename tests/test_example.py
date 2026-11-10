@@ -1,6 +1,9 @@
 """Verify the real example's fixed files and run it without downloading a scanner."""
 import json
+import contextlib
+import io
 import os
+import runpy
 import shutil
 import stat
 import subprocess
@@ -8,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import template_samples
@@ -64,3 +68,29 @@ class ExampleTests(unittest.TestCase):
             result = subprocess.run([sys.executable, 'tools/project_checks.py'], cwd=repo, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('NOT RUN', result.stdout)
+
+    def test_runtime_release_line_accepts_patches_and_refuses_other_lines(self):
+        pins = json.loads((EXAMPLE / 'project.json').read_text())['tool_pins']
+        self.assertEqual(pins['python'], '3.14')
+        for implementation, version, accepted in (
+                ('CPython', ('3', '14', '0'), True),
+                ('CPython', ('3', '14', '4'), True),
+                ('CPython', ('3', '14', '10'), True),
+                ('CPython', ('3', '13', '10'), False),
+                ('CPython', ('3', '15', '0'), False),
+                ('PyPy', ('3', '14', '4'), False)):
+            with self.subTest(implementation=implementation, version=version):
+                out = io.StringIO()
+                with patch('platform.python_implementation', return_value=implementation), \
+                        patch('platform.python_version_tuple', return_value=version), \
+                        patch('subprocess.run') as run, contextlib.redirect_stdout(out):
+                    if accepted:
+                        runpy.run_path(str(EXAMPLE / 'tools/project_checks.py'), run_name='__main__')
+                        run.assert_called_once()
+                        self.assertIn('PASS: example Python syntax', out.getvalue())
+                    else:
+                        with self.assertRaises(SystemExit) as stopped:
+                            runpy.run_path(str(EXAMPLE / 'tools/project_checks.py'), run_name='__main__')
+                        self.assertEqual(stopped.exception.code, 1)
+                        self.assertIn('NOT RUN', out.getvalue())
+                        run.assert_not_called()

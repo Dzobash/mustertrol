@@ -225,7 +225,9 @@ Write these tailored files from the confirmed choices:
 Keep the fixed scanner pin unchanged. Put other language/linter/test pins in
 `project.json` under `tool_pins` and the relevant native lockfiles. Make the
 tailored check verify those versions before running them. Changing fixed
-checks or the scanner pin needs a separate reviewed change. No fixed stacks,
+checks or the scanner pin needs a separate reviewed change. Language runtimes
+are pinned by their release line (or a stated minimum); dependencies keep exact
+pins and lockfiles. No fixed stacks,
 forge files, Copier or consumer container module belong to version 1.
 A recorded engine choice grants no capability. Any future container use needs
 one reviewed entry point; agents never type container commands. Configuration

@@ -1,4 +1,4 @@
-"""Exact runtime check, syntax validation and standard-library tests; no installs."""
+"""Runtime release-line check, syntax and standard-library tests; no installs."""
 import json
 import platform
 import subprocess
@@ -7,8 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 expected = json.loads((ROOT / "project.json").read_text())["tool_pins"]["python"]
-if platform.python_implementation() != "CPython" or platform.python_version() != expected:
-    print("NOT RUN: example requires its exact recorded CPython pin")
+if platform.python_implementation() != "CPython" or ".".join(platform.python_version_tuple()[:2]) != expected:
+    print("NOT RUN: example requires the recorded CPython 3.14 release line")
     sys.exit(1)
 for path in [ROOT / "total.py", *sorted((ROOT / "tests").glob("*.py"))]:
     compile(path.read_text(), str(path.relative_to(ROOT)), "exec")

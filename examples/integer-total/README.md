@@ -15,10 +15,10 @@ none. Never download a scanner silently. Run `make setup` only in a separate
 Git copy if you want its hooks; the example here is part of the template.
 
 `python3 -m unittest discover -s tests -v` exercises the program independently.
-`python3 tools/project_checks.py` checks the exact Python pin, syntax and tests.
-The recorded Python pin is 3.14.10, inherited from the template checkpoint;
-it is not an instruction to install it. Here program tests ran with 3.14.4;
-the pinned-language gate is NOT RUN when that version differs. See the
+`python3 tools/project_checks.py` checks the Python release line, syntax and tests.
+The recorded Python pin is `3.14`; any CPython 3.14.x is accepted. Another
+release line or implementation fails with NOT RUN. This does not approve a
+runtime installation or its security patch status. See the
 [maintenance decision](docs/adr/0002-language-and-maintenance.md) for limits.
 
 Read the [log contract](docs/logging.md), [requirements](docs/requirements.md)

@@ -5,10 +5,11 @@ Status: Proposed maintenance approval; illustrative implementation only
 ## Context
 
 The example uses an existing Python interpreter; it introduces no package,
-SDK, collector or host install. The exact 3.14.10 pin is inherited from the
-template's checkpoint, not a newly approved toolchain. Actual program tests
-here use the available 3.14.4; that release is superseded, so its test result
-is not approval to install or ship it. The exact-pin project check refuses it.
+SDK, collector or host install. The round-2g owner brief chooses the CPython
+`3.14` release line, accepting any 3.14.x patch for this example's check.
+Actual program tests here use the available 3.14.4; the maintenance evidence
+below records it as superseded, so passing tests do not approve installing
+or shipping it or establish its security patch status.
 
 ## Decision
 
@@ -31,7 +32,7 @@ real project still belongs to its user after a complete maintenance check.
 - The 3.14.10 release notes name CVE-2026-115557 (compromised CA distrust)
   and CVE-2026-114583 (`tarfile` filter link replacement). These are upstream
   fixes, not evidence about this machine's distributor backports. The host
-  3.14.4 patch status is unverified; it is not adopted as the example pin.
+  3.14.4 patch status is unverified; the release-line check is not security approval.
   The downloader never calls `extractall` or applies archive paths, and real
   network setup is NOT RUN in this task. No runtime-security waiver is made.
 - [Sigstore guidance](https://www.python.org/downloads/metadata/sigstore/) says
@@ -49,11 +50,13 @@ real project still belongs to its user after a complete maintenance check.
 ## Rejected options
 
 Installing a runtime or adding lint/logging dependencies silently would exceed
-this task. Claiming the older host runtime matches the pin would hide a gap.
+this task. An exact interpreter patch pin breaks on distribution patch updates;
+exact pins and lockfiles remain necessary for dependencies.
 
 ## Consequences
 
-The example's tailored gate fails as NOT RUN on a version mismatch. Separate
-program tests demonstrate behavior only. A real kickoff must finish dependency
-approval, obtain the pin by an allowed route, and run the full gate; no host
+The example's tailored gate accepts CPython 3.14.x and fails as NOT RUN on a
+different release line or implementation. Program tests demonstrate behavior
+only. A real kickoff must finish maintenance approval, obtain its chosen runtime
+by an allowed route, and run the full gate; no host
 install, production or publication permission follows from this example.

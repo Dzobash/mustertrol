@@ -30,7 +30,7 @@
   "visual_identity": "later",
   "tier2_path": "external user-managed path",
   "tool_pins": {
-    "python": "3.14.10"
+    "python": "3.14"
   },
   "open_adrs": [
     "licence",
