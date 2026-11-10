@@ -1,36 +1,148 @@
-# Full kickoff interview
+# Choose how the new repository will work
 
-Quick start asks output, location, visibility and AI tools. A supplied answers
-file replaces questions. Every recommendation is shown in the complete record
-and confirmed; questions without a recommendation remain open or are answered.
-Compare monetary/operator and exit costs; the user decides. Profile follows
-output; maturity starts at 1. No stacks ship in v1.
+The quick path asks four questions: what it produces, where it lives, whether
+it is public or private, and which AI tools and data recipients are allowed.
+Reuse a user-supplied answers file rather than repeating answered questions.
+The [kickoff guide](../../KICKOFF.md) explains the recorded terms and the
+creation process. Use this full interview when the user asks for it.
 
-| Question / recorded key | Options | Recommendation; cost and exit cost |
-| --- | --- | --- |
-| Output / purpose, profile | software, infrastructure, docs | Discover from output; extra tooling costs maintenance, moving profile changes checks |
-| Location / forge | any forge, `none` | No default; hosted service costs operation/accounts, migration moves issues/settings; none keeps local Git |
-| visibility | public, private | No default; disclosure is hard to reverse; private needs access management |
-| ai_tools, ai_data_allowlist, ai_recipients | chosen tools/providers/endpoints, empty = human only | No default; service/usage cost, switching requires adapter and privacy review |
-| autonomy | strict, normal, full-auto | normal; approval effort versus automation scope; change by ADR |
-| main_workflow | branch-owner, branch-agent, direct-main | branch-owner at every autonomy; merge effort, recover via history |
-| review_timing | before-push, after-push | before-push; local session cost versus publishing before review; change by ADR |
-| reviewers | one, more | one, more for risk or repeated new findings; review cost scales |
-| container_engine | rootless-podman, docker, none | none in version 1; this answer is optional because no runner ships; other choices add setup and image/workflow migration cost |
-| container_runner | optional module | false in v1: not shipped; engine choice grants no capability |
-| secret_scanner | Betterleaks stable v1, another reviewed scanner | Betterleaks after maintenance check; choose explicit local setup or an upstream user route, see KICKOFF; switching needs a separate reviewed implementation |
-| task_runner, hook, pin_file | make, plain-git via core.hooksPath, mise.toml | Only built-in v1 route; little setup, replacement rewires gate and hooks |
-| dependency_updates | Renovate, Dependabot (GitHub only), not applicable without forge | by forge; service/config maintenance, switching moves configuration |
-| scheduled_scan | none, forge-job, user-local-scanner | forge-job where available; scheduling/worker cost, moving jobs requires revalidation |
-| pipeline_location | this-repository, shared-repository | this-repository; duplication versus coupling, exit copies pinned logic |
-| licence | any | No default; Proposed blocks publication; relicensing needs rights review |
-| tool_memory | off, on by ADR | off; on requires privacy and adapter review, removal may need data cleanup |
-| visual_identity | now, later, never | No default; now costs design time; no module in v1 |
-| tier3_files, tier3_adr | exact designated paths with accepted ADR, none | No default; exemptions need review; replace real values to remove exemptions |
-| tier2_path | external user-selected path | No default; do not commit actual path; relocation changes local configuration |
+Every recommendation below is a proposal. Show the complete answers and wait
+for the user to confirm them. Explain money, setup and operating costs, and
+how much work switching away would take. Questions with no recommendation
+must be answered or stay open if nothing depends on them. Never infer consent.
 
-With no forge, mark pull requests, CI, native forge security, update bots and
-forge scan jobs not applicable. A local scheduled scanner remains an option.
-Privacy, review, version pins and honest evidence still apply. Never request
-real secrets or identifying values for the interview. Optional unresolved
-choices stay Proposed; never infer a user's acceptance from a recommendation.
+## What are you making, and where will it live?
+
+Ask what the project produces and who will use it. Propose `purpose` and a
+`profile` of software, infrastructure or documentation from the output.
+Start `maturity` at 1. Extra tooling adds maintenance, and changing the output
+can change the checks. No language stack is selected by the template; offer
+two or three approaches, explain their costs and recommend one.
+
+Ask which hosted Git service to use, or whether the repository should remain
+a local folder (`forge: "none"`). There is no default service. Hosting adds
+accounts and operating costs; moving later means moving issues and settings
+as well as code. Local Git avoids those service costs.
+
+Ask whether `visibility` is public or private, independently of its location.
+There is no default. Public disclosure can be hard to reverse; private work
+adds access management. Neither choice weakens privacy or review requirements.
+
+Ask which `ai_tools` to use, or none for human-only work. Separately ask which
+providers and endpoints may receive the data (`ai_data_allowlist`), and map
+every tool to an allowed recipient (`ai_recipients`). There is no default
+permission. AI services can cost money; switching requires reviewing data
+handling and tool adapters. Never request real secrets or identifying values
+in this interview. Record recipient identities safely; do not invent them.
+
+## When should the agent ask, and how should changes reach main?
+
+Offer `strict`, `normal` or `full-auto` for `autonomy`. Strict waits for a plan
+approval before edits. Normal proceeds with authorized reversible work and
+asks before pushes, forge writes, production changes or destructive actions.
+Full auto proceeds within the authorized scope without routine approval pauses.
+Recommend normal: approval takes time, while more automation needs a clearer
+scope. Changing the choice later is recorded in a new ADR.
+
+Ask separately about `main_workflow`. Offer a task branch with the user's
+approval to merge (`branch-owner`), a branch the agent may merge after checks
+and review (`branch-agent`), or work directly on main (`direct-main`). Recommend
+`branch-owner` at every autonomy level, including full auto. Branches add merge
+effort; recovery uses history. With a forge, use pull requests. Without one,
+review and merge locally. Autonomy does not decide the merge method.
+
+Offer review before every push (`before-push`) or after pushing on a pull
+request (`after-push`) for `review_timing`. Recommend before push: it costs a
+local review session but avoids publishing first. Every change still needs
+independent review of an exact commit. Another allowed provider is preferred;
+when only one is available, use a fresh session without prior chat and record
+the weaker route. Independent reviewers do not share findings.
+
+Offer one or more `reviewers`. Recommend one, and more for risky changes or
+when repeated rounds find new problems. Each adds review cost. The selected
+number does not itself establish provider independence. A fix changes the
+commit and needs a new review. Record changes to these choices in ADRs.
+
+## Which tools and checks should be used?
+
+For `container_engine`, offer `none`, rootless Podman or Docker. Recommend
+`none` in version 1, and do not require this answer: no consumer runner module
+ships. Other choices add setup and operating work, and switching means moving
+image and workflow assumptions. Keep `container_runner: false`. Recording an
+engine grants no ability or permission to run it. Future container work needs
+one reviewed entry point; agents never type container commands.
+
+For `secret_scanner`, recommend stable Betterleaks after its maintenance check.
+Another reviewed scanner is an option, but needs a separate implementation
+change. Offer `make scanner` for a verified repository-local archive or a
+user-managed route from the project's current README. Read the
+[kickoff scanner section](../../KICKOFF.md#let-the-user-choose-how-to-obtain-the-scanner)
+for costs, pinning limits and the accepted v1.10.0 detection defect. The user
+chooses; the AI needs explicit permission to download. Either route must
+provide exactly the version in `tools/scanner-pin.json`. A moving `latest`,
+branch or package default is insufficient. Missing tools fail as NOT RUN.
+
+Version 1 supplies one built-in route for `task_runner`, `hook` and `pin_file`:
+make, plain Git hooks through local `core.hooksPath`, and mise.toml. It requires
+little setup. Replacing it later requires rewiring and reviewing the same gate
+locally, in hooks and in CI; do not rewrite fixed files during creation.
+Scanner hashes and version live separately in `tools/scanner-pin.json`.
+
+For `dependency_updates`, compare Renovate and, on GitHub, Dependabot after
+checking their current maintenance and forge support. Recommend the route
+appropriate to the chosen forge. A bot adds service or configuration work;
+switching moves that configuration. Without a forge it is not applicable.
+No named service or example is automatically approved.
+
+For `scheduled_scan`, offer none, a forge job, or the user's own local scanner.
+Recommend a forge job where the service offers one. Scheduling adds worker
+and operating costs; moving a job requires revalidation. A local scan remains
+an option without a forge; a forge scan job does not. Direct-dependency human
+maintenance checks and automated transitive scans remain separate obligations.
+
+A CI pipeline is the sequence of automated checks on the forge. For
+`pipeline_location`, offer this repository or a shared repository.
+Recommend this repository to avoid coupling. Local copies can duplicate work;
+a shared pipeline adds coordination. Leaving the shared route means copying
+and pinning the relevant logic. Without a forge, CI is not applicable.
+
+## What remains a user decision?
+
+Ask which `licence` to use; there is no default. Leave it Proposed until chosen,
+and do not publish unlicensed work. Relicensing later requires checking rights.
+Choose a security contact before publication as well. The template supplies
+neither a personal contact nor permission to publish.
+
+For `tool_memory`, offer off or on with an accepted ADR. Recommend off. Turning
+it on needs privacy review and a separately reviewed adapter change; turning
+it off later can require deleting stored data. Do not edit global or personal
+instructions. Tool files only import AGENTS.md or use its native support.
+
+Ask whether `visual_identity` is wanted now, later or never. There is no
+default; doing it now costs design time. Version 1 has no visual-identity module.
+
+Ask whether exact infrastructure files need designation in `tier3_files`.
+There is no default exception. Each designated path must be named by an
+accepted `tier3_adr`, with scope, reason, owner role, compensating control and
+review date. Review costs time; replacing identifying values can remove the
+need for an exception. Outside those files, infrastructure details warn for
+private projects and block public ones. Personal-pattern matches block both.
+
+Ask the user to select the external personal-pattern file, represented by
+`tier2_path` in the answers. There is no default storage choice. Never commit
+the real path or contents; record "external user-managed path" and let the
+user set `PROJECT_PRIVACY_FILE` locally. Moving it changes local configuration.
+Only the privacy scanner reads it. The user initializes and fills it; an empty
+starter warns on every check and proves no personal-data coverage.
+
+Record `produces_runtime` from what the project actually outputs. If anything
+runs, `logging_applicability` is required, regardless of profile. If nothing
+runs, logging is not applicable, for any profile. Runtime records need fixed
+messages, named values, decision reasons, stdout and a lossless JSON form;
+no logging service is selected. The kickoff guide explains the full rule.
+
+When `forge` is none, record pull requests, CI, native forge security, update
+bots and forge scan jobs as not applicable, never passed. Local privacy,
+review, version pins and honest evidence still apply. Read the actual hosted
+forge's current security documentation for its version, plan and visibility
+when one is selected, and record enabled and unavailable features and reasons.
