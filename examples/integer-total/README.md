@@ -1,28 +1,36 @@
 # Integer total
 
-A small Python command that sums integer arguments and emits one structured
-record on stdout. It uses only Python's standard library, without a collector
-or third-party package. These are illustrative kickoff answers, not a release.
+A small Python command that sums integers and writes one flat log record to
+stdout. It demonstrates a mustertrol repository using only the standard library.
 
-Run `python3 total.py 2 3` for JSON, or add `--format=kv` for terminal key-value
-pairs. With no numbers it records why work was skipped. Invalid numbers return
-2 and a fixed rejection message; the rejected input is never logged.
+From this directory, with CPython 3.14.x:
 
-The complete development check is `make check`, using the fixed template files.
-The [checks page](docs/reference/checks.md) explains scanner setup and its known
-limit. The user supplies their own external privacy file; this example ships
-none. Never download a scanner silently. Run `make setup` only in a separate
-Git copy if you want its hooks; the example here is part of the template.
+```sh
+python3 total.py 2 3
+python3 total.py 2 3 --format=kv
+```
 
-`python3 -m unittest discover -s tests -v` exercises the program independently.
-`python3 tools/project_checks.py` checks the Python release line, syntax and tests.
-The recorded Python pin is `3.14`; any CPython 3.14.x is accepted. Another
-release line or implementation fails with NOT RUN. This does not approve a
-runtime installation or its security patch status. See the
-[maintenance decision](docs/adr/0002-language-and-maintenance.md) for limits.
+The first command writes JSON; the second writes terminal `name=value` pairs.
+Both report a total of 5. No arguments records why work was skipped. Invalid
+integers return exit code 2 without logging the rejected input. The
+[log contract](docs/logging.md) describes every field.
 
-Read the [log contract](docs/logging.md), [requirements](docs/requirements.md)
-and [decisions](docs/adr/README.md). There is no forge or deployment. Licence
-and disclosure contact remain Proposed, so publication is blocked. Tested on
-Linux only; real user privacy, scanner execution, pinned-runtime verification
-and independent exact-commit review remain separate evidence.
+Run `python3 tools/project_checks.py` to check the CPython 3.14 release line,
+syntax and program tests. Run `make check` for the complete repository gate,
+including privacy and secret scanning. First supply your external personal-pattern
+file and obtain the pinned scanner using the [checks guide](docs/reference/checks.md).
+The check never downloads tools. Use `make setup` only in a separate Git copy
+to install that copy's hooks.
+
+Current limits:
+
+- Without the user-managed privacy file or pinned scanner, the full check stops;
+  the checks behind that stop are **NOT RUN**. The scanner also has a known
+  detection limit described in the checks guide.
+- Passing the runtime check does not establish security patch status or approve
+  an installation; [maintenance approval](docs/adr/0002-language-and-maintenance.md)
+  remains Proposed.
+- Tested on Linux only. No collector, forge, CI or deployment is configured.
+- This is an illustrative example. Licence and disclosure contact remain
+  Proposed; publication is blocked. See the [requirements](docs/requirements.md)
+  and [decisions](docs/adr/README.md).
