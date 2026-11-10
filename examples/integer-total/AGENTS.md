@@ -50,9 +50,20 @@ list remaining gaps before publication.
 Wherever the repository produces something that runs, set up structured
 logging for its chosen language: OpenTelemetry conventions, fixed messages,
 values as named attributes, decisions with their reason, records to stdout,
-backend-neutral. Every record is one line of key-value pairs, losslessly
-representable as JSON. JSON is the form for machine readers; terminal
-name=value pairs preserve the same record. No library or language is mandated.
+backend-neutral. Each record is flat: time, level, a short fixed message, then named attributes
+at the top level. Use dotted names and OpenTelemetry semantic-convention names
+where one exists; errors use `error.type` and `exception.message`. No nested
+`Resource` or `Attributes` objects. Terminal output shows level and message,
+then the attributes as `name=value`; it may omit the time for display. JSON is
+one object with the same keys, values and types, including time, for files,
+collectors and other machine readers. Quote and escape values as needed to
+keep one record per line. No language, library or backend is mandated.
+
+```text
+terminal   INFO muted component=mixer control=slider2 app.id=browser
+JSON       {"time":"2026-09-30T13:45:56.412+02:00","level":"info","msg":"muted","component":"mixer","control":"slider2","app.id":"browser"}
+```
+
 Keep an attribute reference and test representative records.
 Any repository with nothing that runs records **not applicable**, regardless
 of profile; do not require runtime logging for documents. See [STD-01](standards/01-structured-logging.md).

@@ -38,10 +38,19 @@ Other opt-outs need an accepted ADR. A pattern example is not an exemption.
 
 ## Record format
 
-Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.
-Terminal presentation may use `name=value` pairs; files and collectors use
-the same record as a JSON object. Formatting must preserve keys, values and
-types. This defines an outcome, not a logging library or language.
+Each record is flat: time, level, a short fixed message, then named attributes
+at the top level. Use dotted names and OpenTelemetry semantic-convention names
+where one exists; errors use `error.type` and `exception.message`. No nested
+`Resource` or `Attributes` objects. Terminal output shows level and message,
+then the attributes as `name=value`; it may omit the time for display. JSON is
+one object with the same keys, values and types, including time, for files,
+collectors and other machine readers. Quote and escape values as needed to
+keep one record per line. No language, library or backend is mandated.
+
+```text
+terminal   INFO muted component=mixer control=slider2 app.id=browser
+JSON       {"time":"2026-09-30T13:45:56.412+02:00","level":"info","msg":"muted","component":"mixer","control":"slider2","app.id":"browser"}
+```
 
 ## References
 

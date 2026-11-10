@@ -54,11 +54,23 @@ with publishing tools only when publishing is needed.
 For any output that runs, set up structured logging in the chosen language.
 Follow OpenTelemetry conventions, use fixed messages, put variable values in
 named attributes, and record each decision with its reason. Write records to
-standard output (stdout) without tying them to a storage service. Every record
-must fit on one line and have a lossless JSON form. Terminal `name=value` pairs must preserve
-the same keys, values and types; files, collectors and other machine readers
-use JSON. Document the attributes and test emitted records in the tailored
-check. No collector, backend or logging library is required. If nothing runs,
+standard output (stdout) without tying them to a storage service.
+Each record is flat: time, level, a short fixed message, then named attributes
+at the top level. Use dotted names and OpenTelemetry semantic-convention names
+where one exists; errors use `error.type` and `exception.message`. No nested
+`Resource` or `Attributes` objects. Terminal output shows level and message,
+then the attributes as `name=value`; it may omit the time for display. JSON is
+one object with the same keys, values and types, including time, for files,
+collectors and other machine readers. Quote and escape values as needed to
+keep one record per line. No language, library or backend is mandated.
+
+```text
+terminal   INFO muted component=mixer control=slider2 app.id=browser
+JSON       {"time":"2026-09-30T13:45:56.412+02:00","level":"info","msg":"muted","component":"mixer","control":"slider2","app.id":"browser"}
+```
+
+Document the attributes and test emitted records in the tailored check. No
+collector, backend or logging library is required. If nothing runs,
 record logging as not applicable, for any profile. A generated website may
 run even when its sources are Markdown. Show `produces_runtime` and
 `logging_applicability` in the answers. Logging is one of the seven standards
