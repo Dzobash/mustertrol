@@ -12,6 +12,7 @@ from instructions import check as instruction_check
 from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
+from scanner import scan_files
 from policy import validate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,23 +53,7 @@ def structure(files):
 
 
 def secrets(files):
-    tool = shutil.which("gitleaks")
-    if not tool:
-        raise ValueError("tier 1 NOT RUN: gitleaks unavailable; obtain the pinned scanner through the reviewed dependency route")
-    expected = __import__("tomllib").loads((ROOT / "mise.toml").read_text())["tools"]["gitleaks"]
-    version = subprocess.run([tool, "version"], capture_output=True, text=True, check=True).stdout.strip()
-    if version != expected:
-        raise ValueError("tier 1 NOT RUN: gitleaks version differs from mise.toml")
-    with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
-        root = Path(directory)
-        for path in files:
-            dest = root / path.relative_to(ROOT)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, dest)
-        result = subprocess.run([tool, "dir", str(root), "--config", str(ROOT / ".gitleaks.toml"), "--redact=100", "--no-banner", "--log-level", "error"], capture_output=True)
-        if result.returncode:
-            raise ValueError("tier 1 FAIL: secret scanner reported findings or an execution error (diagnostics withheld)")
-    print("PASS: gitleaks on distributable worktree files (history scan is a release check)")
+    scan_files(ROOT, files)
 
 
 def history():

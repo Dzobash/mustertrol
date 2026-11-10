@@ -5,7 +5,7 @@ override RECIPE := $(value RECIPE)
 override AGENT := $(value AGENT)
 export AGENT RECIPE
 
-.PHONY: check privacy-init test container-run
+.PHONY: scanner check privacy-init test container-run
 check:
 	python3 tools/check.py
 
@@ -17,3 +17,6 @@ test:
 
 container-run:
 	@exec ./tools/container-run "$$RECIPE"
+
+scanner:
+	python3 tools/scanner.py

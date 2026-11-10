@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "template_version": "round-2e-v1",
+  "template_version": "round-2f-v1",
   "platforms": {
     "tested": [
       "linux"
@@ -30,7 +30,7 @@
     "task_runner": "make",
     "hook": "plain-git",
     "pin_file": "mise.toml",
-    "secret_scanner": "gitleaks-existing-checkpoint",
+    "secret_scanner": "betterleaks-v1",
     "dependency_updates": "by forge",
     "scheduled_scan": "forge-job-if-available",
     "pipeline_location": "this-repository",
@@ -66,10 +66,6 @@
     {
       "source": "files/.gitignore",
       "target": ".gitignore"
-    },
-    {
-      "source": "files/.gitleaks.toml",
-      "target": ".gitleaks.toml"
     },
     {
       "source": "files/AGENTS.md",
@@ -284,6 +280,14 @@
     {
       "source": "files/tools/privacy-patterns.txt",
       "target": "tools/privacy-patterns.txt"
+    },
+    {
+      "source": "files/tools/scanner.py",
+      "target": "tools/scanner.py"
+    },
+    {
+      "source": "files/tools/scanner-pin.json",
+      "target": "tools/scanner-pin.json"
     }
   ],
   "tailored_files": [
@@ -300,6 +304,6 @@
     "ai_tools": "Conditional imports/settings only; other tools require documented native discovery or reviewed import-only adapters.",
     "forge": "No fixed forge files. AI writes CI/security when selected, otherwise records not applicable.",
     "container_engine": "Recorded choice only; no v1 container module.",
-    "secret_scanner": "Existing gitleaks checkpoint retained, not a maintenance approval. A different scanner needs a separate reviewed change."
+    "secret_scanner": "Pinned stable Betterleaks v1 with unchanged upstream rules; other scanners require a separately reviewed implementation."
   }
 }

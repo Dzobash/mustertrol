@@ -62,18 +62,39 @@ security contact, verification and visible maintainers in a maintenance ADR.
 Reject archived/deprecated projects; discuss other flags with the user. No
 fixed age threshold. Scan transitive locks. No agent host installs.
 
-Secret scanning is a kickoff choice: the specification recommends Betterleaks
-stable v1 after its maintenance check, or another reviewed scanner. **This
-round deliberately retains the existing gitleaks 8.24.3 check and pin.** That
-historical pin is not a current maintenance approval or the recommended
-scanner implementation. Tell the user about this checkpoint. Do not silently
-substitute it for their answer, install it, claim Betterleaks support, or
-rewrite the fixed check. If a different scanner is required, stop dependent
-work and record that implementation gap for a separate reviewed change.
-For the retained scanner, help the user obtain the exact version through an
-allowed, verified route after a fresh maintenance check and user decision.
-A missing scanner is **NOT RUN and failure**, never a pass. Repository file
-creation itself needs no scanner download or container; its gate does.
+Secret scanning is a kickoff choice. Version 1 implements stable Betterleaks
+with the exact version and Linux archive hashes in `tools/scanner-pin.json`.
+Read its [current README](https://github.com/betterleaks/betterleaks) at kickoff,
+then follow the v1 documentation it links; main describes v2 development.
+Offer two routes and let the user choose:
+
+- Recommend `make scanner` on Linux x64/arm64. It downloads the pinned official
+  archive into the ignored `.tools/` folder, verifies SHA-256 and refuses a
+  different existing file. It uses only Python's standard library. The user
+  runs it, or explicitly authorizes the AI to do so. It does not verify the
+  checksum signature; record signature verification separately.
+- The user may use an upstream-documented route. As checked 2026-11-10, v1's
+  README offers Homebrew's versioned cask (command `betterleaks-v1`), Fedora's
+  package, the v1 container image, Go installation and a source build from
+  v1.x. These are user routes, never permission for an agent host install or
+  typed container command. Moving `:v1`, a branch, package-manager defaults
+  and Go's `@latest` do not satisfy exact pinning. Use the exact reviewed
+  version and verify provenance; containers additionally need a digest and
+  the project's audited entry point. Read project pages/releases and assess
+  build dependencies before approving a source route. Package updates can
+  drift, and source builds add toolchain work; switching to the local archive
+  is inexpensive. Do not install a package manager or build tool silently.
+
+Both routes must report the pin exactly. The check prefers its local copy,
+then `betterleaks` or `betterleaks-v1` on PATH. A missing or different version
+is **NOT RUN and failure**, never a pass. No silent download occurs. A different
+scanner requires a separate reviewed implementation, not rewriting fixed files.
+The [copied checks page](template/files/docs/reference/checks.md) explains the
+accepted v1.10.0 limit: it can miss secrets containing `false`, starting with
+`true` or ending with `null`, ignoring case. No local correction is applied.
+The owner accepted the three known dependency alerts by binary inspection;
+re-check on every update and when a stable release contains fix 415 or v2
+becomes stable. A scan is never proof of absence.
 
 ## 3. Show the full record and wait
 
@@ -91,7 +112,7 @@ the manifest, `answers_confirmed: true` only after confirmation, `purpose`,
 `autonomy`, `main_workflow`, `review_timing`, `reviewers`, `produces_runtime`,
 `logging_applicability`, `container_engine`,
 `container_runner: false`, `tool_memory`, `tier3_files` and `tier3_adr`.
-Also record the task runner, hook, pin file, scanner choice/checkpoint,
+Also record the task runner, hook, pin file, scanner choice,
 dependency updates, scheduled scan, pipeline location, licence status, visual
 identity timing and open ADRs. Never commit the real tier-2 path or its values:
 the user selects `PROJECT_PRIVACY_FILE` in their local environment. Record

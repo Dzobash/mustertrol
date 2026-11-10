@@ -1,2 +1,2 @@
 [tools]
-gitleaks = "8.24.3"
+# Scanner version and archive hashes: tools/scanner-pin.json (make scanner).

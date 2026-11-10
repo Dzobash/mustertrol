@@ -43,9 +43,9 @@ class AssemblyTests(unittest.TestCase):
             base = Path(directory)
             fake = base / 'fake-bin'
             fake.mkdir()
-            scanner = fake / 'gitleaks'
+            scanner = fake / 'betterleaks'
             scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
-                               'if sys.argv[1:] == ["version"]: print("8.24.3")\n'
+                               'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.0")\n'
                                'elif sys.argv[1] != "dir": sys.exit(9)\n')
             scanner.chmod(0o755)
             print('TEST DOUBLE ONLY: scanner wiring, not a secret scan')
@@ -62,7 +62,7 @@ class AssemblyTests(unittest.TestCase):
                 scanner.write_text('#!/bin/sh\nexit 7\n')
                 self.assertNotEqual(samples.command(root, env, ['make', 'check']).returncode, 0)
                 scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
-                                   'if sys.argv[1:] == ["version"]: print("8.24.3")\n')
+                                   'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.0")\n')
 
     def test_development_catalogue_views_match_fixed_sources(self):
         for relative in ['standards.json', 'PLAYBOOK.md', 'tools/catalogue.py']:

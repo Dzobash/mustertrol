@@ -20,7 +20,7 @@ def samples():
                   review_timing='before-push', reviewers=1, container_engine='none',
                   container_runner=False, tool_memory='off', tier3_files=[], tier3_adr=None,
                   answers_confirmed=True, task_runner='make', hook='plain-git',
-                  pin_file='mise.toml', secret_scanner='gitleaks-existing-checkpoint',
+                  pin_file='mise.toml', secret_scanner='betterleaks-v1',
                   dependency_updates='not-applicable', scheduled_scan='none',
                   pipeline_location='this-repository', licence='Proposed',
                   visual_identity='later', tier2_path='external user-managed path',

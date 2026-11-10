@@ -18,7 +18,7 @@ output; maturity starts at 1. No stacks ship in v1.
 | reviewers | one, more | one, more for risk or repeated new findings; review cost scales |
 | container_engine | rootless-podman, docker, none | rootless-podman; setup/operation versus none; image/workflow migration cost |
 | container_runner | optional module | false in v1: not shipped; engine choice grants no capability |
-| secret_scanner | Betterleaks stable v1, another reviewed scanner | Betterleaks after maintenance check; existing fixed checkpoint still gitleaks, see KICKOFF; switching needs a separate reviewed implementation |
+| secret_scanner | Betterleaks stable v1, another reviewed scanner | Betterleaks after maintenance check; choose explicit local setup or an upstream user route, see KICKOFF; switching needs a separate reviewed implementation |
 | task_runner, hook, pin_file | make, plain-git via core.hooksPath, mise.toml | Only built-in v1 route; little setup, replacement rewires gate and hooks |
 | dependency_updates | Renovate, Dependabot (GitHub only), not applicable without forge | by forge; service/config maintenance, switching moves configuration |
 | scheduled_scan | none, forge-job, user-local-scanner | forge-job where available; scheduling/worker cost, moving jobs requires revalidation |

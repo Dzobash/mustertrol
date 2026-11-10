@@ -1,6 +1,6 @@
-# 0031: Review a new Betterleaks detection flag before adoption
+# 0031: Use upstream Betterleaks v1.10.0 with its known detection limit
 
-Status: Proposed (owner decision required)
+Status: Accepted (owner, 2026-11-10; option 2)
 
 ## Context
 
@@ -135,28 +135,45 @@ by default. No Gitleaks flags have been assumed compatible or wired here.
    This adds divergence, regression tests and maintenance/provenance work.
    Exit requires reconciling that change with a later upstream release.
 
-No option is accepted by this ADR. Do not replace the pin, select v2 RC,
-silently override upstream filters, or substitute a different scanner.
+## Decision
+
+The owner chose option 2 on 2026-11-10 after the stop at `9c8c7e5`.
+Use stable Betterleaks v1.10.0 exactly as upstream ships it, including the
+known issue-414 detection limit. No override, corrected filter, rebuild,
+alternative scanner or v2 release candidate is authorized. The reason given
+is that no better tool was found: the coordinator inspected gitleaks v8.24.3
+and its master configuration on 2026-11-10 and found the identical defective
+expression. The template does not change what upstream ships. This records
+the owner's assessment, not a new comparative runtime scanner test.
+
+The three known dependency alerts remain accepted as "not present in the
+released binary by inspection (ADR 0025); re-check on every update". The
+inspection limits above still apply. Re-check this decision when a stable
+release contains the fix of pull request 415, or v2 becomes stable; also do
+the usual full maintenance check on every update. No other ADR is rewritten
+or broadly superseded; ADR 0025's other candidate-toolchain decisions remain
+Proposed.
 
 ## Consequences and validation boundary
 
-Round 2f stops during step 1, before adopting a pin. Steps 2–6 are **NOT RUN**
-under the brief's ordered-stop rule. Consumer files and the manifest are
-unchanged. The manifest still selects 57 fixed plus six tailored files for
-the one-tool Claude sample (63 total), before and after this checkpoint;
-the human-only selection remains 61. No example repository has been added.
+The original ordered stop is complete. Round 2f may now pin the two archive
+hashes in one fixed `tools/scanner-pin.json`, provide explicit repository-local
+setup and use the upstream built-in rules without modification. Users see the
+limit in the copied checks page as well as the template's known issues.
 
-`make check` fails closed at the absent external personal-pattern file after
-formatting/link and instruction checks. Privacy completion, secret scanning,
-history lint, catalogue, sample assembly and tests behind that gate are
-**NOT RUN through the gate**. The real pattern file was not created or read.
+The builder re-read the project, releases, security policy, advisories, v1
+README/config/command source and release configuration on 2026-11-10 when
+resuming. Stable v1.10.0 and pre-release v2.0.0-rc.7 remain listed. Main's
+README explicitly identifies itself as v2 development and points to v1.x;
+installation guidance must use v1 documentation. The checksum-text re-fetch
+was unavailable on resumption; the active hashes use the same-day text read
+recorded above. Historical archive-hash comparison and signature verification
+remain **NOT RUN** for the reasons above. No binary is downloaded or executed.
 
-The existing 64 tests pass when run separately with scratch outside Git
-boundaries (`TMPDIR=/var/tmp make test`). The initial default-scratch run
-failed four assertions and six setup paths because its temporary root was
-inside a Git boundary. No refusal was weakened. Four assembled sample gates
-pass in those tests with a scanner double and temporary synthetic patterns;
-this is wiring evidence, not a real scanner result. Real sample scans and
-example checks are **NOT RUN**. Container tests use fakes only; no actual
-image pull, build or run occurred. No host install, push, remote or forge
-write occurred. Independent review remains for the final exact commit.
+Downloader tests use locally created fake tar archives, with wrong hashes,
+unsupported platforms, unsafe members and existing-file collisions checked.
+Command/version tests use doubles only. Real download, archive layout, version
+output and secret detection are **NOT RUN** and belong to the owner's kickoff
+test. The actual `make check` stops at the absent external personal-pattern
+file; downstream stages are **NOT RUN through the gate**. Independent review
+will cover the final exact commit. Nothing is published.

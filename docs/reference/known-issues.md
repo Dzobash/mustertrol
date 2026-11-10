@@ -32,9 +32,6 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Fixed files, answer policy and stdlib assembly tests exist; actual language
   setup, structured-logging instrumentation and real-project kickoff trials
   still need user-specific choices and execution. Docs-only logging is not applicable.
-- The existing gitleaks 8.24.3 check/pin is retained, not newly maintenance-approved.
-  Betterleaks is the specification's recommendation but changing scanners is
-  outside this round. A different selected scanner needs a reviewed implementation.
 - The actual gate stops at absent external patterns. Its downstream secret,
   history, catalogue, assembly and unit stages are NOT RUN through that gate.
   Separate unit runs use only synthetic temporary patterns. With the real
@@ -54,3 +51,14 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 Fixes need reproducing checks. Upstream workarounds require a tested ADR
 exception with owner role and removal condition. Never weaken a refusal to
 turn an unavailable check into a pass.
+
+## S1: Betterleaks v1.10.0 detection limit (accepted)
+
+The unchanged upstream filter can miss secrets containing `false`, starting
+with `true`, or ending with `null`, regardless of case. The owner accepted
+option 2 on 2026-11-10: use the release as shipped, without corrected filters,
+rebuilds, another scanner or a v2 candidate. The alternative inspected scanner
+has the same defect. A pass is not proof that no secret exists. See
+[ADR 0031](../adr/0031-betterleaks-new-maintenance-flag.md) for sources, reasons
+and the three accepted dependency-version alerts. Re-check on every update,
+a stable release containing upstream fix 415, or v2 becoming stable.
