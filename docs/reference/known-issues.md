@@ -31,7 +31,7 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Licence, mustertrol identity and disclosure route remain Proposed; no publication.
 - Fixed files, answer policy and stdlib assembly tests exist; actual language
   setup, structured-logging instrumentation and real-project kickoff trials
-  still need user-specific choices and execution. Docs-only logging is not applicable.
+  still need user-specific choices and execution. Logging is not applicable when nothing runs, for any profile.
 - The actual gate stops at absent external patterns. Its downstream secret,
   history, catalogue, assembly and unit stages are NOT RUN through that gate.
   Separate unit runs use only synthetic temporary patterns. With the real
@@ -41,8 +41,10 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
   human review. Unfilled external starter patterns warn and protect no real identity.
 - Full dependency vulnerability/licence scans, history secrets, external links,
   Markdown anchors and comprehensive Python style checks remain NOT RUN.
-- No fixed stacks/forge files, consumer container module, example repository,
-  README for strangers or update guide ships here. Hosted CI/native security,
+- A standard-library example and introductory README now ship. Fixed stacks,
+  forge files, the consumer container module and update guide remain deferred.
+  The example runtime pin differs from this test environment; its exact-pin
+  language gate is NOT RUN here. Hosted CI/native security,
   live enforcement, deployment, restore and cross-platform behavior are NOT RUN.
 - Fixed imports cover the existing Claude/Gemini adapters only. Other tools and
   memory opt-in need current documentation and separately reviewed adapters;

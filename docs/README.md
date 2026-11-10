@@ -19,3 +19,6 @@
 
 [Audited container bootstrap](how-to/containers.md) and
 [round 2c maintenance evidence](reference/round-2c-maintenance.md).
+
+[Integer-total example](../examples/integer-total/README.md) includes a small
+program, structured logs, tests and the files a kickoff would tailor.

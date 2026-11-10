@@ -4,9 +4,10 @@
 for tier-2 matches. Symlink source files fail. Ignored design references are
 not distribution files; they remain unmodified and must not be published.
 
-1. **Secrets:** pinned gitleaks blocks findings and errors; values are redacted.
+1. **Secrets:** pinned Betterleaks blocks findings and errors; values are redacted.
    The local gate scans the distributable worktree. Full Git history scanning
-   is an additional release requirement, not yet automated.
+   is an additional release requirement, not yet automated. The unchanged upstream
+   filter has an accepted [detection limit](known-issues.md); no pass proves absence.
 2. **Personal identifiers:** only `tools/privacy.py` reads the external file.
    Agents never read it. Default: `~/.config/mustertrol/personal-patterns.txt`;
    override with absolute `MUSTERTROL_PRIVACY_FILE`. Blank lines and `#` comments

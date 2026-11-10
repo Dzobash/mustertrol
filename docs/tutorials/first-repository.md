@@ -11,5 +11,6 @@ copy fixed files exactly and tailor the project documents and checks.
 
 Use [bootstrap](../how-to/bootstrap.md) and the
 [first-hour checklist](../how-to/first-hour.md). A local passing check does not
-prove live CI, deployment or a restore. This walkthrough is guidance, not the
-deferred example repository or a claim that a real kickoff trial was run.
+prove live CI, deployment or a restore. See the [integer-total example](../../examples/integer-total/README.md) for
+concrete files. Neither this walkthrough nor that example claims a measured
+real-project kickoff trial.

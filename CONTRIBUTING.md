@@ -14,7 +14,8 @@ and must be reported; never weaken the gate to make it pass.
 Consumer plain hooks and make setup live only in template/files/. This
 development checkout has no make setup target; report installed-hook status.
 Never bypass an installed hook. If a fresh clone has none, report that gap.
-The current gate still uses the legacy scanner pending supply-chain rework.
+The current gate uses the pinned upstream Betterleaks release, with its
+accepted detection limit documented in the checks and known-issues pages.
 
 Use only the [audited rootless runner](docs/how-to/containers.md) for container
 work. While bootstrap is open, every pull, build and run needs owner approval.
