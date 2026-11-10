@@ -46,17 +46,26 @@ class TemplatePolicyTests(unittest.TestCase):
         config['ai_data_allowlist'] = ['https://example.com/ai']
         policy.validate(config)
 
-    def test_logging_is_required_for_runtime_and_not_applicable_for_docs_only(self):
-        config = answers()
-        policy.validate(config)
-        config.update(profile='software', produces_runtime=True)
-        with self.assertRaisesRegex(ValueError, 'logging'):
+    def test_logging_follows_runtime_for_every_profile(self):
+        for profile in ('software', 'infrastructure', 'docs'):
+            config = answers()
+            config['profile'] = profile
             policy.validate(config)
-        config['logging_applicability'] = 'required'
+            config['produces_runtime'] = True
+            with self.assertRaisesRegex(ValueError, 'logging'):
+                policy.validate(config)
+            config['logging_applicability'] = 'required'
+            policy.validate(config)
+            config['produces_runtime'] = False
+            with self.assertRaisesRegex(ValueError, 'logging'):
+                policy.validate(config)
+
+    def test_container_engine_is_optional_and_invalid_explicit_values_refuse(self):
+        config = answers()
+        del config['container_engine']
         policy.validate(config)
-        config.update(profile='infrastructure', produces_runtime=False,
-                      logging_applicability='not-applicable')
-        with self.assertRaisesRegex(ValueError, 'docs-only'):
+        config['container_engine'] = 'guess'
+        with self.assertRaisesRegex(ValueError, 'container_engine'):
             policy.validate(config)
 
     def test_skeleton_is_short_and_independent_of_answers(self):

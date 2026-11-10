@@ -11,18 +11,18 @@ Starter status: **active**.
 Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
 Active starter standards apply from the first commit; later evidence follows maturity.
 
-- **1 — first commit:** Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; docs-only is not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.
+- **1 — first commit:** Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; outputs with nothing that runs are not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.
 - **Later readiness:** 2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.
 
 ## Applies to
 
 Wherever the repository produces something that runs, including software and
-infrastructure runtime outputs. A docs-only repository records **not applicable**.
+infrastructure runtime outputs. A repository with nothing that runs records **not applicable**, for any profile.
 Do not infer that a website is docs-only because its sources are Markdown.
 
 ## How checked
 
-Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Docs-only records not applicable.
+Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Outputs with nothing that runs record not applicable.
 
 Human evidence is explicit; a document existing does not prove an operational
 control. See [actual check coverage](../docs/reference/checks.md). Inactive higher
@@ -33,7 +33,7 @@ an accepted ADR chose them.
 
 Use a Proposed ADR, accepted by the owner before exemption, naming STD-01, scope,
 reason, owner role, compensating control, review date and re-entry condition.
-The docs-only case is not applicable by definition; record that in kickoff.
+The no-runtime case is not applicable by definition; record that in kickoff.
 Other opt-outs need an accepted ADR. A pattern example is not an exemption.
 
 ## Record format

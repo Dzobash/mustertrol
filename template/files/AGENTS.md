@@ -54,8 +54,8 @@ backend-neutral. Every record is one line of key-value pairs, losslessly
 representable as JSON. JSON is the form for machine readers; terminal
 name=value pairs preserve the same record. No library or language is mandated.
 Keep an attribute reference and test representative records.
-A docs-only repository records **not applicable**; do not require runtime
-logging for documents. See [STD-01](standards/01-structured-logging.md).
+Any repository with nothing that runs records **not applicable**, regardless
+of profile; do not require runtime logging for documents. See [STD-01](standards/01-structured-logging.md).
 
 ## Decisions and review
 

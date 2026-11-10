@@ -51,7 +51,7 @@ pairs that can be represented as JSON without losing anything. Terminal
 machine reads (including files and collectors) uses JSON. This specifies the
 outcome, not a library or language. Keep an attribute reference and test emitted
 records through the tailored check. This is active starter STD-01, not an
-optional logging stack. For a docs-only repository record **not applicable**.
+optional logging stack. For any profile with nothing that runs, record **not applicable**.
 Show `produces_runtime` and `logging_applicability` in the confirmed answers;
 do not require a collector, backend or logging dependency just to meet it.
 
@@ -141,7 +141,8 @@ change; the shipped adapters keep memory off.
 Do not copy the development root. The manifest is the authoritative inventory;
 `tools/template_samples.py` can assemble it without AI. Compare copied bytes
 and modes with the sources. No Copier, engine, fixed stack or fixed forge file
-belongs in this route. A container-engine answer is a recorded future choice;
+belongs in this route. A container-engine answer is optional; recommend `none` in version 1. It is
+a recorded future choice;
 the runner module is not included in v1. Container use still requires a single
 reviewed entry point; agents never type container commands.
 

@@ -12,7 +12,8 @@ def validate(config):
         "tool_memory": {"off", "on"},
     }
     for key, options in choices.items():
-        if not isinstance(config.get(key), str) or config[key] not in options:
+        value = config.get(key, "none" if key == "container_engine" else None)
+        if not isinstance(value, str) or value not in options:
             raise ValueError("missing or invalid kickoff answer: " + key)
     for key in ("purpose", "forge", "template_version"):
         if not isinstance(config.get(key), str) or not config[key].strip():
@@ -39,5 +40,3 @@ def validate(config):
     expected = "required" if config["produces_runtime"] else "not-applicable"
     if config.get("logging_applicability") != expected:
         raise ValueError("structured logging cannot be disabled for runtime outputs")
-    if not config["produces_runtime"] and config["profile"] != "docs":
-        raise ValueError("only a docs-only output may mark structured logging not applicable")

@@ -26,6 +26,8 @@ def samples():
                   visual_identity='later', tier2_path='external user-managed path',
                   tool_pins={}, open_adrs=['licence', 'security-contact'])
     return [
+        ('local-private-runtime', dict(common, profile='software', produces_runtime=True,
+            logging_applicability='required', purpose='A tiny program that logs a decision')),
         ('local-private-human-normal', common),
         ('hosted-public-strict', dict(common, forge='example-forge', visibility='public',
             autonomy='strict', ai_tools=['claude'], ai_data_allowlist=['https://example.com/ai'],
@@ -80,6 +82,7 @@ def selection(manifest, answers, template=TEMPLATE):
 def assemble(destination, supplied, manifest=None):
     manifest = manifest or json.loads((TEMPLATE / 'manifest.json').read_text())
     answers = dict(supplied, template_version=manifest['template_version'])
+    answers.setdefault('container_engine', manifest['recommendations']['container_engine'])
     runpy.run_path(str(TEMPLATE / 'files/tools/policy.py'))['validate'](answers)
     selected = selection(manifest, answers)
     if destination.exists() or destination.is_symlink():
@@ -106,6 +109,24 @@ def assemble(destination, supplied, manifest=None):
         'assert (root / "README.md").read_text().startswith("# Sample reference\\n")\n'
         'assert "DOC-001:" in (root / "docs/requirements.md").read_text()\n'
         'print("PASS: sample document checks")\n')
+    if answers['produces_runtime']:
+        (destination / 'sample.py').write_text(
+            '"""Synthetic runnable sample: a fixed decision record on stdout."""\n'
+            'import json\n'
+            'if __name__ == "__main__":\n'
+            '    print(json.dumps(dict(Body="Work skipped", SeverityText="INFO",\n'
+            '        Attributes={"decision": "skip", "reason": "no-work"})))\n')
+        (destination / 'tools/project_checks.py').write_text(
+            '"""Exercise runtime logging; no third-party tooling."""\n'
+            'import json, subprocess, sys\n'
+            'from pathlib import Path\n'
+            'root = Path(__file__).resolve().parents[1]\n'
+            'assert "DOC-001:" in (root / "docs/requirements.md").read_text()\n'
+            'result = subprocess.run([sys.executable, str(root / "sample.py")], check=True, capture_output=True, text=True)\n'
+            'record = json.loads(result.stdout)\n'
+            'assert len(result.stdout.splitlines()) == 1 and not result.stderr\n'
+            'assert record == dict(Body="Work skipped", SeverityText="INFO", Attributes={"decision": "skip", "reason": "no-work"})\n'
+            'print("PASS: runtime sample decision log")\n')
     for source, relative in selected:
         target = destination / relative
         if source.read_bytes() != target.read_bytes() or stat.S_IMODE(source.stat().st_mode) != stat.S_IMODE(target.stat().st_mode):

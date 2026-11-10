@@ -7,7 +7,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from privacy import initialize, scan, site_values, validate_external
+import importlib.util
+copied = Path(__file__).resolve().parents[1] / "template/files/tools/privacy.py"
+spec = importlib.util.spec_from_file_location("consumer_privacy", copied)
+consumer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(consumer)
+initialize, scan = consumer.initialize, consumer.scan
+site_values, validate_external = consumer.site_values, consumer.validate_external
 from commitlint import valid
 
 

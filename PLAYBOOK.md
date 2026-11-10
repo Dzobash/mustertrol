@@ -16,11 +16,11 @@ Starter status: **active**.
 
 Activation level: **1**.
 
-Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; docs-only is not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.
+Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; outputs with nothing that runs are not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.
 
 2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.
 
-**Evidence:** Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Docs-only records not applicable.
+**Evidence:** Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Outputs with nothing that runs record not applicable.
 
 ## [STD-02: Documentation](standards/02-documentation.md)
 

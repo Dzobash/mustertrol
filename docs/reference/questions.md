@@ -16,7 +16,7 @@ output; maturity starts at 1. No stacks ship in v1.
 | main_workflow | branch-owner, branch-agent, direct-main | branch-owner at every autonomy; merge effort, recover via history |
 | review_timing | before-push, after-push | before-push; local session cost versus publishing before review; change by ADR |
 | reviewers | one, more | one, more for risk or repeated new findings; review cost scales |
-| container_engine | rootless-podman, docker, none | rootless-podman; setup/operation versus none; image/workflow migration cost |
+| container_engine | rootless-podman, docker, none | none in version 1; this answer is optional because no runner ships; other choices add setup and image/workflow migration cost |
 | container_runner | optional module | false in v1: not shipped; engine choice grants no capability |
 | secret_scanner | Betterleaks stable v1, another reviewed scanner | Betterleaks after maintenance check; choose explicit local setup or an upstream user route, see KICKOFF; switching needs a separate reviewed implementation |
 | task_runner, hook, pin_file | make, plain-git via core.hooksPath, mise.toml | Only built-in v1 route; little setup, replacement rewires gate and hooks |

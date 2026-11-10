@@ -1,8 +1,9 @@
 # Check inventory
 
 `make check` runs `tools/check.py` without downloads or source mutations. This
-checkout uses Python 3.11+ standard library, git, make and the existing scanner
-pin. The pin is retained, not a new maintenance approval. No host installs.
+checkout uses Python 3.11+ standard library, git, make and the Betterleaks pin
+in `tools/scanner-pin.json`. [ADR 0031](../adr/0031-betterleaks-new-maintenance-flag.md)
+records the accepted detection limit. No host installs.
 
 | Check | Evidence / boundary |
 | --- | --- |

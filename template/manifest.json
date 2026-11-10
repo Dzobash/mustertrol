@@ -25,7 +25,7 @@
     "main_workflow": "branch-owner",
     "review_timing": "before-push",
     "reviewers": 1,
-    "container_engine": "rootless-podman",
+    "container_engine": "none",
     "container_runner": false,
     "task_runner": "make",
     "hook": "plain-git",
