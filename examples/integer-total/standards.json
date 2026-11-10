@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "standards": [
+    {
+      "id": "STD-01",
+      "title": "Structured logging",
+      "path": "standards/01-structured-logging.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Use OpenTelemetry conventions, fixed messages and values as named attributes; log decisions with their reason to stdout, backend-neutral. Applies wherever the repository produces something that runs; outputs with nothing that runs are not applicable. Every log record is one line of key-value pairs that can be represented as JSON without loss; JSON is the form for machine readers.",
+      "later": "2: Check the attribute reference against emitted keys and OTel conventions. 3: verify collector behavior and retention.",
+      "evidence": "Human log-contract review and chosen-language tests for fixed messages, named attributes, decision reasons and stdout. Outputs with nothing that runs record not applicable.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-03",
+      "title": "Architecture decisions",
+      "path": "standards/03-architecture-decisions.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Record one decision per ADR with context, alternatives, consequences and status; unresolved choices remain Proposed.",
+      "later": "2: supersede changed decisions without rewriting history. 3: review opt-outs on their review dates.",
+      "evidence": "ADR section/status check planned; human checks immutable intent, ownership and alternatives.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-15",
+      "title": "Policy as code",
+      "path": "standards/15-policy-as-code.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "One make check entry point; failures do not become warnings without an ADR. Keep a check inventory with manual boundaries.",
+      "later": "2: enforce higher-level checks before release/deploy. 3: audit exceptions and enforcement drift.",
+      "evidence": "Gate command, hook/CI command equality, drift checks and meaningful negative tests.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-28",
+      "title": "Privacy",
+      "path": "standards/28-privacy.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Enforce secret scanning and external personal-pattern scanning; missing fails, empty warns; real site values outside ADR paths block public/warn private.",
+      "later": "2: review completeness and encrypted inventory flows. 3: test sync/recovery of private pattern storage without exposing it.",
+      "evidence": "Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-32",
+      "title": "Dependency trust",
+      "path": "standards/32-dependency-trust.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Pin tools and dependencies, keep applicable hashed locks and scan transitives; check direct dependency maintenance before recommendation or change.",
+      "later": "2: verify release provenance, licences and SBOM before shipping. 3: exercise isolated rebuilds and the chosen scheduled scan.",
+      "evidence": "Version checks, lockfile scans and source-backed maintenance ADRs. Missing evidence is NOT RUN, never a pass.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-33",
+      "title": "Independent review",
+      "path": "standards/33-independent-review.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Every change is reviewed by someone other than its author on an exact commit. Use a different allowed provider when available, otherwise a fresh session without prior chat, recorded as weaker. Fixes need a new commit and review.",
+      "later": "2: retain release evidence with its limits. 3: audit evidence and unresolved gaps.",
+      "evidence": "Human record: reviewer, provider, SHA, findings, executed and unrun checks. Timing and reviewer count follow confirmed answers.",
+      "starter_status": "active"
+    },
+    {
+      "id": "STD-34",
+      "title": "Honest check results",
+      "path": "standards/34-honest-check-results.md",
+      "level": 1,
+      "applies_to": [
+        "software",
+        "infrastructure",
+        "docs"
+      ],
+      "level_1": "Report executed checks as PASS or FAIL; unavailable or unexecuted checks are NOT RUN. Never weaken a refusal or claim runtime evidence from static checks.",
+      "later": "2: retain release evidence with its limits. 3: audit evidence and unresolved gaps.",
+      "evidence": "Human evidence review plus negative tests proving missing prerequisites refuse success.",
+      "starter_status": "active"
+    }
+  ],
+  "available": [
+    {
+      "id": "STD-02",
+      "title": "Documentation"
+    },
+    {
+      "id": "STD-04",
+      "title": "Stable requirements"
+    },
+    {
+      "id": "STD-05",
+      "title": "Last known good"
+    },
+    {
+      "id": "STD-06",
+      "title": "Regression evidence"
+    },
+    {
+      "id": "STD-07",
+      "title": "Layered testing"
+    },
+    {
+      "id": "STD-08",
+      "title": "Change verification"
+    },
+    {
+      "id": "STD-09",
+      "title": "Audited risky actions"
+    },
+    {
+      "id": "STD-10",
+      "title": "Supply chain"
+    },
+    {
+      "id": "STD-11",
+      "title": "Change and maintenance process"
+    },
+    {
+      "id": "STD-12",
+      "title": "Reliability targets"
+    },
+    {
+      "id": "STD-13",
+      "title": "Alerts as code"
+    },
+    {
+      "id": "STD-14",
+      "title": "Tested restores"
+    },
+    {
+      "id": "STD-16",
+      "title": "Build once"
+    },
+    {
+      "id": "STD-17",
+      "title": "Drift detection"
+    },
+    {
+      "id": "STD-18",
+      "title": "Pinned tooling"
+    },
+    {
+      "id": "STD-19",
+      "title": "Threat model"
+    },
+    {
+      "id": "STD-20",
+      "title": "Incident process"
+    },
+    {
+      "id": "STD-21",
+      "title": "Code ownership"
+    },
+    {
+      "id": "STD-22",
+      "title": "Dependency maintenance"
+    },
+    {
+      "id": "STD-23",
+      "title": "Secret lifecycle"
+    },
+    {
+      "id": "STD-24",
+      "title": "Cost control"
+    },
+    {
+      "id": "STD-25",
+      "title": "Repository security posture"
+    },
+    {
+      "id": "STD-26",
+      "title": "Game days"
+    },
+    {
+      "id": "STD-27",
+      "title": "Delivery workflow"
+    },
+    {
+      "id": "STD-29",
+      "title": "Template lifecycle"
+    },
+    {
+      "id": "STD-30",
+      "title": "Accessible public interfaces"
+    },
+    {
+      "id": "STD-31",
+      "title": "Visual identity"
+    }
+  ]
+}
