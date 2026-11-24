@@ -145,10 +145,37 @@ consequences. Use the [ADR template](template/files/docs/adr/template.md).
 Only the user's acceptance makes a decision Accepted. Change an accepted
 decision with a new superseding ADR; keep the old body and update the index.
 
-Show the complete answers, open decisions, target folder and intended file
-list. Do not commit identifying host paths or sensitive service addresses.
-The allowed recipient still has to identify the real service safely; if this
-cannot be recorded safely, resolve storage with the user before proceeding.
+Show the plan as three short lists, one line per item:
+
+- **Comes with the template.** Show each of the seven starter standards and
+  each fixed tool, explaining what it means for this project in plain words:
+  - Logging: one line per event, as key-value pairs that can also be written
+    as JSON; not applicable if this project produces nothing that runs.
+  - Decisions: one short record per decision in `docs/adr/`.
+  - One check command: `make check` runs the same gate locally, in hooks and CI.
+  - Privacy: check secrets, personal identifiers and infrastructure details.
+  - Independent review: someone other than the author reviews an exact commit.
+  - Dependencies: pin tools and check their maintenance before adopting them.
+  - Honest results: an unavailable check is NOT RUN, never passed.
+  - Task runner: make provides the one check command.
+  - Git hooks: plain hooks run the gate and check commit subjects.
+  - Pin file: `mise.toml` records the built-in tool pins.
+  - Secret scanner: pinned Betterleaks checks with upstream secret rules.
+  These are shown, not asked. The user can change one later with a decision
+  record; explain the consequences before changing a fixed file.
+- **Your answers.** Show every recorded answer, each marked as given by the
+  user or as a recommendation the AI filled in. Include open decisions,
+  the target folder and the intended file list.
+- **What the AI would pick itself.** List every choice the AI would otherwise
+  make without asking: language and release line, every library (logging,
+  tests, formatting, web and any other), documentation form and folder layout.
+  Each line names the pick, alternatives and why, with costs and exit costs.
+  An obvious choice is still listed; using no library is a choice too.
+
+The user answers once: OK, or names the lines to change. Nothing is created
+before that answer. Do not commit identifying host paths or sensitive service
+addresses. The allowed recipient still has to identify the real service
+safely; if this cannot be recorded safely, resolve storage with the user.
 
 Record the confirmed answers in `project.json` with these keys:
 
