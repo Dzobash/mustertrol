@@ -200,6 +200,10 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(scanner.command('double', 'target'),
                          ['double', 'dir', 'target', '--redact=100', '--no-banner', '--log-level', 'error'])
 
+    def test_scans_never_trust_repository_git_configuration(self):
+        command = scanner.command('double', 'target')
+        self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
+
     def test_fixed_scanner_and_pin_match_development_copy(self):
         root = Path(__file__).resolve().parents[1]
         for name in ('scanner.py', 'scanner-pin.json'):

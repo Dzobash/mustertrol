@@ -36,6 +36,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
 - [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained
 - [0030: Keep structured logging in seven starter standards](0030-seven-starter-standards.md) — Applicability wording superseded by 0032; other decisions retained
-- [0031: Use upstream Betterleaks v1.10.0 with its known detection limit](0031-betterleaks-new-maintenance-flag.md) — Accepted, owner option 2; known detection limit and update triggers recorded
+- [0031: Use upstream Betterleaks v1.10.0 with its known detection limit](0031-betterleaks-new-maintenance-flag.md) — Pin superseded by 0034; known detection limit and update triggers retained
 - [0032: Follow runtime output and omit the unused container answer](0032-runtime-applicability-and-container-choice.md) — Accepted
-- [0033: Resolve the round-2i maintenance flag before pinning](0033-betterleaks-round-2i-maintenance-stop.md) — Proposed; no pin or behavior change
+- [0033: Resolve the round-2i maintenance flag before pinning](0033-betterleaks-round-2i-maintenance-stop.md) — Resolved by 0034; historical maintenance stop
+- [0034: Update Betterleaks and isolate personal rules](0034-betterleaks-v1-10-1-and-personal-rules.md) — Accepted
