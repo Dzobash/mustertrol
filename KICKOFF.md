@@ -275,7 +275,10 @@ the explicitly accepted files. Replace identifying system values with safe
 examples while keeping their structure. Never request real secrets in the interview.
 
 Run `make setup` in the new repository to set its local `core.hooksPath` to
-`.githooks`. Verify that pre-commit and pre-push call `make check`, and that
+`.githooks`. Verify that pre-commit and pre-push call `make check`. Before a branch's first
+push, pre-push also runs `make history-scan` for secrets and personal identifiers.
+Use `make history-scan` in the chosen scan schedule too; a shallow clone is
+insufficient. Verify that
 commit-msg uses the shared Conventional Commit subject rule. Run the gate
 again when the user-managed patterns and reviewed tools are available.
 Use exactly the same command locally, in hooks and in CI. Never commit through

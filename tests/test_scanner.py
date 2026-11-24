@@ -203,8 +203,12 @@ class ScannerTests(unittest.TestCase):
 
     def test_scans_never_trust_repository_git_configuration(self):
         for rules in (None, 'synthetic-config'):
-            command = scanner.command('double', 'target', personal_config=rules)
-            self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
+            for history in (False, True):
+                command = scanner.command('double', 'target', personal_config=rules, history=history)
+                self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
+                self.assertEqual(command[1], 'git' if history else 'dir')
+                if history:
+                    self.assertIn('--log-opts=--all --full-history', command)
 
     def test_reports_only_rule_file_line_and_withholds_diagnostics(self):
         from subprocess import CompletedProcess

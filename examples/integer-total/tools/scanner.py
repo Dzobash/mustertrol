@@ -116,10 +116,12 @@ def executable(root=ROOT, tier=1):
     return tool
 
 
-def command(tool, target, *, personal_config=None):
+def command(tool, target, *, personal_config=None, history=False):
     # ADR 0034: default Git isolation is mandatory; never trust target-local config.
-    args = [tool, "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error",
+    args = [tool, "git" if history else "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error",
             "--report-format", "json", "--report-path", "-"]
+    if history:
+        args += ["--log-opts=--all --full-history"]
     if personal_config is not None:
         args += ["--config", str(personal_config), "--ignore-gitleaks-allow"]
     return args
@@ -154,7 +156,7 @@ def findings(result, target, tier):
         raise ValueError(f'tier {tier} FAIL: scanner reported {len(safe)} finding(s)')
 
 
-def run_scan(root, target, *, personal_config=None):
+def run_scan(root, target, *, personal_config=None, history=False):
     tier = 2 if personal_config is not None else 1
     tool = executable(root, tier=tier)
     with tempfile.TemporaryDirectory(prefix="scanner-config-") as scratch:
@@ -165,12 +167,13 @@ def run_scan(root, target, *, personal_config=None):
             with os.fdopen(fd, 'w') as stream:
                 stream.write(personal_config)
         try:
-            result = subprocess.run(command(tool, target, personal_config=config),
+            result = subprocess.run(command(tool, target, personal_config=config, history=history),
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
         findings(result, target, tier)
-    print(f'PASS: tier {tier} Betterleaks on distributable worktree files')
+    scope = 'Git history (--all --full-history)' if history else 'distributable worktree files'
+    print(f'PASS: tier {tier} Betterleaks on {scope}')
 
 
 def scan_files(root, files, *, personal_config=None):

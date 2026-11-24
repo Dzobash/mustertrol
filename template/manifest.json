@@ -180,6 +180,10 @@
     {
       "source": "files/tools/privacy_rules.py",
       "target": "tools/privacy_rules.py"
+    },
+    {
+      "source": "files/tools/history_scan.py",
+      "target": "tools/history_scan.py"
     }
   ],
   "tailored_files": [
