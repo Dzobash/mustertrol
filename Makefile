@@ -10,7 +10,7 @@ check:
 	python3 tools/check.py
 
 privacy-init:
-	python3 tools/privacy.py init
+	python3 tools/privacy_init.py
 
 test:
 	python3 -m unittest discover -s tests -v

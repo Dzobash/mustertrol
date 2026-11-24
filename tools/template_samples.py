@@ -167,13 +167,10 @@ def run_sample(base, name, answers, extra_path=None):
     missing = command(repo, env, ['make', 'check'])
     if missing.returncode == 0 or 'tier 2 NOT RUN: external pattern file missing' not in missing.stdout:
         raise ValueError('missing external pattern refusal failed; scratch must be outside every Git repository')
-    for _ in range(2):
-        result = command(repo, env, ['make', 'privacy-init'])
-        if result.returncode:
-            raise ValueError('sample privacy-init failed')
-    starter = patterns.read_bytes()  # Only our own synthetic fixture; never the user's file.
-    if any(not line.startswith(b'#') for line in starter.splitlines()) or patterns.stat().st_mode & 0o777 != 0o600:
-        raise ValueError('unsafe starter patterns')
+    # Synthetic fixture only. Agents/tests never invoke the interactive user helper.
+    patterns.write_text((TEMPLATE / 'files/tools/privacy-patterns.txt').read_text())
+    patterns.chmod(0o600)
+    starter = patterns.read_bytes()
     if command(repo, env, ['make', 'setup']).returncode:
         raise ValueError('sample hook installation failed')
     hooks = command(repo, env, ['git', 'config', '--local', '--get', 'core.hooksPath'])

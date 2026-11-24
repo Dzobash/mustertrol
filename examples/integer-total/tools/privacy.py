@@ -40,20 +40,6 @@ def validate_external(path, root):
     return resolved
 
 
-def initialize(path, root):
-    path = validate_external(path, root)
-    starter = (ROOT / "tools/privacy-patterns.txt").read_text()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-    except FileExistsError:
-        print("Privacy pattern file already exists; left unchanged and unread.")
-        return
-    with os.fdopen(fd, "w") as stream:
-        stream.write(starter)
-    print("Created commented external starter. WARNING: the user must add patterns; unfilled catches nothing.")
-
-
 def site_values(text):
     # URLs reference upstream docs/packages rather than operational inventory.
     text = re.sub(r"https?://[^\s<>\)]+", "", text)
@@ -149,10 +135,9 @@ def tier3(root, files, config):
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["init"]:
-            initialize(pattern_path(), ROOT)
-        else:
-            scan(ROOT, pattern_path(), source_files(ROOT), json.loads((ROOT / "project.json").read_text()))
+        if sys.argv[1:]:
+            raise ValueError('use make privacy-init for the user-run helper')
+        scan(ROOT, pattern_path(), source_files(ROOT), json.loads((ROOT / "project.json").read_text()))
     except (ValueError, OSError) as error:
         # Do not print exception paths/values from a pattern-file read failure.
         print(str(error) if isinstance(error, ValueError) else "FAIL: privacy file unavailable or unreadable")

@@ -12,7 +12,7 @@ copied = Path(__file__).resolve().parents[1] / "template/files/tools/privacy.py"
 spec = importlib.util.spec_from_file_location("consumer_privacy", copied)
 consumer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(consumer)
-initialize, scan = consumer.initialize, consumer.scan
+scan = consumer.scan
 site_values, validate_external = consumer.site_values, consumer.validate_external
 from commitlint import valid
 from unittest.mock import patch
@@ -67,17 +67,10 @@ class PrivacyTests(unittest.TestCase):
             scan(self.root, self.patterns, [self.file], self.config)
         self.scanner.assert_not_called()
 
-    def test_init_never_overwrites_or_reads(self):
-        self.patterns.write_text("sentinel\n")
-        initialize(self.patterns, self.root)
-        self.assertEqual(self.patterns.read_text(), "sentinel\n")
-        fresh = self.base / "fresh.txt"
-        initialize(fresh, self.root)
-        self.assertEqual(fresh.stat().st_mode & 0o777, 0o600)
-
     def test_starter_is_commented_and_warns_on_every_scan(self):
         fresh = self.base / "starter.txt"
-        initialize(fresh, self.root)
+        fresh.write_bytes((copied.parent / "privacy-patterns.txt").read_bytes())
+        fresh.chmod(0o600)
         text = fresh.read_text()
         self.assertTrue(all(line.startswith("#") for line in text.splitlines()))
         for category in ("Full name", "Username", "E-mail", "Home path", "Host and device", "Phone", "Employer or client"):

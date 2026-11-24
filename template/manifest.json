@@ -184,6 +184,10 @@
     {
       "source": "files/tools/history_scan.py",
       "target": "tools/history_scan.py"
+    },
+    {
+      "source": "files/tools/privacy_init.py",
+      "target": "tools/privacy_init.py"
     }
   ],
   "tailored_files": [

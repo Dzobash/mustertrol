@@ -6,7 +6,7 @@ check:
 	python3 tools/check.py
 
 privacy-init:
-	python3 tools/privacy.py init
+	python3 tools/privacy_init.py
 
 setup:
 	git config --local core.hooksPath .githooks

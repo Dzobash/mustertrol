@@ -1,12 +1,13 @@
-# Personal-data patterns: user-managed literal values, one per line.
-# This file belongs outside every repository. Agents must never open or fill it.
-# Remove the leading comment marker only after replacing an example yourself.
-# A file with only comments warns on every scan; examples protect no real data.
-# Full name: Example Person
-# Username or account name: example-user
-# E-mail address: person@example.com
-# Home path: /home/you
-# Host and device names: workstation.home.arpa
-# Phone number: replace with your own number
-# Employer or client names: Example Organisation
-# Add any other identifying values; prefer specific literals to common words.
+# Personal-data rules: only the privacy scanner and user-run helper may read them.
+# Keep this file outside every repository, with owner-only permissions.
+# Run make privacy-init yourself to create, add values or convert legacy literals.
+# Values are entered without echo. Prompts and summaries never display values.
+# Full name: use specific names you do not want committed.
+# Username or account name: include each relevant account separately.
+# E-mail address: include each relevant address separately.
+# Home path: include identifying home paths.
+# Host and device names: include each identifying machine or device.
+# Phone number: include relevant written forms separately.
+# Employer or client names: include names you must keep private.
+# Other identifying values: add any further identifiers.
+# Empty rules warn on every check and protect no real identifiers.
