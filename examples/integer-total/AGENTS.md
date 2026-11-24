@@ -17,6 +17,12 @@ other catalogue entries are available and activated only by a user ADR.
 - `full-auto`: carry the authorized task through without routine approval
   pauses. Stay within the user's scope, data permissions and safety boundaries.
 
+In every plan, list each choice you would make, including defaults and
+libraries you would pick anyway, each with its options and one recommendation.
+Choose nothing silently. Under `strict` and `normal`, wait for the user's
+answer. Under `full-auto`, continue with the recommendations and list them
+in the handover.
+
 Autonomy does not select the branch or merge method. Never treat a proposed
 ADR as accepted or an available standard as an active mandate.
 
