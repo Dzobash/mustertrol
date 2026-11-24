@@ -6,8 +6,13 @@ Reuse a user-supplied answers file rather than repeating answered questions.
 The [kickoff guide](../../KICKOFF.md) explains the recorded terms and the
 creation process. Use this full interview when the user asks for it.
 
-Every recommendation below is a proposal. Show the complete answers and wait
-for the user to confirm them. Explain money, setup and operating costs, and
+Every recommendation below is a proposal. Show the three lists from kickoff:
+**Comes with the template** (seven standards and fixed tools, explained for
+this project), **Your answers** (user-given or AI recommendation), and
+**What the AI would pick itself** (every language, library, documentation and
+layout choice, with alternatives and reasons). Built-ins are shown, not asked;
+they can change later with a decision record. Even obvious choices are listed.
+The user replies once with OK or the lines to change. Create nothing until then. Explain money, setup and operating costs, and
 how much work switching away would take. Questions with no recommendation
 must be answered or stay open if nothing depends on them. Never infer consent.
 

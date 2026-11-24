@@ -20,8 +20,22 @@ For example:
 > **You:** Local and private, with no AI tools in the new repository.
 >
 > **AI:** I recommend Python's standard library for this size of command.
-> Here are the alternatives, their costs, and the complete proposed answers
-> and file list. I will wait for your decision before creating it.
+> **Comes with the template:** seven standards, including flat logs and short
+> decision records; make, Git hooks, the pin file and Betterleaks. Each gets
+> one plain-language line explaining its role here. You can change one later
+> with a decision record.
+>
+> **Your answers:** local and private, no AI tools (you); normal autonomy and
+> user-approved branch merges (my recommendations). Here are all remaining
+> answers and the file list, marked the same way.
+>
+> **What the AI would pick itself:** Python 3.14 and standard-library logging,
+> unittest, JSON and argparse; Markdown docs; a root command with tests/ and
+> docs/. A compiled CLI adds a build step; extra libraries and a publishing
+> tool add upkeep. These picks cost no service fees and are easy to replace
+> for a small command. Here is each choice with alternatives and costs.
+>
+> Reply OK, or name the lines to change. I will create nothing until you answer.
 
 See the [working integer-total example](examples/integer-total/README.md),
 including its program, log contract, tests and tailored decisions.

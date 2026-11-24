@@ -22,6 +22,25 @@ file and obtain the pinned scanner using the [checks guide](docs/reference/check
 The check never downloads tools. Use `make setup` only in a separate Git copy
 to install that copy's hooks.
 
+The illustrative kickoff plan has the same three lists as a real kickoff:
+
+- **Comes with the template:** flat logs, decision records, one check command,
+  three privacy tiers, independent review, dependency checks and honest results;
+  make, Git hooks, mise pins and Betterleaks, each explained for this command.
+  These can change later with a decision record.
+- **Your answers:** the example brief supplies private local Git and no AI tools;
+  normal autonomy, user-approved branch merges and review before push are the
+  recommendations recorded in `project.json`. No real user trial is claimed.
+- **What the AI would pick itself:** Python 3.14; standard-library logging,
+  unittest, JSON and argparse instead of added libraries; Markdown instead of
+  a publishing tool; a root command with `tests/` and `docs/` instead of a
+  package tree. This small command needs no build or service fees, adds little
+  upkeep and has low switching cost. A compiled CLI needs a build step;
+  external libraries, publishing and a package tree add setup and maintenance.
+
+In a real kickoff the user sees every line and answers OK or names changes
+before any files are created. See the language decision for approval limits.
+
 Current limits:
 
 - Without the user-managed privacy file or pinned scanner, the full check stops;

@@ -38,6 +38,12 @@ Use the kickoff interview before generating. Offer 2–3 options with cost and
 exit cost, recommend one, and wait for the owner to decide. An unresolved
 choice is a Proposed ADR. Never turn a pattern example into a default.
 
+In every plan, list each choice you would make, including defaults and
+libraries you would pick anyway, each with its options and one recommendation.
+Choose nothing silently. Under `strict` and `normal`, wait for the user's
+answer. Under `full-auto`, continue with the recommendations and list them
+in the handover.
+
 ## Build
 
 Keep changes small. Validate before writes. Separate policy/logic from I/O.
