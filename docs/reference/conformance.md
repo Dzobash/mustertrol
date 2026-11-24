@@ -11,7 +11,7 @@ Maturity controls evidence depth after activation, not blanket first-commit duti
 | Fixed files | Manifest inventory, exact-copy bytes/modes, conditional tool imports |
 | Policy | Separate autonomy and branch/merge answers; full auto can retain owner merge |
 | Privacy | Regression fixtures; actual gate stops at absent external file |
-| Scanning | Pinned upstream Betterleaks v1.10.0; fake-archive/wiring tests only, known filter limit accepted |
+| Scanning | Pinned upstream Betterleaks v1.10.1; synthetic real worktree/history probes, known secret-filter limit retained |
 | Dependency trust | Fresh maintenance approval and automated transitive scans remain required; no clean-supply-chain claim |
 | Hooks | Plain consumer hooks installed/tested in samples, no root hook bypass |
 | Creation | Stdlib sample assembly; tailored docs/content checks are synthetic, not real-project trials |
@@ -23,4 +23,5 @@ Maturity controls evidence depth after activation, not blanket first-commit duti
 A test-double pass establishes wiring only. The introductory README and
 [standard-library example](../../examples/integer-total/README.md) ship; an update
 guide and measured real-project kickoffs remain deferred. The example tests
-pass separately; its exact Python-pin check is NOT RUN on the older host runtime.
+are separate from the scanner probes; neither establishes runtime patch security.
+See [round-2i validation](round-2i-validation.md) for executed and unrun checks.

@@ -7,6 +7,10 @@ release process are approved.
 
 ### Changed
 
+- Show template defaults, recorded answers and implicit AI choices before creation.
+- Pin Betterleaks v1.10.1; use isolated personal rules and metadata-only output,
+  with a user-run helper and first-branch-push history scanning (ADR 0034).
+
 - Add a fixed rootless Podman runner candidate with limited build scopes,
   host-read runtime proof, shared worktree budget and audit ledger.
 - Withdraw the generator wrapper, image, lock and obsolete creation/update docs

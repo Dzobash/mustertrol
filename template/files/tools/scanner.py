@@ -158,6 +158,11 @@ def findings(result, target, tier):
 
 def run_scan(root, target, *, personal_config=None, history=False):
     tier = 2 if personal_config is not None else 1
+    # Upstream also loads target-local ignore metadata independently of --config.
+    # Personal policy has no repository-controlled suppressions: fail closed.
+    if personal_config is not None and any((target / name).exists() or (target / name).is_symlink()
+            for name in ('.betterleaksignore', '.gitleaksignore')):
+        raise ValueError('tier 2 NOT RUN: target-local scanner ignore files are unsupported for personal scans')
     tool = executable(root, tier=tier)
     with tempfile.TemporaryDirectory(prefix="scanner-config-") as scratch:
         config = None

@@ -58,7 +58,7 @@
       ],
       "level_1": "Enforce secret scanning and external personal-pattern scanning; missing fails, empty warns; real site values outside ADR paths block public/warn private.",
       "later": "2: review completeness and encrypted inventory flows. 3: test sync/recovery of private pattern storage without exposing it.",
-      "evidence": "Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps.",
+      "evidence": "Pinned secret scanner plus isolated personal rules and tier-3 heuristics; regression tests and human review for coverage gaps.",
       "starter_status": "active"
     },
     {

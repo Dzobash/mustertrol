@@ -92,11 +92,13 @@ remains responsible. Attribution checking is advisory, not author detection.
 
 ## Privacy and AI data
 
-Check each diff for private data before commit and push. Only the scanner may
-read the external personal-pattern file. Agents never open, recreate or fill
-it. The user runs `make privacy-init` and fills the commented starter file.
-Missing patterns fail closed; unfilled patterns warn every run. Never relax
-tiers for private repositories. Tier 3 warns on private and blocks on public
+Check each diff for private data before commit and push. Only the scanner and
+user-run helper may read the external personal-rules file. Agents never open,
+create, fill, convert it or run the helper. The user runs `make privacy-init`
+to enter hidden values, add rules or convert legacy literals. Missing rules
+fail closed; empty rules warn every run. Never pass `--trust-local-git-config`.
+Never relax tiers for private repositories. Tier 3 warns on private and blocks
+on public
 outside exact files authorized by an accepted ADR. Preserve the structure of
 system data, replace its values. Examples use `example.com`, `home.arpa`,
 documentation addresses and `/home/you`.

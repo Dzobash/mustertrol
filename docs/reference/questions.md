@@ -12,7 +12,8 @@ this project), **Your answers** (user-given or AI recommendation), and
 **What the AI would pick itself** (every language, library, documentation and
 layout choice, with alternatives and reasons). Built-ins are shown, not asked;
 they can change later with a decision record. Even obvious choices are listed.
-The user replies once with OK or the lines to change. Create nothing until then. Explain money, setup and operating costs, and
+The user replies once with OK or the lines to change. Create nothing until then.
+Explain money, setup and operating costs, and
 how much work switching away would take. Questions with no recommendation
 must be answered or stay open if nothing depends on them. Never infer consent.
 
@@ -82,7 +83,7 @@ Another reviewed scanner is an option, but needs a separate implementation
 change. Offer `make scanner` for a verified repository-local archive or a
 user-managed route from the project's current README. Read the
 [kickoff scanner section](../../KICKOFF.md#let-the-user-choose-how-to-obtain-the-scanner)
-for costs, pinning limits and the accepted v1.10.0 detection defect. The user
+for costs, pinning limits and the accepted v1.10.1 secret-detection limit. The user
 chooses; the AI needs explicit permission to download. Either route must
 provide exactly the version in `tools/scanner-pin.json`. A moving `latest`,
 branch or package default is insufficient. Missing tools fail as NOT RUN.
@@ -137,8 +138,12 @@ Ask the user to select the external personal-pattern file, represented by
 `tier2_path` in the answers. There is no default storage choice. Never commit
 the real path or contents; record "external user-managed path" and let the
 user set `PROJECT_PRIVACY_FILE` locally. Moving it changes local configuration.
-Only the privacy scanner reads it. The user initializes and fills it; an empty
-starter warns on every check and proves no personal-data coverage.
+Only the privacy scanner and user-run helper read it. The user runs
+`make privacy-init` to enter hidden values by category, accept or skip local
+offers, add values or explicitly convert legacy literals. Agents never run
+it. Empty rules warn on every check and prove no personal-data coverage.
+`make history-scan` checks secrets and personal rules over local history before
+the first branch push and in the chosen scan schedule.
 
 Record `produces_runtime` from what the project actually outputs. If anything
 runs, `logging_applicability` is required, regardless of profile. If nothing

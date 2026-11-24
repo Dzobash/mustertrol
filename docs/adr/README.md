@@ -11,7 +11,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0003: Use make, mise and pre-commit](0003-quality-gate.md) — Superseded in stated scope by 0024 (hooks), 0029 (template tooling); other decisions retained
 - [0004: Raise maturity explicitly](0004-maturity.md) — Superseded in stated scope by 0029 (starter activation only); other decisions retained
 - [0005: Review every exact commit locally before push](0005-local-review.md) — Superseded in stated scope by 0027 (consumer timing only); other decisions retained
-- [0006: Fail closed for missing personal patterns](0006-tier-two.md) — Superseded in stated scope by 0027 (starter initialization and personal storage only); other decisions retained
+- [0006: Fail closed for missing personal patterns](0006-tier-two.md) — Superseded in stated scope by 0027 (starter/storage) and 0034 (format/initialization); other decisions retained
 - [0007: Designate infrastructure data paths](0007-tier-three.md) — Accepted
 - [0008: Allow AI data recipients separately from tools](0008-ai-recipients.md) — Accepted
 - [0009: Ask where pipelines live](0009-pipeline-location.md) — Accepted
@@ -32,7 +32,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Superseded in stated scope by 0029 (template tooling only); other decisions retained
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
 - [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d reviewed at 4699606 with G1 remaining ([known issue](../reference/known-issues.md)); [approval gate](../../AGENTS.md#container-boundary-round-2c)
-- [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Accepted
+- [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Starter initialization superseded by 0034; other decisions retained
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
 - [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained
 - [0030: Keep structured logging in seven starter standards](0030-seven-starter-standards.md) — Applicability wording superseded by 0032; other decisions retained

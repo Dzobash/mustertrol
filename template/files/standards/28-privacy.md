@@ -20,7 +20,7 @@ All profiles include docs, config and binary assets in the privacy surface.
 
 ## How checked
 
-Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps.
+Pinned secret scanner plus isolated personal rules and tier-3 heuristics; regression tests and human review for coverage gaps.
 
 Human evidence is explicit; a document existing does not prove an operational
 control. See [actual check coverage](../docs/reference/checks.md). Inactive higher

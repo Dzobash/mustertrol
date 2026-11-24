@@ -32,19 +32,18 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Fixed files, answer policy and stdlib assembly tests exist; actual language
   setup, structured-logging instrumentation and real-project kickoff trials
   still need user-specific choices and execution. Logging is not applicable when nothing runs, for any profile.
-- The actual gate stops at absent external patterns. Its downstream secret,
-  history, catalogue, assembly and unit stages are NOT RUN through that gate.
-  Separate unit runs use only synthetic temporary patterns. With the real
-  environment all sample gates fail as NOT RUN because the scanner is unavailable;
-  scanner-double passes prove wiring only.
+- The development checkout's real-scanner gate is NOT RUN beyond the missing
+  synthetic external file. A separate gate with scanner doubles verifies wiring;
+  real scanner evidence is limited to the authorized synthetic scratch sample.
+  See [round-2i validation](round-2i-validation.md). No owner's data was scanned.
 - Tier-3 detection is heuristic; URLs, single-label hosts and encoded data need
   human review. Unfilled external starter patterns warn and protect no real identity.
-- Full dependency vulnerability/licence scans, history secrets, external links,
+- Full dependency vulnerability/licence scans, real-owner history, external links,
   Markdown anchors and comprehensive Python style checks remain NOT RUN.
 - A standard-library example and introductory README now ship. Fixed stacks,
   forge files, the consumer container module and update guide remain deferred.
-  The example runtime pin differs from this test environment; its exact-pin
-  language gate is NOT RUN here. Hosted CI/native security,
+  The example language check is separate from the synthetic scanner evidence.
+  Hosted CI/native security,
   live enforcement, deployment, restore and cross-platform behavior are NOT RUN.
 - Fixed imports cover the existing Claude/Gemini adapters only. Other tools and
   memory opt-in need current documentation and separately reviewed adapters;
@@ -54,13 +53,35 @@ Fixes need reproducing checks. Upstream workarounds require a tested ADR
 exception with owner role and removal condition. Never weaken a refusal to
 turn an unavailable check into a pass.
 
-## S1: Betterleaks v1.10.0 detection limit (accepted)
+## S1: Betterleaks v1 secret-filter limit (accepted)
 
 The unchanged upstream filter can miss secrets containing `false`, starting
 with `true`, or ending with `null`, regardless of case. The owner accepted
-option 2 on 2026-11-10: use the release as shipped, without corrected filters,
-rebuilds, another scanner or a v2 candidate. The alternative inspected scanner
+option 2 on 2026-11-10: use upstream secret rules as shipped. ADR 0034 moves
+the pin to v1.10.1 and adds a separate personal-rules run, without inheriting
+this filter. It authorizes no corrected secret filter, rebuild, alternative
+scanner or v2 candidate. The alternative inspected scanner
 has the same defect. A pass is not proof that no secret exists. See
 [ADR 0031](../adr/0031-betterleaks-new-maintenance-flag.md) for sources, reasons
 and the three accepted dependency-version alerts. Re-check on every update,
 a stable release containing upstream fix 415, or v2 becoming stable.
+
+## Round-2i privacy limits
+
+The user alone runs the helper. Empty rules still detect no personal data;
+legacy literal files must be explicitly converted. Matching is case-insensitive
+with ASCII word boundaries, so substrings embedded in larger word tokens are
+intentionally not covered. Binary/encoded/archive behavior belongs to the
+pinned scanner; the old raw-byte literal matcher no longer runs. Memory-only
+scanner reports can contain sensitive data internally, but only rule ID, file
+and line are emitted. An upstream execution error is a failure, never a pass. Personal scans refuse
+target-local `.betterleaksignore`/`.gitleaksignore` files rather than accepting
+their suppressions, and ignore inline allow comments.
+
+History scans cover all reachable local refs and require complete history.
+They do not claim unreachable objects, reflogs or commit metadata. The hook
+runs them for a new remote branch; scheduled scans remain the user's choice.
+The Git textconv advisory affects versions before v1.10.0 and is patched in
+v1.10.0. The owner accepted continuation to v1.10.1; no scanner command may
+pass `--trust-local-git-config`. See
+[ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md) for sources.

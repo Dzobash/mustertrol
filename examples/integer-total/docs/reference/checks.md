@@ -1,30 +1,79 @@
 # Check inventory
 
-Run `make check` locally, from both Git hooks and in any CI.
-Python 3.11+, git, make and the exact scanner in tools/scanner-pin.json are required.
-Missing tools or external patterns fail closed as NOT RUN.
+Run `make check` locally, from both Git hooks and in any CI. Python 3.11+,
+Git, make and the exact scanner in `tools/scanner-pin.json` are required.
+The gate never downloads. Missing tools or personal rules fail as NOT RUN.
+Formatting, links, instruction drift, privacy, Conventional Commit history,
+standards and tailored `tools/project_checks.py` checks run in order.
 
-Formatting, local links, instruction drift, privacy tiers 2/3, secret scan,
-Conventional history and tailored tools/project_checks.py run in order.
-The scanner does not claim history-secret scanning, complete privacy, external
-link availability, anchor validation, dependency vulnerability scanning or
-forge enforcement. Record their separate evidence and any missing checks.
-Human review and dependency-maintenance evidence are never automated passes.
+## Personal rules
+
+Choose a file outside every repository and set `PROJECT_PRIVACY_FILE` locally.
+Never commit its real path or contents. Run `make privacy-init` yourself.
+It asks for values by category, without echo, and offers locally available
+Git name/e-mail, login, home and host values for you to accept or skip.
+Offers name their source without displaying the value. Enter as many values
+per category as needed; an empty answer finishes or skips that category.
+Prompts and summaries show categories and counts only. The helper refuses
+input when it cannot hide it. Agents never run it, open the file or supply values.
+
+The helper creates a file, adds values or explicitly converts a legacy
+one-literal-per-line file. Converted values use the Other category. It shows
+the count and asks before saving. It refuses repository paths, symlinks,
+nonregular or insecure existing files and changes made during the interview.
+Files are saved atomically with mode 0600; newly created directories use 0700.
+No value goes into command arguments. You choose any storage or sync mechanism.
+
+The rules contain only category-number IDs, category descriptions and escaped,
+case-insensitive literal regexes. Word boundaries apply at ASCII word ends.
+There are no keywords, extensions, filters or validators. Empty rules warn on
+every check and protect no identity. Invalid or legacy rules block until you
+convert them. Missing rules, missing scanners and version mismatches also block.
+
+## Two scans and limited output
+
+Run 1 uses the pinned Betterleaks v1.10.1 upstream secret rules unchanged.
+Run 2 explicitly selects only personal rules, so it cannot inherit upstream's
+placeholder filter. Both run even when the first reports findings. Each finding
+prints its tier, rule ID, file and line only. JSON reports go to captured stdout;
+no report file is written to disk. Scanner diagnostics and source lines are
+withheld, including on errors. Personal scans refuse target-local
+`.betterleaksignore` and `.gitleaksignore` files: these could suppress findings
+independently of the selected config. Inline allow comments cannot suppress
+personal findings either. Tier 3 keeps its infrastructure heuristics:
+public blocks and private warns outside the exact accepted ADR paths.
+
+Run `make history-scan` for both tiers over all reachable local Git refs. The
+pre-push hook runs it before the first push of a branch and then runs
+`make check`. Existing-branch pushes still run `make check`. Use history-scan
+in the chosen scan schedule. Unborn or shallow repositories fail as NOT RUN.
+Unreachable objects, reflogs and commit metadata are outside the claimed scope;
+a pass is not proof that no sensitive data exists. No scan may pass
+`--trust-local-git-config`: default Git configuration isolation must stay on.
 
 ## Scanner setup and known limit
 
-The check uses `.tools/betterleaks/betterleaks` first, then `betterleaks` or
-`betterleaks-v1` on PATH. Either must report the pinned version. An existing
-local copy with the wrong version blocks the check; PATH cannot hide it.
-The check never downloads. The user chooses `make scanner` (Linux x64/arm64,
-repository-local SHA-256-verified archive) or their own reviewed install route.
-An AI needs explicit permission to run setup. Setup refuses a different existing
-file. Archive signature verification is separate and is NOT RUN by this script.
+The check tries `.tools/betterleaks/betterleaks` first, then `betterleaks` or
+`betterleaks-v1` on PATH. An existing local copy with the wrong version blocks;
+PATH cannot hide it. Choose `make scanner` on Linux x64/arm64 for an official,
+repository-local archive verified against the pinned SHA-256, or a separately
+reviewed user-managed route. An AI needs explicit download permission. Setup
+refuses a different existing file. Archive signature verification is separate
+and is NOT RUN by this script. No host package is installed.
 
-Betterleaks v1.10.0 uses its unchanged built-in rules. It can miss a secret
-containing `false`, starting with `true`, or ending with `null`, regardless of
-letter case. A passing scan therefore does not prove that secrets are absent.
-There is no local filter correction. Review this limit when a stable release
-contains [fix 415](https://github.com/betterleaks/betterleaks/pull/415), or v2
-becomes stable. The three known dependency alerts were accepted as not present
-in the released binary by inspection; re-check them on every update.
+The unchanged v1.10.1 secret filter can miss values containing `false`, starting
+with `true` or ending with `null`, regardless of case. Personal rules do not use
+that filter. Review the secret limit on every update, a stable release with
+[fix 415](https://github.com/betterleaks/betterleaks/pull/415), or stable v2.
+The three earlier dependency alerts remain accepted by the template owner on
+limited binary inspection evidence; re-check on updates. The
+[Git textconv advisory](https://github.com/betterleaks/betterleaks/security/advisories/GHSA-93cv-92xc-php5)
+affects versions before 1.10.0 and is patched in 1.10.0.
+
+The minimal rule fields need no format change according to the
+[v2 migration guide](https://raw.githubusercontent.com/betterleaks/betterleaks/v2.0.0-rc.14/docs/v2_migration.md).
+CLI commands and JSON reports do change; a v2 migration needs separate review.
+No v2 binary is tested or approved here. Binary, encoded and archived content
+have scanner-specific limits; the old raw-byte literal check no longer runs.
+External links, anchors, complete dependency scans, forge enforcement and
+human review need their own evidence. Unavailable checks are never passes.

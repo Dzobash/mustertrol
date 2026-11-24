@@ -127,12 +127,16 @@ The check never downloads. A different scanner requires a separately reviewed
 implementation; do not rewrite fixed files during kickoff.
 
 Explain the [known scanner limit](template/files/docs/reference/checks.md):
-the unchanged v1.10.0 filter can miss a secret containing `false`, starting
+the unchanged v1.10.1 filter can miss a secret containing `false`, starting
 with `true` or ending with `null`, regardless of case. There is no local
 correction. The template owner accepted that limit and the three dependency
 alerts assessed as not present in the released binary by inspection (ADR 0025).
 Those decisions and their inspection limits are recorded in
-[ADR 0031](docs/adr/0031-betterleaks-new-maintenance-flag.md). Re-check on every
+[ADR 0031](docs/adr/0031-betterleaks-new-maintenance-flag.md). The pin and
+patched Git advisory decision are in
+[ADR 0034](docs/adr/0034-betterleaks-v1-10-1-and-personal-rules.md).
+Personal rules use a separate run without that secret filter. No scan passes
+`--trust-local-git-config`. Re-check on every
 update, a stable release containing fix 415, or v2 becoming stable. A passing
 scan never proves absence of secrets. The new project's user still makes
 their dependency decisions with this evidence in view.
@@ -199,10 +203,10 @@ Record the confirmed answers in `project.json` with these keys:
 
 The privacy checks have three parts: secrets, personal identifiers, and
 infrastructure details. The latter two are called **tiers 2 and 3** in the
-code. The user chooses an external personal-pattern file with literal values
-only the privacy scanner may read. Record `tier2_path` as "external user-managed path", never its real location
-or contents. The user sets
-`PROJECT_PRIVACY_FILE` in their local environment. Infrastructure exceptions
+code. The user chooses an external personal-rules file that only the privacy
+scanner and the user-run helper may read. Record `tier2_path` as
+"external user-managed path", never its real location or contents. The user
+sets `PROJECT_PRIVACY_FILE` in their local environment. Infrastructure exceptions
 name exact `tier3_files` in an accepted `tier3_adr`; no exception is inferred.
 
 With no forge, mark pull requests, CI, native security features, update bots
@@ -264,23 +268,30 @@ files alone do not prove enforcement.
 
 Initialize Git and the chosen task branch in the new repository. Run
 `make check`; a missing external personal-pattern file must stop it. Ask the
-user to choose the external location, run `make privacy-init` and replace its
-commented examples with literal personal values. Agents never open, fill or
-recreate that file. Initialization rejects paths in any repository and
-symlink paths, creates a private-mode file, and never overwrites an existing
-file. An unfilled starter warns every run and protects no real identifiers.
+user to choose the external location, set `PROJECT_PRIVACY_FILE` locally and
+run `make privacy-init` themselves. The helper asks for hidden values by
+category, offers local Git name/e-mail, login, home and host values without
+displaying them, and lets the user accept, skip or add any number per category.
+An empty answer ends that category. It can add to an existing rules file or
+explicitly convert a legacy literal file. It prints categories and counts,
+not values; nobody needs to write regexes. Agents never run it, open, fill or
+convert the real file. It rejects repository/symlink paths and insecure files,
+validates before writes, confirms saving and uses mode 0600. Empty rules warn
+on every check and protect no identifiers. The gate runs upstream secrets,
+then separate personal rules; findings show only tier, rule ID, file and line.
+No scanner report is written to disk.
 Privacy is not relaxed for private projects: personal identifiers block both;
 infrastructure details warn for private and block for public projects outside
 the explicitly accepted files. Replace identifying system values with safe
 examples while keeping their structure. Never request real secrets in the interview.
 
 Run `make setup` in the new repository to set its local `core.hooksPath` to
-`.githooks`. Verify that pre-commit and pre-push call `make check`. Before a branch's first
-push, pre-push also runs `make history-scan` for secrets and personal identifiers.
+`.githooks`. Verify that pre-commit and pre-push call `make check`. Before a
+branch's first push, pre-push also runs `make history-scan` for secrets and
+personal identifiers.
 Use `make history-scan` in the chosen scan schedule too; a shallow clone is
-insufficient. Verify that
-commit-msg uses the shared Conventional Commit subject rule. Run the gate
-again when the user-managed patterns and reviewed tools are available.
+insufficient. Verify that commit-msg uses the shared Conventional Commit
+subject rule. Run the gate again when the user-managed patterns and reviewed tools are available.
 Use exactly the same command locally, in hooks and in CI. Never commit through
 a failing installed hook or bypass it. Mark each result PASS, FAIL or NOT RUN;
 a missing user action or tool cannot become a pass. Record time and friction

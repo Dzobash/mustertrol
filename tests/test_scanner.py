@@ -228,6 +228,18 @@ class ScannerTests(unittest.TestCase):
                 scanner.findings(result, self.root, 2)
             self.assertEqual(output.getvalue(), '')
 
+    def test_personal_ignore_metadata_cannot_suppress_a_finding(self):
+        for name in ('.betterleaksignore', '.gitleaksignore'):
+            path = self.root / name
+            # Fingerprint syntax accepted by upstream, independently of --config.
+            path.write_text('sample.txt:personal-host-1:1\n')
+            with patch.object(scanner, 'executable', side_effect=AssertionError('must refuse before scan')):
+                with self.assertRaisesRegex(ValueError, 'tier 2 NOT RUN: target-local'):
+                    scanner.run_scan(self.root, self.root, personal_config='rules = []\n')
+                with self.assertRaisesRegex(ValueError, 'tier 2 NOT RUN: target-local'):
+                    scanner.run_scan(self.root, self.root, personal_config='rules = []\n', history=True)
+            path.unlink()
+
     def test_fixed_scanner_and_pin_match_development_copy(self):
         root = Path(__file__).resolve().parents[1]
         for name in ('scanner.py', 'scanner-pin.json'):

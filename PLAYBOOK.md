@@ -344,7 +344,7 @@ Enforce secret scanning and external personal-pattern scanning; missing fails, e
 
 2: review completeness and encrypted inventory flows. 3: test sync/recovery of private pattern storage without exposing it.
 
-**Evidence:** Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps.
+**Evidence:** Pinned secret scanner plus isolated personal rules and tier-3 heuristics; regression tests and human review for coverage gaps.
 
 ## [STD-29: Template lifecycle](standards/29-template-lifecycle.md)
 

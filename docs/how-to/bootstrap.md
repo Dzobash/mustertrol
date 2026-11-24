@@ -11,8 +11,8 @@ write CI from current forge documentation only if a forge is selected. Pins
 and scanner provisioning need the dependency-maintenance review. No host
 installs by agents; a missing scanner is NOT RUN and blocks a passing gate.
 
-In the generated repository, run make check, let the user initialize/fill the
-external pattern file, install plain hooks with make setup, and run the same
+In the generated repository, run make check, let the user run privacy-init for the
+external rules file, install plain hooks with make setup, and run the same
 gate again. Agents never read or recreate the real external file. See
 [privacy](../reference/privacy.md) for the boundary. Record results honestly,
 inspect the diff and make the first Conventional Commit with model attribution.

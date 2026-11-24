@@ -19,7 +19,11 @@ Run `python3 tools/project_checks.py` to check the CPython 3.14 release line,
 syntax and program tests. Run `make check` for the complete repository gate,
 including privacy and secret scanning. First supply your external personal-pattern
 file and obtain the pinned scanner using the [checks guide](docs/reference/checks.md).
-The check never downloads tools. Use `make setup` only in a separate Git copy
+Run `make privacy-init` yourself to create/add personal rules or convert a
+legacy literal file. The helper hides values; agents never run it. Use
+`make history-scan` for both tiers over complete local history; the hook runs
+it before the first branch push. The check never downloads tools.
+Use `make setup` only in a separate Git copy
 to install that copy's hooks.
 
 The illustrative kickoff plan has the same three lists as a real kickoff:

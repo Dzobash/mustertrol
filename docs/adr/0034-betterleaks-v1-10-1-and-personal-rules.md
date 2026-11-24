@@ -88,3 +88,13 @@ it needs no format migration according to that guide. This is source evidence,
 not a v2 runtime test or permission to adopt a release candidate.
 Re-check on each update, stable fix 415, v2 stable and the chosen scan schedule.
 Runtime evidence and unrun checks are reported separately; hashes are not signatures.
+
+### Implementation clarification, 2026-11-25
+
+The confirmed two-run/helper decision replaces ADR 0006's literal-file format
+and initialization method and ADR 0027's starter initialization method. The
+outside-repository boundary, generic category guidance, missing-file refusal,
+empty-file warning and user storage choice remain. Their bodies are retained.
+The personal adapter refuses target-local scanner ignore files rather than
+accepting their suppressions; inline allow comments are disabled for that run.
+This preserves the chosen personal rules without changing upstream secret rules.
