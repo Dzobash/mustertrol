@@ -176,6 +176,10 @@
     {
       "source": "files/tools/scanner-pin.json",
       "target": "tools/scanner-pin.json"
+    },
+    {
+      "source": "files/tools/privacy_rules.py",
+      "target": "tools/privacy_rules.py"
     }
   ],
   "tailored_files": [
