@@ -64,6 +64,18 @@ class AssemblyTests(unittest.TestCase):
                 scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
                                    'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.0")\n')
 
+    def test_sample_plan_rule_is_required_for_every_autonomy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, answers in samples.samples():
+                root = Path(directory) / name
+                samples.assemble(root, answers)
+                samples.check_plan_rule(root)
+                path = root / 'AGENTS.md'
+                text = path.read_text()
+                path.write_text(text.replace('Choose nothing silently.', ''))
+                with self.assertRaisesRegex(ValueError, 'planning rule'):
+                    samples.check_plan_rule(root)
+
     def test_reduced_catalogue_preserves_exact_active_rules(self):
         full = json.loads((samples.ROOT / 'standards.json').read_text())
         reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text())

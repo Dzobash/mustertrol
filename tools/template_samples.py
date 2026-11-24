@@ -134,6 +134,20 @@ def assemble(destination, supplied, manifest=None):
     return answers
 
 
+def check_plan_rule(root):
+    text = (root / 'AGENTS.md').read_text()
+    rule = ' '.join(text.split())
+    required = (
+        'In every plan, list each choice you would make, including defaults and libraries',
+        'each with its options and one recommendation.',
+        'Choose nothing silently.',
+        "Under `strict` and `normal`, wait for the user's answer.",
+        'Under `full-auto`, continue with the recommendations and list them in the handover.',
+    )
+    if any(part not in rule for part in required):
+        raise ValueError('sample AGENTS.md is missing the visible-choice planning rule')
+
+
 def command(root, env, argv):
     return subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True)
 
@@ -141,6 +155,7 @@ def command(root, env, argv):
 def run_sample(base, name, answers, extra_path=None):
     repo = base / name
     assemble(repo, answers)
+    check_plan_rule(repo)
     patterns = base / (name + '-patterns.txt')
     env = dict(PATH=(str(extra_path) + os.pathsep if extra_path else '') + os.environ.get('PATH', ''),
                LANG='C.UTF-8', PROJECT_PRIVACY_FILE=str(patterns),
