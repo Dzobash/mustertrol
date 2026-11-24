@@ -98,41 +98,89 @@ def install(root=ROOT, *, system=None, machine=None, opener=urlopen):
 def environment():
     # Built-in upstream rules only. Do not inherit custom configs or live validation.
     return {k: v for k, v in os.environ.items()
-            if not k.startswith(("BETTERLEAKS_", "GITLEAKS_"))}
+            if not k.startswith(("BETTERLEAKS_", "GITLEAKS_", "GIT_"))}
 
 
-def executable(root=ROOT):
+def executable(root=ROOT, tier=1):
     expected = pin(root)["version"]
     local = local_path(root)
     tool = str(local) if local.exists() else shutil.which("betterleaks") or shutil.which("betterleaks-v1")
     if not tool:
-        raise ValueError("tier 1 NOT RUN: Betterleaks unavailable; choose scanner setup in the kickoff guide")
+        raise ValueError(f"tier {tier} NOT RUN: Betterleaks unavailable; choose scanner setup in the kickoff guide")
     try:
         result = subprocess.run([tool, "--version"], capture_output=True, text=True, env=environment(), check=True)
     except (OSError, subprocess.CalledProcessError):
-        raise ValueError("tier 1 NOT RUN: Betterleaks version could not be verified") from None
+        raise ValueError(f"tier {tier} NOT RUN: Betterleaks version could not be verified") from None
     if result.stdout.strip() != "betterleaks version " + expected:
-        raise ValueError("tier 1 NOT RUN: Betterleaks version differs from tools/scanner-pin.json")
+        raise ValueError(f"tier {tier} NOT RUN: Betterleaks version differs from tools/scanner-pin.json")
     return tool
 
 
-def command(tool, target):
-    # v1 README + cmd/root.go: no custom config, filtering override or live API validation.
-    return [tool, "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error"]
+def command(tool, target, *, personal_config=None):
+    # ADR 0034: default Git isolation is mandatory; never trust target-local config.
+    args = [tool, "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error",
+            "--report-format", "json", "--report-path", "-"]
+    if personal_config is not None:
+        args += ["--config", str(personal_config), "--ignore-gitleaks-allow"]
+    return args
 
 
-def scan_files(root, files):
-    tool = executable(root)
+def findings(result, target, tier):
+    # The stdout report is memory-only. Neither stderr nor unselected JSON fields
+    # (including source context) may reach the terminal, even on malformed output.
+    try:
+        report = json.loads(result.stdout)
+        if (result.returncode not in (0, 1) or result.stderr.strip()
+                or not isinstance(report, list) or bool(report) != bool(result.returncode)):
+            raise ValueError
+        safe = []
+        for item in report:
+            rule, name, line = item['RuleID'], item['File'], item['StartLine']
+            if not isinstance(rule, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+', rule):
+                raise ValueError
+            if not isinstance(name, str) or type(line) is not int or line < 1:
+                raise ValueError
+            path = Path(name)
+            if path.is_absolute():
+                path = path.relative_to(target)
+            if not path.parts or '..' in path.parts:
+                raise ValueError
+            safe.append((rule, path.as_posix(), line))
+    except (ValueError, TypeError, KeyError):
+        raise ValueError(f'tier {tier} FAIL: scanner execution or report error (diagnostics withheld)') from None
+    for rule, name, line in safe:
+        print(f'FAIL tier {tier}: {rule} {json.dumps(name, ensure_ascii=True)}:{line}')
+    if safe:
+        raise ValueError(f'tier {tier} FAIL: scanner reported {len(safe)} finding(s)')
+
+
+def run_scan(root, target, *, personal_config=None):
+    tier = 2 if personal_config is not None else 1
+    tool = executable(root, tier=tier)
+    with tempfile.TemporaryDirectory(prefix="scanner-config-") as scratch:
+        config = None
+        if personal_config is not None:
+            config = Path(scratch) / 'personal.toml'
+            fd = os.open(config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, 'w') as stream:
+                stream.write(personal_config)
+        try:
+            result = subprocess.run(command(tool, target, personal_config=config),
+                                    cwd=scratch, env=environment(), capture_output=True)
+        except OSError:
+            raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
+        findings(result, target, tier)
+    print(f'PASS: tier {tier} Betterleaks on distributable worktree files')
+
+
+def scan_files(root, files, *, personal_config=None):
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
         for path in files:
             dest = target / path.relative_to(root)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, dest)
-        result = subprocess.run(command(tool, target), cwd=target, env=environment(), capture_output=True)
-        if result.returncode:
-            raise ValueError("tier 1 FAIL: secret scanner reported findings or an execution error (diagnostics withheld)")
-    print("PASS: Betterleaks on distributable worktree files (history scan is a release check)")
+        run_scan(root, target, personal_config=personal_config)
 
 
 def main(argv=None):

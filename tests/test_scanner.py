@@ -198,11 +198,31 @@ class ScannerTests(unittest.TestCase):
         with patch.dict(os.environ, {'BETTERLEAKS_CONFIG': 'untrusted', 'GITLEAKS_CONFIG_TOML': 'untrusted', 'BETTERLEAKS_VALIDATE': 'true'}):
             self.assertFalse(any(k.startswith(('BETTERLEAKS_', 'GITLEAKS_')) for k in scanner.environment()))
         self.assertEqual(scanner.command('double', 'target'),
-                         ['double', 'dir', 'target', '--redact=100', '--no-banner', '--log-level', 'error'])
+                         ['double', 'dir', 'target', '--redact=100', '--no-banner', '--log-level', 'error',
+                          '--report-format', 'json', '--report-path', '-'])
 
     def test_scans_never_trust_repository_git_configuration(self):
-        command = scanner.command('double', 'target')
-        self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
+        for rules in (None, 'synthetic-config'):
+            command = scanner.command('double', 'target', personal_config=rules)
+            self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
+
+    def test_reports_only_rule_file_line_and_withholds_diagnostics(self):
+        from subprocess import CompletedProcess
+        item = dict(RuleID='personal-host-1', File='safe.txt', StartLine=3,
+                    Line='surrounding-private-data', Secret='private-value')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+            scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''), self.root, 2)
+        self.assertEqual(output.getvalue(), 'FAIL tier 2: personal-host-1 "safe.txt":3\n')
+        for result in (CompletedProcess([], 0, 'not JSON with private-value', ''),
+                       CompletedProcess([], 0, '[]', 'private-value'),
+                       CompletedProcess([], 1, '[]', ''),
+                       CompletedProcess([], 2, '[]', ''),
+                       CompletedProcess([], 0, '{}', '')):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, 'diagnostics withheld'):
+                scanner.findings(result, self.root, 2)
+            self.assertEqual(output.getvalue(), '')
 
     def test_fixed_scanner_and_pin_match_development_copy(self):
         root = Path(__file__).resolve().parents[1]

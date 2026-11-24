@@ -78,7 +78,6 @@ def main():
     structure(files)
     instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)
-    secrets(files)
     history()
     subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
     tailored = ROOT / "tools/project_checks.py"

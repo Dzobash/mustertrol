@@ -52,9 +52,11 @@ class ExampleTests(unittest.TestCase):
             self.assertNotEqual(missing.returncode, 0)
             self.assertIn('tier 2 NOT RUN: external pattern file missing', missing.stdout)
             (base / 'synthetic-patterns.txt').write_text('# Synthetic, deliberately unfilled test fixture\n')
+            (base / 'synthetic-patterns.txt').chmod(0o600)
             result = template_samples.command(repo, env, ['make', 'check'])
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn('PASS: privacy tiers 2 and 3', result.stdout)
+            self.assertIn('PASS: privacy tier 3', result.stdout)
+            self.assertIn('tier 2 NOT RUN: Betterleaks unavailable', result.stdout)
             self.assertIn('tier 1 NOT RUN: Betterleaks unavailable', result.stdout)
             self.assertNotIn('PASS: make check', result.stdout)
 

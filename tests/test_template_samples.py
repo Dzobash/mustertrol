@@ -46,7 +46,8 @@ class AssemblyTests(unittest.TestCase):
             scanner = fake / 'betterleaks'
             scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
                                'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
-                               'elif sys.argv[1] != "dir": sys.exit(9)\n')
+                               'elif sys.argv[1] != "dir": sys.exit(9)\n'
+                               'else: print("[]")\n')
             scanner.chmod(0o755)
             print('TEST DOUBLE ONLY: scanner wiring, not a secret scan')
             for name, answers in samples.samples():
@@ -62,7 +63,8 @@ class AssemblyTests(unittest.TestCase):
                 scanner.write_text('#!/bin/sh\nexit 7\n')
                 self.assertNotEqual(samples.command(root, env, ['make', 'check']).returncode, 0)
                 scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
-                                   'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n')
+                                   'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
+                                   'else: print("[]")\n')
 
     def test_sample_plan_rule_is_required_for_every_autonomy(self):
         with tempfile.TemporaryDirectory() as directory:
