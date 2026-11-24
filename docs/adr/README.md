@@ -38,3 +38,4 @@ date. Sources in this directory record what was checked, not live capability.
 - [0030: Keep structured logging in seven starter standards](0030-seven-starter-standards.md) — Applicability wording superseded by 0032; other decisions retained
 - [0031: Use upstream Betterleaks v1.10.0 with its known detection limit](0031-betterleaks-new-maintenance-flag.md) — Accepted, owner option 2; known detection limit and update triggers recorded
 - [0032: Follow runtime output and omit the unused container answer](0032-runtime-applicability-and-container-choice.md) — Accepted
+- [0033: Resolve the round-2i maintenance flag before pinning](0033-betterleaks-round-2i-maintenance-stop.md) — Proposed; no pin or behavior change
