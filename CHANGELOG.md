@@ -7,6 +7,11 @@ release process are approved.
 
 ### Changed
 
+- Scan personal history directly, reject only personal-rule ignore entries,
+  remove mirror/unused adapter paths, and preserve hook NOT RUN results (ADR 0037).
+- Refuse C0, DEL and C1 controls before local offers or rule storage; helper tests
+  inject synthetic providers and never invoke the real local-value source.
+
 - Preserve secret ignore-file behavior while personal scans isolate that metadata;
   use local mirrors for personal history (ADR 0035).
 - Show privacy-helper input and offers in a private real terminal, retain count-only

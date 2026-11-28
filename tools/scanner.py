@@ -97,7 +97,7 @@ def install(root=ROOT, *, system=None, machine=None, opener=urlopen):
 
 
 def environment():
-    # Built-in upstream rules only. Do not inherit custom configs or live validation.
+    # Do not inherit custom configs, Git overrides or live validation.
     return {k: v for k, v in os.environ.items()
             if not k.startswith(("BETTERLEAKS_", "GITLEAKS_", "GIT_"))}
 
@@ -186,8 +186,12 @@ def check_personal_ignores(directory):
                     line = raw.decode('utf-8').strip()
                     if not line or line.startswith('#'):
                         continue
+                    parts = line.split(':')
+                    # In normal global/commit forms only the penultimate field is
+                    # the rule; a file may legitimately have a personal-looking name.
+                    fields = parts[-2:-1] if len(parts) in (3, 4) else parts
                     if any(re.fullmatch(r'personal-[a-z][a-z0-9_-]*-[0-9]+', part.strip())
-                           for part in line.split(':')):
+                           for part in fields):
                         raise ValueError('tier 2 FAIL: personal findings cannot be dismissed with an ignore file '
                                          f'({name}:{number})')
             except UnicodeError:
@@ -205,7 +209,7 @@ def copy_scan_files(source, files, destination):
         shutil.copyfile(path, dest)
 
 
-def _run_scan(root, target, *, personal_config=None, history=False):
+def run_scan(root, target, *, personal_config=None, history=False):
     tier = 2 if personal_config is not None else 1
     if personal_config is not None:
         check_personal_ignores(target)
@@ -229,26 +233,13 @@ def _run_scan(root, target, *, personal_config=None, history=False):
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
 
-def run_scan(root, target, *, personal_config=None, history=False):
-    if personal_config is None:
-        return _run_scan(root, target, history=history)
-    if not history:
-        with tempfile.TemporaryDirectory(prefix='personal-worktree-') as directory:
-            clean = Path(directory)
-            files = [p for p in target.rglob('*') if p.is_file() or p.is_symlink()]
-            check_personal_ignores(target)
-            copy_scan_files(target, files, clean)
-            return _run_scan(root, clean, personal_config=personal_config)
-    return _run_scan(root, target, personal_config=personal_config, history=True)
-
-
 def scan_files(root, files, *, personal_config=None):
     if personal_config is not None:
         check_personal_ignores(root)
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
         copy_scan_files(root, files, target)
-        _run_scan(root, target, personal_config=personal_config)
+        run_scan(root, target, personal_config=personal_config)
 
 
 def main(argv=None):

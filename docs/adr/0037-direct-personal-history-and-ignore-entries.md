@@ -65,3 +65,9 @@ scanner's Git walk includes them. This does not claim unreachable objects or
 reflog coverage. Secret suppressions remain available under their original IDs.
 Read-only scans do not remove sensitive history; cleanup remains a separate
 owner-authorized action. Real checks use only synthetic scratch repositories.
+
+### Parsing clarification, 2026-11-28
+
+For ordinary three/four-field fingerprints, only the rule field is checked;
+a filename that looks like a personal rule is still a filename. Unknown field
+counts inspect every field, and rule-field whitespace is handled conservatively.

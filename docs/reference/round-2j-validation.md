@@ -1,5 +1,9 @@
 # Round-2j validation
 
+Historical record for `34a6a65`. Later review found the mirror could omit commits;
+its history passes do not establish complete coverage. The mirror is replaced
+by [ADR 0037](../adr/0037-direct-personal-history-and-ignore-entries.md).
+
 Builder: GPT-6.1-Sol (OpenAI), 2026-11-28. Base: `5b8938b`.
 All files containing privacy values in this work are temporary synthetic
 fixtures. No real personal-pattern file was accessed, created or converted.

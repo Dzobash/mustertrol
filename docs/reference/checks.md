@@ -45,3 +45,6 @@ See [round-2i evidence](round-2i-validation.md) for executed synthetic checks.
 
 [Round-2j review-fix evidence](round-2j-validation.md) records the current helper
 and ignore-file behavior; the round-2i page is historical evidence.
+
+[Round-2k direct-history evidence](round-2k-validation.md) records the current
+ignore-entry policy and shared pre-push history routine.

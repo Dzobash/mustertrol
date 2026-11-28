@@ -1,6 +1,4 @@
 """Synthetic ignore metadata only; no external personal-pattern file is read."""
-import contextlib
-import io
 import os
 import sys
 import tempfile
@@ -39,7 +37,8 @@ class IgnoreEntryTests(unittest.TestCase):
                 path.unlink()
 
     def test_secret_entries_comments_and_both_filenames_are_read(self):
-        (self.root/'.betterleaksignore').write_text('file.txt:github-pat:1\n')
+        (self.root/'.betterleaksignore').write_text('file.txt:github-pat:1\n'
+            'personal-username-1:github-pat:1\n' + 'a'*40 + ':personal-host-1:other-rule:2\n')
         secondary=self.root/'.gitleaksignore'
         secondary.write_text('\u2003# file.txt:personal-username-1:1\n\nfile.txt:other-rule:3\n')
         scanner.check_personal_ignores(self.root)
