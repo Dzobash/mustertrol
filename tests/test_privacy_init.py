@@ -82,6 +82,20 @@ class HelperTests(unittest.TestCase):
                 self.assertFalse(self.path.parent.exists())
         helper.local_candidates.assert_not_called()
 
+    def test_empty_add_and_start_new_always_explain_going_without(self):
+        output,prompts=self.interview(['n','y'], ['']*8)
+        self.assertIn('Going without means:',output)
+        self.assertEqual(prompts[-1],'Save a blank file and go without? [y/N] ')
+        self.path.unlink();self.seed_rules()
+        before=self.path.read_bytes()
+        output,prompts=self.interview(['n','n','n'], ['']*8,opening=[])
+        self.assertIn('Going without means:',output)
+        self.assertEqual(prompts[-1],'Save a blank file, replace 2 existing rules and go without? [y/N] ')
+        self.assertEqual(self.path.read_bytes(),before)
+        output,prompts=self.interview(['n','n','y'], ['']*8,opening=[])
+        self.assertIn('Going without means:',output)
+        self.assertEqual(parse_rules(self.path.read_text()),[])
+
     def seed_rules(self):
         rules = []
         helper.enter_value(rules, 'fullname', 'Example Person')
