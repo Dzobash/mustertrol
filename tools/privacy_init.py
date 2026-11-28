@@ -197,6 +197,10 @@ def existing_choice(rules, ask):
             return choice
 
 
+def existing_rule_count(count):
+    return str(count) + ' existing rule' + ('' if count == 1 else 's')
+
+
 def confirm_without_rules(ask, replaced=None):
     print('Going without means:')
     print('- Your name, e-mail address, user name, host names and similar values')
@@ -207,7 +211,7 @@ def confirm_without_rules(ask, replaced=None):
     print('You can add values at any time with: make privacy-init')
     print()
     prompt = ('Save a blank file and go without? [y/N] ' if replaced is None else
-              'Save a blank file, replace ' + str(replaced) + ' existing rules and go without? [y/N] ')
+              'Save a blank file, replace ' + existing_rule_count(replaced) + ' and go without? [y/N] ')
     return ask(prompt).strip().lower() == 'y'
 
 
@@ -259,7 +263,7 @@ def interview(path, root, *, ask=None, value_input=None, candidates=None):
     collect(rules, offers, ask, value_input)
     print('Proposed total rule count: ' + str(len(rules)))
     save_prompt = ('Save these rules? [y/N] ' if replaced is None else
-                   'Save these rules and replace ' + str(replaced) + ' existing rules? [y/N] ')
+                   'Save these rules and replace ' + existing_rule_count(replaced) + '? [y/N] ')
     confirmed = confirm_without_rules(ask, replaced) if not rules else ask(save_prompt).strip().lower() == 'y'
     if not confirmed:
         print('File left unchanged.')

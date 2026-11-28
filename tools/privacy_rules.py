@@ -88,12 +88,24 @@ def render_rules(rules):
                      for key in ('id', 'description', 'regex')) + '\n' for rule in rules)
 
 
+def case_key(value):
+    # RE2 ignores simple Unicode case variants, not multi-character expansions
+    # such as sharp-s versus SS. Keep those distinct while merging ß and ẞ.
+    result = []
+    for char in value:
+        folded = char.casefold()
+        if len(folded) != 1:
+            folded = char.lower()
+        result.append(folded if len(folded) == 1 else char)
+    return ''.join(result)
+
+
 def add_value(rules, category, value):
     validate_rules(rules)
     if category not in CATEGORIES:
         raise ValueError('unknown personal-data category')
     pattern = literal_regex(value)
-    if any(rule['regex'] == pattern for rule in rules):
+    if any(case_key(literal_value(rule['regex'])) == case_key(value) for rule in rules):
         return False
     prefix = 'personal-' + category + '-'
     number = max((int(r['id'][len(prefix):]) for r in rules if r['id'].startswith(prefix)), default=0) + 1
