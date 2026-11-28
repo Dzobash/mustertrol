@@ -24,7 +24,8 @@ leaving identifiers unchecked while secrets and infrastructure are still checked
 Existing rules can be kept and extended or replaced after final confirmation;
 legacy conversion is explicit. The helper shows values in a private real terminal
 and requires Enter after its privacy notice; agents never run it. Use
-`make history-scan` for both tiers over complete local history; the hook runs
+`make history-scan` for both tiers over complete local history and commit/tag
+message bodies; the hook runs
 it for the pushed commit scopes on every non-deletion push. The check never
 downloads tools.
 Use `make setup` only in a separate Git copy

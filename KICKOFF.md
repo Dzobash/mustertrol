@@ -283,7 +283,8 @@ or start new; replacement waits for the final save confirmation. It can
 explicitly convert a legacy literal file. The closing summary prints only
 categories and counts; nobody needs to write regexes. Agents never run it, open, fill or
 convert the real file. It rejects repository/symlink paths and insecure files,
-validates before writes, confirms saving and uses mode 0600. Empty rules warn
+validates before writes, confirms saving and uses mode 0600. Every proposed blank
+save repeats the going-without explanation, even after empty category answers. Empty rules warn
 on every check and protect no identifiers. The gate runs upstream secrets,
 then separate personal rules; findings show only tier, rule ID, file and line.
 No scanner report is written to disk.
@@ -296,6 +297,10 @@ Run `make setup` in the new repository to set its local `core.hooksPath` to
 `.githooks`. Verify that pre-commit and pre-push call `make check`. Pre-push
 also scans secrets and personal identifiers in every pushed commit scope:
 new refs trigger all local refs plus pushed IDs; updates scan their new commits.
+Both tiers also scan commit and annotated-tag message bodies, including pushed
+nested tags. Git author/committer/tagger identity fields are outside the scan.
+Message findings show only kind, object ID, rule and line; verified false secret
+findings can use the stable ignore entry in the copied checks guide.
 Use `make history-scan` in the chosen scan schedule too; a shallow clone is
 insufficient. Verify that commit-msg uses the shared Conventional Commit
 subject rule. Run the gate again when the user-managed patterns and reviewed tools are available.

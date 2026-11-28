@@ -58,7 +58,8 @@ patches, and fails on unborn or shallow history. The consumer hook scans every
 non-deletion pushed ref: all local refs plus pushed IDs when any ref is new,
 otherwise each line's new commits. It then runs `make check`. Use the full manual
 scan in the chosen schedule. Unreachable objects not explicitly pushed, reflogs,
-commit messages and annotated tag messages are outside the claim. See
+author, committer and tagger identity fields are outside the claim. Commit
+and annotated-tag message bodies are scanned in the same scopes as patches. See
 [ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md). No scanner
 command passes `--trust-local-git-config`.
 
@@ -68,3 +69,7 @@ setup, the unchanged secret-filter limit and other coverage limits.
 and owner decision. CI must supply only approved files outside the checkout;
 never give fork PRs secrets or genuine patterns. Synthetic fixtures prove
 wiring and selected detection behavior, never that the owner's data is safe.
+
+[ADR 0040](../adr/0040-scoped-history-message-bodies.md) covers message-only
+private temporary files, output without text, nested tags and stable secret
+ignore fingerprints. Personal messages cannot be dismissed.

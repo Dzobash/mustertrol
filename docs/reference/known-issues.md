@@ -84,7 +84,8 @@ findings. See [ADR 0037](../adr/0037-direct-personal-history-and-ignore-entries.
 History scans cover all reachable local refs and require complete history.
 The push hook scans every non-deletion ref: all local refs plus pushed IDs when
 any ref is new, otherwise each line's new commits. Unreachable objects not
-explicitly pushed, reflogs and commit metadata are outside the claim. Scheduled
+explicitly pushed and reflogs are outside the claim. Message bodies are covered
+by ADR 0040; Git identity fields are not. Scheduled
 scans remain the user's choice. See
 [ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md).
 The Git textconv advisory affects versions before v1.10.0 and is patched in
@@ -100,12 +101,16 @@ comment for a worktree false positive. A verified history false positive can
 use its stable commit fingerprint in a scanner ignore file. Personal scans
 honor neither suppression. See the [copied checks page](../../template/files/docs/reference/checks.md).
 
-## S2: History message limit
+## S2: Git identities and remaining message limits
 
-The reused pinned v1.10.1 binary passed both tiers with synthetic values confined
-to a commit message, and with values confined to an annotated tag message. File
-patches are scanned; these messages are not. This limit is documented only in
-round 2m. Review commit and tag messages before writing them; a passing scan is
-not evidence that they contain no personal values or secrets. Merge patches and
-pushed commit scopes are covered by the separate H1/H2 fixes in
-[ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md).
+Round 2n adds commit and annotated-tag message bodies in both tiers, including
+nested tags and the pushed commit scopes. This closes round 2m's message-body
+limit. Author, committer and tagger name/e-mail fields are not scanned: they come
+from the user's Git settings and are visible in commits/tags. Review these fields
+separately; a passing scan does not establish their safety.
+
+Invalid UTF-8, binary message text or Git message objects over 8 MiB stop as
+NOT RUN rather than passing unscanned. Empty messages are valid empty input.
+Unreachable objects not explicitly pushed and reflogs remain outside scope.
+See [ADR 0040](../adr/0040-scoped-history-message-bodies.md) for storage, scope,
+secret-only ignore entries and the retained scanner detection limits.

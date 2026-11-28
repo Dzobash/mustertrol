@@ -24,7 +24,10 @@ and counts.
 Choose personal values or confirm a blank file: going without leaves names and
 similar identifiers unchecked; passwords, tokens and infrastructure checks remain.
 For existing rules, choose keep and add or start new, with replacement only after
-the final save confirmation; existing blank rules can be kept blank.
+the final save confirmation; existing blank rules can be kept blank. Every proposed
+blank save shows the going-without explanation, including an empty add/start-new
+draft; replacement confirms the old rule count with singular/plural wording.
+Repeated values in another letter case are kept once.
 
 The helper creates a file or explicitly converts a legacy
 one-literal-per-line file. Converted values use the Other category. It shows
@@ -42,7 +45,7 @@ There are no keywords, extensions, filters or validators. Empty rules warn on
 every check and protect no identity. Invalid or legacy rules block until you
 convert them. Missing rules, missing scanners and version mismatches also block.
 
-## Two scans and limited output
+## Separate secret and personal scans
 
 Run 1 uses the pinned Betterleaks v1.10.1 upstream secret rules unchanged.
 Run 2 explicitly selects only personal rules, so it cannot inherit upstream's
@@ -88,9 +91,9 @@ or a skipped hook can create commits without the commit hook. The hook then runs
 `make check`. Use history-scan
 in the chosen scan schedule. Unborn or shallow repositories fail as NOT RUN.
 Missing tools report NOT RUN; executed findings report FAIL through the hook.
-Unreachable objects not explicitly pushed, reflogs and commit metadata are outside
-the claimed scope;
-a pass is not proof that no sensitive data exists. No scan may pass
+Unreachable objects not explicitly pushed, reflogs and Git identity fields are
+outside the claimed scope; a pass is not proof that no sensitive data exists.
+No scan may pass
 `--trust-local-git-config`: default Git configuration isolation must stay on.
 
 ### Merge patches and costs
@@ -107,13 +110,52 @@ The coordinator measured a synthetic 901-commit, 150-merge repository (best of
 three): 0.29 s previously, 0.40 s with this option, 0.45 s with `-m`. These are
 fixture timings, not a performance promise or a new builder measurement.
 
-### Known message limit
+### Commit and annotated tag messages
 
-Neither tier finds values that appear only in commit messages or annotated tag
-messages. The history scanner reads file patches, not those messages. The builder
-confirmed this with the pinned binary and synthetic values. Review messages before
-committing or tagging; a passing history scan does not establish message safety.
-This limit is documented, not fixed, in this version.
+Both tiers scan message bodies too. The manual scan includes every reachable
+commit and every annotated tag in local refs. The push hook uses the same commit
+scopes as the patch scan and follows every pushed tag object, including tags of
+tags. A creation also includes local tags. Author, committer and tagger names and
+e-mail fields are not scanned: they come from Git settings and are visible in
+commits/tags. Review those identities separately.
+
+Only message text is materialized in owner-only temporary files (0600), under
+private temporary directories (0700), outside the repository, and removed after
+success or failure. Empty messages are valid empty input. Non-UTF-8 or binary
+messages and objects larger than 8 MiB stop as NOT RUN; nothing is silently skipped.
+Both tiers keep their usual rules and isolation; personal messages cannot use
+inline allow comments or ignore entries to dismiss findings. No message text or
+identity is printed. Output is, for example:
+
+```text
+FAIL tier 2: personal-host-1 commit message 0123456789ab:3
+```
+
+`tag message` identifies a tag object's body; the ID is that tag object, not its
+peeled commit. The line number is inside the message, starting at 1. Obtain the
+full object ID before writing an ignore entry.
+
+For a verified false **secret** finding, use the repository's `.betterleaksignore`
+(or `.gitleaksignore` if no preferred file exists), with this exact entry form:
+
+```text
+commit-message/<full-object-ID>:<secret-rule-ID>:<message-line>
+tag-message/<full-object-ID>:<secret-rule-ID>:<message-line>
+```
+
+These are stable relative filenames supplied to the pinned scanner; it reads
+the repository ignore file through `--gitleaks-ignore-path`. For example,
+`commit-message/0123456789abcdef0123456789abcdef01234567:github-pat:3` dismisses
+only that secret rule/object/line. Personal rule IDs are refused by preflight,
+and the personal message run does not load repository dismissals. An ignore
+entry neither removes data nor makes a real secret safe.
+
+Creation pushes use batches of at most 500 IDs to bound argument size, without
+omitting any ID; only the first batch adds all local refs. Duplicate object-ID
+update pairs are scanned once. An update push costs two patch scanner runs per
+ref (shared pairs once), plus two message scans over the combined message set.
+Large pushes therefore cost additional processes and object reads; no download
+or network lookup occurs.
 
 ## Scanner setup and known limit
 
