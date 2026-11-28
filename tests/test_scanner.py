@@ -236,7 +236,7 @@ class ScannerTests(unittest.TestCase):
         with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, 'FAIL: scanner reported'):
             scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''), self.root, 2, history=True)
         self.assertEqual(output.getvalue(), 'FAIL tier 2: personal-host-1 "safe.txt":3 commit abc123def456\n')
-        for commit in (None, 123, 'not-hex', 'a'*39, 'a'*40+'\n'):
+        for commit in ('A'*40, None, 123, 'not-hex', 'a'*39, 'a'*40+'\n'):
             with self.subTest(commit=commit), contextlib.redirect_stdout(io.StringIO()), \
                     self.assertRaisesRegex(ValueError, 'NOT RUN: scanner execution or report error'):
                 scanner.findings(CompletedProcess([], 1, json.dumps([dict(item, Commit=commit)]), ''),
