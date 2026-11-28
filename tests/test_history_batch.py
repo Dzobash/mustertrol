@@ -4,6 +4,9 @@ import io
 import os
 import subprocess
 import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from unittest.mock import patch
 
 import history_messages as messages
@@ -55,3 +58,19 @@ class BatchTests(padding.PaddingTests):
             for oid,kind in (('f'*40,'commit'),(self.git('rev-parse','HEAD:sample.txt').stdout.strip(),'commit')):
                 with self.assertRaisesRegex(ValueError,'NOT RUN'):
                     messages.message_body(self.repo,kind,oid)
+
+    def test_missing_batch_capability_fails_closed_without_leaking_diagnostics(self):
+        popen = subprocess.Popen; readers = []
+        def start(args,**kwargs):
+            if 'cat-file' in args:
+                args = [sys.executable,'-c',"import sys; print('synthetic-private-diagnostic',file=sys.stderr); sys.exit(129)"]
+                process = popen(args,**kwargs); readers.append(process)
+                return process
+            return popen(args,**kwargs)
+        output = io.StringIO()
+        with patch.dict(os.environ,self.env), patch.object(messages.subprocess,'Popen',side_effect=start), contextlib.redirect_stdout(output):
+            with self.assertRaisesRegex(ValueError,'NOT RUN'):
+                messages.scan(self.repo,[None],None,self.patterns.read_text())
+        self.assertEqual(len(readers),1)
+        self.assertIsNotNone(readers[0].poll())
+        self.assertNotIn('synthetic-private-diagnostic',output.getvalue())

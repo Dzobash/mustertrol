@@ -5,6 +5,9 @@ import json
 import os
 import subprocess
 import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from unittest.mock import patch
 
 import history_messages as messages
@@ -66,6 +69,7 @@ class PaddingTests(HistoryRepository, unittest.TestCase):
         def execute(args, **kwargs):
             if len(args)>1 and args[1]=='dir':
                 path = next((kwargs['cwd']/'commit-message').iterdir())
+                self.assertEqual(path.read_bytes().split(b'\n',1)[0],b' '*511)
                 report = [dict(RuleID='synthetic-rule',File='commit-message/'+path.name,StartLine=1)]
                 return subprocess.CompletedProcess(args,1,json.dumps(report).encode(),b'')
             return run(args,**kwargs)

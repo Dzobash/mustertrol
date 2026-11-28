@@ -2,8 +2,10 @@
 import contextlib
 import io
 import os
-import subprocess
 import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from unittest.mock import patch
 
 import history_messages as messages
