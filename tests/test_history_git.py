@@ -58,11 +58,14 @@ if sys.argv[1] == 'dir':
         for name in ('.betterleaksignore','.gitleaksignore'):
             if (folder/name).exists():
                 ignored = set((folder/name).read_text().splitlines()); break
+        if folder.is_file(): ignored = set(folder.read_text().splitlines())
     reports = []
     for path in pathlib.Path(sys.argv[2]).rglob('*'):
         if not path.is_file(): continue
         if path.stat().st_mode & 0o077: sys.exit(2)
         name = path.as_posix()
+        data = path.read_bytes()
+        if data.startswith((b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24', b'PK')) or data[257:262] == b'ustar': continue
         for number,line in enumerate(path.read_text().splitlines(),1):
             if enabled and 'truenas-example' in line and f'{name}:{rule}:{number}' not in ignored:
                 reports.append(dict(RuleID=rule,File=name,StartLine=number))
