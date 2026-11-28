@@ -2,11 +2,14 @@
 import contextlib
 import io
 import json
+import os
+import stat
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from subprocess import CompletedProcess
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'template/files/tools'))
 import scanner
@@ -39,23 +42,32 @@ SIGS = [b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24
 def skipped(data):
     if any(data.startswith(s) for s in SIGS):
         return True
-    return len(data) > 262 and data[257:262] == b'ustar'
+    return len(data) >= 262 and data[257:262] == b'ustar'
+def load_file(p):
+    out = set()
+    for raw in p.read_text(errors='surrogateescape').split('\\n'):
+        ln = raw.rstrip('\\r').strip()
+        if not ln or ln.startswith('#'):
+            continue
+        parts = ln.split(':')
+        if len(parts) == 3:
+            parts[0] = parts[0].replace('\\\\', '/')
+        elif len(parts) == 4:
+            parts[1] = parts[1].replace('\\\\', '/')
+        out.add(':'.join(parts))
+    return out
 def load_dir(d):
     for name in ('.betterleaksignore', '.gitleaksignore'):
         p = d / name
         if p.is_file():
-            return {ln.strip() for ln in p.read_text(errors='surrogateescape').splitlines()
-                    if ln.strip() and not ln.strip().startswith('#')}
+            return load_file(p)
     return set()
 ignored = set()
 if '--gitleaks-ignore-path' in sys.argv:
     flag = pathlib.Path(sys.argv[sys.argv.index('--gitleaks-ignore-path') + 1])
-    if flag.is_file():
-        ignored |= {ln.strip() for ln in flag.read_text(errors='surrogateescape').splitlines()
-                    if ln.strip() and not ln.strip().startswith('#')}
-    else:
-        ignored |= load_dir(flag)
-ignored |= load_dir(pathlib.Path.cwd())
+    ignored |= load_file(flag) if flag.is_file() else load_dir(flag)
+else:
+    ignored |= load_dir(pathlib.Path.cwd())
 if target.is_dir():
     ignored |= load_dir(target)
 personal = '--config' in sys.argv
@@ -246,13 +258,169 @@ class WorktreeScanTests(unittest.TestCase):
                          ['.betterleaksignore', '.tools', 'a.txt', 'tools'])
 
     def test_padding_line_finding_is_scanner_error(self):
-        item = dict(RuleID='github-pat', File='a.txt', StartLine=1)
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output), \
-                self.assertRaisesRegex(ValueError, 'diagnostics withheld'):
-            scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''),
-                             self.root, 1, padded={'a.txt'})
-        self.assertEqual(output.getvalue(), '')
+        for tier in (1, 2):
+            with self.subTest(tier=tier):
+                item = dict(RuleID='github-pat' if tier == 1 else 'personal-username-1',
+                            File='a.txt', StartLine=1)
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output), \
+                        self.assertRaisesRegex(ValueError, f'tier {tier} FAIL: .*diagnostics withheld'):
+                    scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''),
+                                     self.root, tier, padded={'a.txt'})
+                self.assertEqual(output.getvalue(), '')
+
+    def test_ustar_exact_262_byte_file_found_both_tiers(self):
+        for personal in (False, True):
+            with self.subTest(personal=personal):
+                needle = PERSONAL if personal else SECRET
+                data = needle + b' ' + b'A' * (257 - len(needle) - 1) + b'ustar'
+                self.assertEqual(len(data), 262)
+                path = self.write('exact262.txt', data)
+                self.assert_finding([path], personal, 'exact262.txt', 1)
+                path.unlink()
+
+    def test_command_preserves_default_and_adds_ignore_path(self):
+        base = scanner.command('double', 'target')
+        self.assertNotIn('--gitleaks-ignore-path', base)
+        with_ignore = scanner.command('double', 'target', ignore_path=Path('/synthetic/ig'))
+        self.assertEqual(with_ignore, base + ['--gitleaks-ignore-path', '/synthetic/ig'])
+
+    def test_tier2_never_passes_ignore_path_and_run_scan_refuses_it(self):
+        path = self.write('a.txt', b'one\n' + SECRET + b'\n' + PERSONAL + b'\n')
+        ignore = self.write('.betterleaksignore', b'a.txt:github-pat:2\n')
+        seen = []
+        real_run = scanner.subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if len(argv) > 1 and argv[1] == 'dir':
+                seen.append(list(argv))
+            return real_run(argv, *args, **kwargs)
+
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            self.assert_dismissed([path, ignore], personal=False)
+            self.assert_finding([path, ignore], personal=True, name='a.txt', line=3)
+        self.assertEqual(len(seen), 2)
+        self.assertIn('--gitleaks-ignore-path', seen[0])
+        self.assertNotIn('--gitleaks-ignore-path', seen[1])
+        with patch.object(scanner, 'executable', side_effect=AssertionError('must refuse before scanner')):
+            with self.assertRaisesRegex(ValueError, 'tier 2 FAIL: .*ignore'):
+                scanner.run_scan(self.root, self.root, personal_config='synthetic config',
+                                 ignore_path=ignore)
+
+    def test_generated_ignore_file_is_private_filtered_and_cleaned_up(self):
+        path = self.write('a.txt', b'one\n' + SECRET + b'\n')
+        ignore = self.write(
+            '.betterleaksignore',
+            b'# synthetic comment\n'
+            + b'a' * 40 + b':a.txt:github-pat:2\n'
+            + b'commit-message/' + b'b' * 40 + b':github-pat:2\n'
+            + b'a.txt:personal-username-1:2\n'
+            + b'a.txt:github-pat:2\n',
+        )
+        observed = []
+        real_run = scanner.subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if len(argv) > 1 and argv[1] == 'dir' and '--gitleaks-ignore-path' in argv:
+                target = Path(argv[2])
+                ig = Path(argv[argv.index('--gitleaks-ignore-path') + 1])
+                observed.append((
+                    target, ig,
+                    stat.S_IMODE(ig.parent.stat().st_mode),
+                    stat.S_IMODE(ig.stat().st_mode),
+                    ig.read_text(encoding='utf-8').splitlines(),
+                ))
+            return real_run(argv, *args, **kwargs)
+
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            self.assert_dismissed([path, ignore])
+        self.assertEqual(len(observed), 1)
+        target, ig, dir_mode, file_mode, lines = observed[0]
+        self.assertFalse(ig.resolve().is_relative_to(self.root.resolve()))
+        self.assertEqual(dir_mode, 0o700)
+        self.assertEqual(file_mode, 0o600)
+        self.assertEqual(lines, [f'{(target / "a.txt").as_posix()}:github-pat:3'])
+        self.assertFalse(ig.exists())
+        self.assertFalse(ig.parent.exists())
+        # Cleanup must also run when the scan fails with another finding.
+        path.write_bytes(b'one\n' + SECRET + b'\n' + SECRET + b'\n')
+        observed.clear()
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            self.assert_finding([path, ignore], False, 'a.txt', 3)
+        self.assertEqual(len(observed), 1)
+        self.assertFalse(observed[0][1].exists())
+        self.assertFalse(observed[0][1].parent.exists())
+
+    def test_ignore_rejects_leading_zero_and_malformed_lines_but_accepts_backslash_and_trim(self):
+        path = self.write('a.txt', b'one\n' + SECRET + b'\n')
+        for entry in (b'a.txt:github-pat:02\n', b'a.txt:github-pat:0\n',
+                      b'a.txt: github-pat:2\n', b'a.txt:github-pat: 2\n',
+                      b'a.txt :github-pat:2\n', b'./a.txt:github-pat:2\n'):
+            with self.subTest(entry=entry):
+                ignore = self.write('.betterleaksignore', entry)
+                self.assert_finding([path, ignore], False, 'a.txt', 2)
+                ignore.unlink()
+        ignore = self.write('.betterleaksignore', b'  a.txt:github-pat:2  \r\n')
+        self.assert_dismissed([path, ignore])
+        sub = self.write('sub/a.txt', SECRET + b'\n')
+        ignore.write_bytes(b'sub\\a.txt:github-pat:1\n')
+        self.assert_dismissed([sub, ignore])
+
+    def test_ignore_gitignored_file_and_nonmatching_ignore_omit_flag(self):
+        path = self.write('a.txt', SECRET + b'\n')
+        ignore = self.write('.betterleaksignore', b'a.txt:github-pat:1\n')
+        # Gitignored ignore file is omitted from `files`, still read from root.
+        self.assert_dismissed([path])
+        ignore.write_bytes(b'# only comment\nother.txt:github-pat:1\n')
+        seen = []
+        real_run = scanner.subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if len(argv) > 1 and argv[1] == 'dir':
+                seen.append(list(argv))
+            return real_run(argv, *args, **kwargs)
+
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            self.assert_finding([path], False, 'a.txt', 1)
+        self.assertEqual(len(seen), 1)
+        self.assertNotIn('--gitleaks-ignore-path', seen[0])
+
+    def test_tier1_ignore_file_refuses_symlink_fifo_unreadable_and_skips_dir(self):
+        path = self.write('a.txt', SECRET + b'\n')
+        better = self.root / '.betterleaksignore'
+        gitleaks = self.write('.gitleaksignore', b'a.txt:github-pat:1\n')
+        better.mkdir()
+        self.assert_dismissed([path])
+        better.rmdir()
+        gitleaks.unlink()
+
+        target_file = self.write('target.txt', b'a.txt:github-pat:1\n')
+        for kind in ('symlink', 'broken-symlink', 'fifo'):
+            with self.subTest(kind=kind):
+                if kind == 'fifo':
+                    os.mkfifo(better)
+                elif kind == 'symlink':
+                    better.symlink_to(target_file)
+                else:
+                    better.symlink_to(self.root / 'absent')
+                error, _ = self.scan([path], personal=False)
+                self.assertIsNotNone(error)
+                self.assertIn('tier 1 NOT RUN: ignore file unavailable or not regular (.betterleaksignore)', error)
+                better.unlink()
+
+        better.write_bytes(b'a.txt:github-pat:1\n')
+        real_open = scanner.os.open
+
+        def deny_ignore(file_path, *args, **kwargs):
+            if Path(file_path) == better:
+                raise PermissionError('synthetic-private-detail')
+            return real_open(file_path, *args, **kwargs)
+
+        with patch.object(scanner.os, 'open', side_effect=deny_ignore):
+            error, _ = self.scan([path], personal=False)
+        self.assertIsNotNone(error)
+        self.assertIn('tier 1 NOT RUN: ignore file unavailable or not regular (.betterleaksignore)', error)
+        self.assertNotIn('synthetic-private-detail', error)
 
 
 if __name__ == '__main__':
