@@ -301,9 +301,20 @@ if mode == 'git':
 else:
     entries = [(p.relative_to(target).as_posix(), p.read_bytes(), None) for p in target.rglob('*') if p.is_file()]
 for name, data, commit in entries:
-    if b'example-user' in data and f'{name}:{rule}:1' not in ignored:
-        reports.append(dict(RuleID=rule, File=name, StartLine=1, Commit=commit,
-                            Line='example-user source must be withheld'))
+    if mode == 'git':
+        if b'example-user' in data and f'{name}:{rule}:1' not in ignored:
+            reports.append(dict(RuleID=rule, File=name, StartLine=1, Commit=commit,
+                                Line='example-user source must be withheld'))
+        continue
+    pad = data.startswith(b' ' * 511 + b'\\n')
+    for lineno, line in enumerate(data.split(b'\\n'), 1):
+        if b'example-user' not in line:
+            continue
+        real = lineno - 1 if pad else lineno
+        if f'{name}:{rule}:{real}' not in ignored:
+            reports.append(dict(RuleID=rule, File=name, StartLine=lineno, Commit=commit,
+                                Line='example-user source must be withheld'))
+        break
 print(json.dumps(reports)); sys.exit(bool(reports))
 """)
         tool.chmod(0o755)

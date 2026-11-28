@@ -18,6 +18,7 @@ from zlib import error as ZlibError
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ARCHIVE = 64 * 1024 * 1024
+PADDING_LINE = b" " * 511 + b"\n"
 
 
 class SetupRefusal(ValueError):
@@ -138,7 +139,7 @@ def history_log_options(revisions=None):
     return ' '.join([*revisions, '--full-history', '--diff-merges=first-parent', '--'])
 
 
-def command(tool, target, *, personal_config=None, history=False, revisions=None):
+def command(tool, target, *, personal_config=None, history=False, revisions=None, ignore_path=None):
     # ADR 0034: default Git isolation is mandatory; never trust target-local config.
     args = [tool, "git" if history else "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error",
             "--report-format", "json", "--report-path", "-"]
@@ -146,10 +147,12 @@ def command(tool, target, *, personal_config=None, history=False, revisions=None
         args += ["--log-opts=" + history_log_options(revisions)]
     if personal_config is not None:
         args += ["--config", str(personal_config), "--ignore-gitleaks-allow"]
+    if ignore_path is not None:
+        args += ["--gitleaks-ignore-path", str(ignore_path)]
     return args
 
 
-def findings(result, target, tier, *, history=False, messages=None):
+def findings(result, target, tier, *, history=False, messages=None, padded=None):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -172,6 +175,10 @@ def findings(result, target, tier, *, history=False, messages=None):
             commit = item.get('Commit') if history else None
             if history and (not object_id(commit)):
                 raise ValueError
+            if padded is not None and path.as_posix() in padded:
+                if line == 1:
+                    raise ValueError
+                line -= 1
             message = None
             if messages is not None:
                 message = messages[path.as_posix()]
@@ -236,17 +243,85 @@ def check_personal_ignores(directory):
 
 
 def copy_scan_files(source, files, destination):
+    padded = set()
     for path in files:
         if path.is_symlink() or not path.is_file():
             raise ValueError('scanner input must be a regular file without symlinks')
-        dest = destination / path.relative_to(source)
+        rel = path.relative_to(source)
+        dest = destination / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, dest)
+        with path.open('rb') as src, dest.open('wb') as out:
+            head = src.read(8000)
+            if 0 not in head:
+                padded.add(rel.as_posix())
+                out.write(PADDING_LINE)
+            out.write(head)
+            shutil.copyfileobj(src, out)
+    return padded
 
 
-def run_scan(root, target, *, personal_config=None, history=False, revisions=None):
+def _read_worktree_ignore(root):
+    # Upstream findIgnoreFile (cmd/root.go) loads the first existing non-directory
+    # among .betterleaksignore and .gitleaksignore. Fail closed on symlinks,
+    # non-regular files (such as FIFOs) or read errors.
+    for name in IGNORE_FILES:
+        try:
+            fd = os.open(root / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise ValueError(f'tier 1 NOT RUN: ignore file unavailable or not regular ({name})') from None
+        try:
+            mode = os.fstat(fd).st_mode
+        except OSError:
+            os.close(fd)
+            raise ValueError(f'tier 1 NOT RUN: ignore file unavailable or not regular ({name})') from None
+        if stat.S_ISDIR(mode):
+            os.close(fd)
+            continue
+        if not stat.S_ISREG(mode):
+            os.close(fd)
+            raise ValueError(f'tier 1 NOT RUN: ignore file unavailable or not regular ({name})')
+        with os.fdopen(fd, 'rb') as stream:
+            try:
+                return stream.read().decode('utf-8', errors='surrogateescape')
+            except OSError:
+                raise ValueError(f'tier 1 NOT RUN: ignore file unavailable or not regular ({name})') from None
+    return None
+
+
+def translated_ignore_lines(root, target, padded, scanned):
+    text = _read_worktree_ignore(Path(root))
+    if text is None:
+        return None
+    target = Path(target)
+    lines = []
+    for raw in text.split('\n'):
+        stripped = raw.rstrip('\r').strip()
+        if not stripped or stripped.startswith('#'):
+            continue
+        parts = stripped.split(':')
+        if len(parts) != 3:
+            continue
+        file_part, rule, line_part = parts
+        if (not re.fullmatch(r'[A-Za-z0-9_.-]+', rule)
+                or re.fullmatch(r'personal-[a-z][a-z0-9_-]*-[0-9]+', rule)
+                or not re.fullmatch(r'[1-9][0-9]*', line_part)):
+            continue
+        normalized = file_part.replace('\\', '/')
+        if normalized not in scanned:
+            continue
+        shifted = int(line_part) + (1 if normalized in padded else 0)
+        lines.append(f'{(target / normalized).as_posix()}:{rule}:{shifted}')
+    return lines
+
+
+def run_scan(root, target, *, personal_config=None, history=False, revisions=None, padded=None,
+             ignore_path=None):
     tier = 2 if personal_config is not None else 1
     if personal_config is not None:
+        if ignore_path is not None:
+            raise ValueError('tier 2 FAIL: personal scans cannot load repository ignore files')
         check_personal_ignores(target)
     tool = executable(root, tier=tier)
     with tempfile.TemporaryDirectory(prefix="scanner-config-") as scratch:
@@ -258,11 +333,12 @@ def run_scan(root, target, *, personal_config=None, history=False, revisions=Non
                 stream.write(personal_config)
             check_personal_ignores(Path(scratch))  # Default ignore-path is the process cwd.
         try:
-            result = subprocess.run(command(tool, target, personal_config=config, history=history, revisions=revisions),
+            result = subprocess.run(command(tool, target, personal_config=config, history=history,
+                                            revisions=revisions, ignore_path=ignore_path),
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
-        findings(result, target, tier, history=history)
+        findings(result, target, tier, history=history, padded=padded)
     scope = 'Git history (' + history_log_options(revisions) + ')' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
@@ -272,8 +348,21 @@ def scan_files(root, files, *, personal_config=None):
         check_personal_ignores(root)
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
-        copy_scan_files(root, files, target)
-        run_scan(root, target, personal_config=personal_config)
+        padded = copy_scan_files(root, files, target)
+        if personal_config is not None:
+            run_scan(root, target, personal_config=personal_config, padded=padded)
+            return
+        scanned = {path.relative_to(root).as_posix() for path in files}
+        lines = translated_ignore_lines(root, target, padded, scanned)
+        if not lines:
+            run_scan(root, target, padded=padded)
+            return
+        with tempfile.TemporaryDirectory(prefix="scanner-ignore-") as ignore_dir:
+            generated = Path(ignore_dir) / 'worktree.ignore'
+            fd = os.open(generated, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as stream:
+                stream.write('\n'.join(lines) + '\n')
+            run_scan(root, target, padded=padded, ignore_path=generated)
 
 
 def main(argv=None):
