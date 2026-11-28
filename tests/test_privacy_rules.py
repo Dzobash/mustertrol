@@ -29,6 +29,19 @@ class PersonalRuleTests(unittest.TestCase):
         self.assertNotIn('truenas-example', rules[-1]['description'])
         self.assertEqual(parse_rules('# Empty\n' + render_rules([])), [])
 
+    def test_extra_rule_fields_cannot_weaken_personal_matching(self):
+        rules = []
+        add_value(rules, 'username', 'example-user')
+        minimal = render_rules(rules)
+        for field, value, toml in (
+                ('keywords', ['unrelated'], 'keywords = ["unrelated"]'),
+                ('allowlists', [{'regexes': ['.*']}], 'allowlists = [{ regexes = [".*"] }]')):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, 'allow only'):
+                    parse_rules(minimal + '\n' + toml + '\n')
+                with self.assertRaisesRegex(ValueError, 'allow only'):
+                    render_rules([dict(rules[0], **{field: value})])
+
     def test_refuse_unsafe_fields_operators_ids_and_controls(self):
         for text in ('[extend]\nuseDefault=true\n', 'filter="true"\n', 'example-user\n',
                      '[[rules]]\nid="personal-host-1"\ndescription="Host and device names"\nregex="(?i).*"\n'):

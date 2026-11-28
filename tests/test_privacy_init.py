@@ -132,6 +132,20 @@ class HelperTests(unittest.TestCase):
         for text in ('shows the values', 'private place', 'screen share or recording', 'other people'):
             self.assertIn(text, out.getvalue())
 
+    def test_second_changed_file_check_preserves_late_update_and_removes_temporary(self):
+        self.path.parent.mkdir()
+        self.path.write_text('rules = []\n'); self.path.chmod(0o600)
+        original = self.path.read_bytes()
+        late = '# synthetic update after temporary write\n'
+        def changed_after_write(fd):
+            self.path.write_text(late)
+        with patch.object(helper.os, 'fsync', side_effect=changed_after_write) as fsync:
+            with self.assertRaisesRegex(ValueError, 'changed during the interview'):
+                helper.save(self.path, self.root, original, [])
+        fsync.assert_called_once()
+        self.assertEqual(self.path.read_text(), late)
+        self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
+
     def test_local_candidates_use_only_synthetic_sources(self):
         from subprocess import CompletedProcess
         with patch.object(helper.subprocess,'run',side_effect=[CompletedProcess([],0,'Example Person\n',''),CompletedProcess([],0,'person@example.com\n','')]), \

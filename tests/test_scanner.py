@@ -210,6 +210,13 @@ class ScannerTests(unittest.TestCase):
                 if history:
                     self.assertIn('--log-opts=--all --full-history', command)
 
+    def test_personal_scans_must_ignore_inline_allow_comments(self):
+        for history in (False, True):
+            personal = scanner.command('double', 'target', personal_config='synthetic-config', history=history)
+            self.assertIn('--ignore-gitleaks-allow', personal)
+            upstream = scanner.command('double', 'target', history=history)
+            self.assertNotIn('--ignore-gitleaks-allow', upstream)
+
     def test_reports_only_rule_file_line_and_withholds_diagnostics(self):
         from subprocess import CompletedProcess
         item = dict(RuleID='personal-host-1', File='safe.txt', StartLine=3,
