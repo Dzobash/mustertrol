@@ -24,8 +24,10 @@ class HelperTests(unittest.TestCase):
         source = patch.object(helper, 'local_candidates', side_effect=AssertionError('real local-value source forbidden in tests'))
         source.start(); self.addCleanup(source.stop)
 
-    def interview(self, answers, values, candidates=None):
-        answers, values=iter(answers),iter(values)
+    def interview(self, answers, values, candidates=None, *, opening=None):
+        if opening is None:
+            opening = ['a'] if not self.path.exists() else []
+        answers, values=iter([*opening, *answers]),iter(values)
         out=io.StringIO();prompts=[]
         def value_input(prompt):
             prompts.append(prompt)
@@ -37,6 +39,48 @@ class HelperTests(unittest.TestCase):
             helper.interview(self.path,self.root,ask=ask,value_input=value_input,
                              candidates=candidates or (lambda root:{}))
         return out.getvalue(),prompts
+
+    def test_no_file_menu_requires_confirmation_to_save_blank_rules(self):
+        output, prompts = self.interview(['b', 'y'], [], opening=[])
+        self.assertIn('No personal rules file yet.\n[a] Add personal values now\n'
+                      '[b] Go without: save a blank file\n[q] Quit\n', output)
+        self.assertIn('Going without means:\n'
+                      '- Your name, e-mail address, user name, host names and similar values\n'
+                      '  are NOT checked before commits and pushes.\n'
+                      '- If one of them ends up in a file, nothing warns you. Once it is pushed\n'
+                      '  to a public repository, it cannot be taken back.\n'
+                      '- Still checked: passwords and tokens, and addresses of your own systems.\n'
+                      'You can add values at any time with: make privacy-init\n', output)
+        self.assertEqual(prompts, ['Choice [a/b/q]: ', 'Save a blank file and go without? [y/N] '])
+        self.assertEqual(parse_rules(self.path.read_text()), [])
+        self.assertTrue(self.path.read_text().startswith('#'))
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
+        helper.local_candidates.assert_not_called()
+
+    def test_blank_decline_returns_to_menu_and_quit_or_interruption_never_writes(self):
+        for answer in ('', 'n', 'no', 'anything'):
+            with self.subTest(answer=answer):
+                output, prompts = self.interview(['b', answer, 'q'], [], opening=[])
+                self.assertEqual(prompts.count('Choice [a/b/q]: '), 2)
+                self.assertEqual(output.count('No personal rules file yet.'), 2)
+                self.assertFalse(self.path.exists())
+                self.assertFalse(self.path.parent.exists())
+        self.interview(['invalid', 'q'], [], opening=[])
+        self.assertFalse(self.path.exists())
+        for interruption in (EOFError, KeyboardInterrupt):
+            for answers in ([], ['b']):
+                responses = iter(answers)
+                def ask(prompt):
+                    try:
+                        return next(responses)
+                    except StopIteration:
+                        raise interruption()
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(interruption):
+                    helper.interview(self.path, self.root, ask=ask, candidates=lambda root: {})
+                self.assertFalse(self.path.exists())
+                self.assertFalse(self.path.parent.exists())
+        helper.local_candidates.assert_not_called()
 
     def test_visible_local_offers_multiple_values_and_counts_only_summary(self):
         candidates=lambda root:{'email':[('Git e-mail address','person@example.com')],
@@ -101,7 +145,7 @@ class HelperTests(unittest.TestCase):
 
     def test_normal_input_handles_values_and_local_questions(self):
         # Exercise the production input defaults without reading a real terminal.
-        answers = ['n', '', 'example-user', '', '', '', '', '', '', '', 'y']
+        answers = ['a', 'n', '', 'example-user', '', '', '', '', '', '', '', 'y']
         with patch('builtins.input', side_effect=answers) as visible, \
                 patch.object(helper.getpass, 'getpass', side_effect=AssertionError('hidden input is forbidden')), \
                 contextlib.redirect_stdout(io.StringIO()):

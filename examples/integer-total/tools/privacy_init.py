@@ -181,12 +181,40 @@ def save(path, root, original, rules):
         print('WARNING: no rules; no personal identifiers can be detected.')
 
 
+def start_without_rules(path, root, original, ask):
+    while True:
+        print('No personal rules file yet.')
+        print('[a] Add personal values now')
+        print('[b] Go without: save a blank file')
+        print('[q] Quit')
+        choice = ask('Choice [a/b/q]: ').strip().lower()
+        if choice == 'a':
+            return True
+        if choice == 'q':
+            print('File left unchanged.')
+            return False
+        if choice == 'b':
+            print('Going without means:')
+            print('- Your name, e-mail address, user name, host names and similar values')
+            print('  are NOT checked before commits and pushes.')
+            print('- If one of them ends up in a file, nothing warns you. Once it is pushed')
+            print('  to a public repository, it cannot be taken back.')
+            print('- Still checked: passwords and tokens, and addresses of your own systems.')
+            print('You can add values at any time with: make privacy-init')
+            print()
+            if ask('Save a blank file and go without? [y/N] ').strip().lower() == 'y':
+                save(path, root, original, [])
+                return False
+
+
 def interview(path, root, *, ask=None, value_input=None, candidates=None):
     ask = input if ask is None else ask
     value_input = ask if value_input is None else value_input
     path = validate_path(path, root)
     original = read_private(path)
     rules, legacy = existing_rules(original)
+    if original is None and not start_without_rules(path, root, original, ask):
+        return
     if legacy and ask('Convert the legacy literal file to rules? [y/N] ').strip().lower() != 'y':
         print('File left unchanged.')
         return
