@@ -1,0 +1,203 @@
+"""Worktree scan padding tests with a line-accurate scanner double."""
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from subprocess import CompletedProcess
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'template/files/tools'))
+import scanner
+
+SECRET = b'SYNTHETIC-SECRET-MARKER'
+PERSONAL = b'example-user'
+PADDING = b' ' * 511 + b'\n'
+
+OPENINGS = {
+    'SQLite': b'SQLite format 3\x00 header ',
+    'MZ': b'MZ header ',
+    'PDF': b'%PDF-1.7 header ',
+    'PS': b'%!PS-Adobe header ',
+    'BZh': b'BZh9 header ',
+    'arch': b'!<arch>\n',
+    'MSCF': b'MSCF header ',
+    'Cr24': b'Cr24 header ',
+    'PK': b'PK\x03\x04 header ',
+}
+
+
+def scanner_double(tool):
+    tool.parent.mkdir(parents=True)
+    tool.write_text("""#!/usr/bin/env python3
+import json, pathlib, sys
+if sys.argv[1:] == ['--version']:
+    print('betterleaks version 1.10.0'); sys.exit(0)
+mode, target = sys.argv[1], pathlib.Path(sys.argv[2])
+SIGS = [b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24', b'PK\\x03\\x04']
+def skipped(data):
+    if any(data.startswith(s) for s in SIGS):
+        return True
+    return len(data) > 262 and data[257:262] == b'ustar'
+def load_dir(d):
+    for name in ('.betterleaksignore', '.gitleaksignore'):
+        p = d / name
+        if p.is_file():
+            return {ln.strip() for ln in p.read_text(errors='surrogateescape').splitlines()
+                    if ln.strip() and not ln.strip().startswith('#')}
+    return set()
+ignored = set()
+if '--gitleaks-ignore-path' in sys.argv:
+    flag = pathlib.Path(sys.argv[sys.argv.index('--gitleaks-ignore-path') + 1])
+    if flag.is_file():
+        ignored |= {ln.strip() for ln in flag.read_text(errors='surrogateescape').splitlines()
+                    if ln.strip() and not ln.strip().startswith('#')}
+    else:
+        ignored |= load_dir(flag)
+ignored |= load_dir(pathlib.Path.cwd())
+if target.is_dir():
+    ignored |= load_dir(target)
+personal = '--config' in sys.argv
+rule = 'personal-username-1' if personal else 'github-pat'
+needle = b'example-user' if personal else b'SYNTHETIC-SECRET-MARKER'
+reports = []
+files = [p for p in target.rglob('*') if p.is_file()] if target.is_dir() else []
+for p in sorted(files):
+    data = p.read_bytes()
+    if skipped(data):
+        continue
+    rel = p.relative_to(target).as_posix()
+    fpath = (target / rel).as_posix()
+    for lineno, line in enumerate(data.split(b'\\n'), 1):
+        if needle in line and f'{fpath}:{rule}:{lineno}' not in ignored:
+            reports.append(dict(RuleID=rule, File=fpath, StartLine=lineno))
+print(json.dumps(reports)); sys.exit(bool(reports))
+""")
+    tool.chmod(0o755)
+
+
+class WorktreeScanTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / 'tools').mkdir()
+        digest = '0' * 64
+        (self.root / 'tools/scanner-pin.json').write_text(json.dumps(
+            dict(version='1.10.0', sha256={'x64': digest, 'arm64': digest})))
+        scanner_double(scanner.local_path(self.root))
+
+    def write(self, name, data):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode())
+        return path
+
+    def scan(self, files, personal=False):
+        output = io.StringIO()
+        error = None
+        with contextlib.redirect_stdout(output):
+            try:
+                scanner.scan_files(self.root, files,
+                                   personal_config='synthetic config' if personal else None)
+            except ValueError as exc:
+                error = str(exc)
+        return error, output.getvalue()
+
+    def assert_finding(self, files, personal, name, line, count=1):
+        error, output = self.scan(files, personal)
+        self.assertIsNotNone(error, output)
+        self.assertIn(f'{count} finding', error)
+        self.assertIn(f'"{name}":{line}', output)
+        return output
+
+    def test_openings_found_both_tiers_at_real_lines(self):
+        cases = dict(OPENINGS)
+        for label, prefix in cases.items():
+            for personal in (False, True):
+                with self.subTest(label=label, personal=personal):
+                    needle = PERSONAL if personal else SECRET
+                    # arch prefix ends with newline: needle is on real lines 2,3.
+                    # All other prefixes share line 1 with the needle.
+                    first = 2 if label == 'arch' else 1
+                    data = prefix + needle + b'\nsecond ' + needle + b'\n'
+                    path = self.write('a.txt', data)
+                    self.assert_finding([path], personal, 'a.txt', first)
+                    path.unlink()
+
+    def test_ustar_at_byte_257_found_both_tiers(self):
+        for personal in (False, True):
+            with self.subTest(personal=personal):
+                needle = PERSONAL if personal else SECRET
+                data = b'A' * 257 + b'ustar rest ' + needle + b'\nsecond ' + needle + b'\n'
+                path = self.write('a.txt', data)
+                self.assert_finding([path], personal, 'a.txt', 1)
+                path.unlink()
+
+    def test_plain_text_and_crlf_keep_real_lines(self):
+        for personal in (False, True):
+            needle = PERSONAL if personal else SECRET
+            path = self.write('a.txt', b'one\ntwo\n' + needle + b'\n')
+            self.assert_finding([path], personal, 'a.txt', 3)
+            path.write_bytes(b'one\r\n' + needle + b'\r\nthree\r\n')
+            self.assert_finding([path], personal, 'a.txt', 2)
+            path.unlink()
+
+    def test_empty_and_no_final_newline(self):
+        empty = self.write('empty.txt', b'')
+        error, output = self.scan([empty])
+        self.assertIsNone(error, output)
+        for personal in (False, True):
+            needle = PERSONAL if personal else SECRET
+            path = self.write('a.txt', b'hello ' + needle)
+            self.assert_finding([path], personal, 'a.txt', 1)
+            path.unlink()
+
+    def test_copy_pads_text_only_by_first_8000_bytes(self):
+        text = self.write('text.txt', b'hello\n')
+        binary = self.write('bin.dat', b'A\x00B hello\n')
+        edge_text = self.write('edge-text.txt', b'A' * 8000 + b'\x00tail\n')
+        edge_binary = self.write('edge-bin.dat', b'A' * 7999 + b'\x00tail\n')
+        with tempfile.TemporaryDirectory() as scratch:
+            dest = Path(scratch)
+            padded = scanner.copy_scan_files(
+                self.root, [text, binary, edge_text, edge_binary], dest)
+            self.assertEqual(padded, {'text.txt', 'edge-text.txt'})
+            self.assertEqual((dest / 'text.txt').read_bytes(), PADDING + b'hello\n')
+            self.assertEqual((dest / 'bin.dat').read_bytes(), b'A\x00B hello\n')
+            self.assertTrue((dest / 'edge-text.txt').read_bytes().startswith(PADDING))
+            self.assertFalse((dest / 'edge-bin.dat').read_bytes().startswith(PADDING))
+
+    def test_binary_file_reports_unshifted_line(self):
+        for personal in (False, True):
+            needle = PERSONAL if personal else SECRET
+            path = self.write('bin.dat', b'A\x00B ' + needle + b'\n')
+            self.assert_finding([path], personal, 'bin.dat', 1)
+            path.unlink()
+
+    def test_findings_corrects_padded_lines_only(self):
+        item = dict(RuleID='github-pat', File='a.txt', StartLine=2)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+            scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''),
+                             self.root, 1, padded={'a.txt'})
+        self.assertEqual(output.getvalue(), 'FAIL tier 1: github-pat "a.txt":1\n')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+            scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''),
+                             self.root, 1, padded=set())
+        self.assertEqual(output.getvalue(), 'FAIL tier 1: github-pat "a.txt":2\n')
+
+    def test_padding_line_finding_is_scanner_error(self):
+        item = dict(RuleID='github-pat', File='a.txt', StartLine=1)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), \
+                self.assertRaisesRegex(ValueError, 'diagnostics withheld'):
+            scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''),
+                             self.root, 1, padded={'a.txt'})
+        self.assertEqual(output.getvalue(), '')
+
+
+if __name__ == '__main__':
+    unittest.main()
