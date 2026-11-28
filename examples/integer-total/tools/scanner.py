@@ -168,7 +168,7 @@ def findings(result, target, tier, *, history=False):
             if not path.parts or '..' in path.parts:
                 raise ValueError
             commit = item.get('Commit') if history else None
-            if history and (not isinstance(commit, str) or not re.fullmatch(r'(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})', commit)):
+            if history and (not object_id(commit)):
                 raise ValueError
             safe.append((rule, path.as_posix(), line, commit))
     except (ValueError, TypeError, KeyError):
