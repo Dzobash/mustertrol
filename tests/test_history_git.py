@@ -45,9 +45,28 @@ class HistoryGitTests(HistoryRepository, unittest.TestCase):
         shutil.copytree(root/'template/files/tools', self.repo/'tools')
         tool = self.repo/'.tools/betterleaks/betterleaks'; tool.parent.mkdir(parents=True)
         tool.write_text("""#!/usr/bin/env python3
-import json, shlex, subprocess, sys
+import json, pathlib, shlex, subprocess, sys
 if sys.argv[1:] == ['--version']:
     print('betterleaks version 1.10.1'); sys.exit(0)
+if sys.argv[1] == 'dir':
+    personal = '--config' in sys.argv
+    rule = 'personal-host-1' if personal else 'github-pat'
+    enabled = not personal or '[[rules]]' in pathlib.Path(sys.argv[sys.argv.index('--config')+1]).read_text()
+    ignored = set()
+    if '--gitleaks-ignore-path' in sys.argv:
+        folder = pathlib.Path(sys.argv[sys.argv.index('--gitleaks-ignore-path')+1])
+        for name in ('.betterleaksignore','.gitleaksignore'):
+            if (folder/name).exists():
+                ignored = set((folder/name).read_text().splitlines()); break
+    reports = []
+    for path in pathlib.Path(sys.argv[2]).rglob('*'):
+        if not path.is_file(): continue
+        if path.stat().st_mode & 0o077: sys.exit(2)
+        name = path.as_posix()
+        for number,line in enumerate(path.read_text().splitlines(),1):
+            if enabled and 'truenas-example' in line and f'{name}:{rule}:{number}' not in ignored:
+                reports.append(dict(RuleID=rule,File=name,StartLine=number))
+    print(json.dumps(reports)); sys.exit(bool(reports))
 options = next(arg.split('=',1)[1] for arg in sys.argv if arg.startswith('--log-opts='))
 r = subprocess.run(['git', '-C', sys.argv[2], 'log', '-p', '-U0', '--format=commit %H',
                     *shlex.split(options)], capture_output=True, text=True)
