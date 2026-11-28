@@ -175,18 +175,35 @@ def save(path, root, original, rules):
     finally:
         temporary.unlink(missing_ok=True)
     print('Saved personal rules by category:')
-    for category, label in CATEGORIES.items():
-        print(label + ': ' + str(sum(r['id'].startswith('personal-' + category + '-') for r in rules)))
+    show_counts(rules)
     if not rules:
         print('WARNING: no rules; no personal identifiers can be detected.')
 
 
+def show_counts(rules):
+    for category, label in CATEGORIES.items():
+        print(label + ': ' + str(sum(r['id'].startswith('personal-' + category + '-') for r in rules)))
+
+
+def existing_choice(rules, ask):
+    print('Existing personal rules by category:')
+    show_counts(rules)
+    while True:
+        print('[k] Keep these and add more')
+        print('[n] Start new (the existing rules are replaced when you save)')
+        print('[q] Quit without changes')
+        choice = ask('Choice [k/n/q]: ').strip().lower()
+        if choice in ('k', 'n', 'q'):
+            return choice
+
+
 def start_without_rules(path, root, original, ask):
     while True:
-        print('No personal rules file yet.')
+        print('No personal rules file yet.' if original is None else
+              'Personal rules file exists, but has no values yet.')
         print('[a] Add personal values now')
-        print('[b] Go without: save a blank file')
-        print('[q] Quit')
+        print('[b] Go without: save a blank file' if original is None else '[b] Keep it blank')
+        print('[q] Quit' if original is None else '[q] Quit without changes')
         choice = ask('Choice [a/b/q]: ').strip().lower()
         if choice == 'a':
             return True
@@ -194,6 +211,9 @@ def start_without_rules(path, root, original, ask):
             print('File left unchanged.')
             return False
         if choice == 'b':
+            if original is not None:
+                print('File left unchanged.')
+                return False
             print('Going without means:')
             print('- Your name, e-mail address, user name, host names and similar values')
             print('  are NOT checked before commits and pushes.')
@@ -213,16 +233,27 @@ def interview(path, root, *, ask=None, value_input=None, candidates=None):
     path = validate_path(path, root)
     original = read_private(path)
     rules, legacy = existing_rules(original)
-    if original is None and not start_without_rules(path, root, original, ask):
-        return
     if legacy and ask('Convert the legacy literal file to rules? [y/N] ').strip().lower() != 'y':
         print('File left unchanged.')
+        return
+    replaced = None
+    if rules:
+        choice = existing_choice(rules, ask)
+        if choice == 'q':
+            print('File left unchanged.')
+            return
+        if choice == 'n':
+            replaced = len(rules)
+            rules = []
+    elif not start_without_rules(path, root, original, ask):
         return
     offers = (local_candidates if candidates is None else candidates)(root) if ask(
         'Offer locally available values on screen? [y/N] ').strip().lower() == 'y' else {}
     collect(rules, offers, ask, value_input)
     print('Proposed total rule count: ' + str(len(rules)))
-    if ask('Save these rules? [y/N] ').strip().lower() != 'y':
+    save_prompt = ('Save these rules? [y/N] ' if replaced is None else
+                   'Save these rules and replace ' + str(replaced) + ' existing rules? [y/N] ')
+    if ask(save_prompt).strip().lower() != 'y':
         print('File left unchanged.')
         return
     save(path, root, original, rules)

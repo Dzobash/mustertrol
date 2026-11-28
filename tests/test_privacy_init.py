@@ -26,7 +26,7 @@ class HelperTests(unittest.TestCase):
 
     def interview(self, answers, values, candidates=None, *, opening=None):
         if opening is None:
-            opening = ['a'] if not self.path.exists() else []
+            opening = ['a'] if not self.path.exists() or not helper.existing_rules(self.path.read_bytes())[0] else ['k']
         answers, values=iter([*opening, *answers]),iter(values)
         out=io.StringIO();prompts=[]
         def value_input(prompt):
@@ -82,6 +82,87 @@ class HelperTests(unittest.TestCase):
                 self.assertFalse(self.path.parent.exists())
         helper.local_candidates.assert_not_called()
 
+    def seed_rules(self):
+        rules = []
+        helper.enter_value(rules, 'fullname', 'Example Person')
+        helper.enter_value(rules, 'email', 'person@example.com')
+        self.path.parent.mkdir(exist_ok=True)
+        self.path.write_text(helper.render_rules(rules)); self.path.chmod(0o600)
+        return self.path.read_bytes()
+
+    def test_existing_menu_shows_only_counts_and_keep_deduplicates(self):
+        self.seed_rules()
+        output, prompts = self.interview(['invalid', 'k', 'n', 'y'],
+                                        ['Example Person', ''] + ['']*7, opening=[])
+        self.assertIn('Existing personal rules by category:', output)
+        for category, label in helper.CATEGORIES.items():
+            count = 1 if category in ('fullname', 'email') else 0
+            self.assertIn(label + ': ' + str(count), output)
+        self.assertIn('[k] Keep these and add more\n'
+                      '[n] Start new (the existing rules are replaced when you save)\n'
+                      '[q] Quit without changes\n', output)
+        self.assertEqual(prompts[:2], ['Choice [k/n/q]: ']*2)
+        self.assertEqual(prompts[-1], 'Save these rules? [y/N] ')
+        self.assertEqual(len(parse_rules(self.path.read_text())), 2)
+        self.assertNotIn('Example Person', output)
+        self.assertNotIn('person@example.com', output)
+
+    def test_start_new_replaces_only_after_counted_final_confirmation(self):
+        before = self.seed_rules()
+        values = ['Replacement Person', ''] + ['']*7
+        for answer in ('', 'n', 'no', 'anything'):
+            with self.subTest(answer=answer):
+                output, prompts = self.interview(['n', 'n', answer], values, opening=[])
+                self.assertEqual(prompts[-1], 'Save these rules and replace 2 existing rules? [y/N] ')
+                self.assertIn('Proposed total rule count: 1', output)
+                self.assertEqual(self.path.read_bytes(), before)
+        self.interview(['n', 'n', 'y'], values, opening=[])
+        rules = parse_rules(self.path.read_text())
+        self.assertEqual([literal_value(r['regex']) for r in rules], ['Replacement Person'])
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_quit_and_interruption_leave_existing_bytes_and_mode_unchanged(self):
+        before = self.seed_rules()
+        self.interview(['q'], [], opening=[])
+        self.assertEqual(self.path.read_bytes(), before)
+        for interruption in (EOFError, KeyboardInterrupt):
+            # Interrupt at the menu, offer question, first value, or final save.
+            for answers, values in (([], []), (['n'], []), (['n', 'n'], []),
+                                    (['n', 'n'], ['Replacement Person', ''] + ['']*7)):
+                responses, entries = iter(answers), iter(values)
+                def ask(prompt):
+                    try:
+                        return next(responses)
+                    except StopIteration:
+                        raise interruption()
+                def value_input(prompt):
+                    try:
+                        return next(entries)
+                    except StopIteration:
+                        raise interruption()
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(interruption):
+                    helper.interview(self.path, self.root, ask=ask, value_input=value_input,
+                                     candidates=lambda root: {})
+                self.assertEqual(self.path.read_bytes(), before)
+                self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+                self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
+        helper.local_candidates.assert_not_called()
+
+    def test_existing_blank_can_be_kept_or_filled_without_replacement_question(self):
+        self.path.parent.mkdir()
+        self.path.write_text('# synthetic blank rules\nrules = []\n'); self.path.chmod(0o600)
+        before = self.path.read_bytes()
+        output, prompts = self.interview(['b'], [], opening=[])
+        self.assertIn('Personal rules file exists, but has no values yet.', output)
+        self.assertIn('[a] Add personal values now\n[b] Keep it blank\n[q] Quit without changes', output)
+        self.assertEqual(prompts, ['Choice [a/b/q]: '])
+        self.assertEqual(self.path.read_bytes(), before)
+        self.interview(['q'], [], opening=[])
+        self.assertEqual(self.path.read_bytes(), before)
+        _, prompts = self.interview(['a', 'n', 'y'], ['Example Person', ''] + ['']*7, opening=[])
+        self.assertEqual(prompts[-1], 'Save these rules? [y/N] ')
+        self.assertEqual(len(parse_rules(self.path.read_text())), 1)
+
     def test_visible_local_offers_multiple_values_and_counts_only_summary(self):
         candidates=lambda root:{'email':[('Git e-mail address','person@example.com')],
                                 'host':[('host name','truenas-example')]}
@@ -113,9 +194,9 @@ class HelperTests(unittest.TestCase):
     def test_legacy_conversion_is_explicit_and_preserves_literal_meaning(self):
         self.path.parent.mkdir();self.path.write_text('# Legacy\nexample-user\ntruenas-example\nperson@example.com\n')
         self.path.chmod(0o600);before=self.path.read_bytes()
-        self.interview(['n'],[])
+        self.interview(['n'],[], opening=[])
         self.assertEqual(self.path.read_bytes(),before)
-        self.interview(['y','n','y'],['']*8)
+        self.interview(['y','k','n','y'],['']*8, opening=[])
         rules=parse_rules(self.path.read_text())
         self.assertEqual([literal_value(r['regex']) for r in rules],['example-user','truenas-example','person@example.com'])
         self.assertTrue(all(r['id'].startswith('personal-other-') for r in rules))
