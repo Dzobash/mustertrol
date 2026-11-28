@@ -284,6 +284,32 @@ class HelperTests(unittest.TestCase):
         for text in ('shows the values', 'private place', 'screen share or recording', 'other people'):
             self.assertIn(text, out.getvalue())
 
+    def test_first_changed_file_check_runs_before_creating_a_temporary(self):
+        self.seed_rules();original=self.path.read_bytes()
+        self.path.write_text('# synthetic concurrent update\n')
+        with patch.object(helper.tempfile,'mkstemp',wraps=helper.tempfile.mkstemp) as temporary:
+            with self.assertRaisesRegex(ValueError,'changed during the interview'):
+                helper.save(self.path,self.root,original,[])
+            temporary.assert_not_called()
+        self.assertEqual(self.path.read_text(),'# synthetic concurrent update\n')
+
+    def test_replacing_one_rule_uses_singular_for_blank_and_nonblank_drafts(self):
+        self.path.parent.mkdir();rules=[];helper.enter_value(rules,'fullname','Example Person')
+        self.path.write_text(helper.render_rules(rules));self.path.chmod(0o600)
+        before=self.path.read_bytes()
+        for blank in (False,True):
+            values=['']*8 if blank else ['New Person','']+['']*7
+            _,prompts=self.interview(['n','n','n'],values,opening=[])
+            expected=('Save a blank file, replace 1 existing rule and go without? [y/N] ' if blank else
+                      'Save these rules and replace 1 existing rule? [y/N] ')
+            self.assertEqual(prompts[-1],expected)
+            self.assertEqual(self.path.read_bytes(),before)
+
+    def test_typing_an_existing_value_in_another_case_keeps_one_rule(self):
+        self.seed_rules()
+        self.interview(['k','n','y'],['EXAMPLE PERSON','']+['']*7,opening=[])
+        self.assertEqual(len(parse_rules(self.path.read_text())),2)
+
     def test_second_changed_file_check_preserves_late_update_and_removes_temporary(self):
         self.path.parent.mkdir()
         self.path.write_text('rules = []\n'); self.path.chmod(0o600)

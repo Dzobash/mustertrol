@@ -29,6 +29,15 @@ class PersonalRuleTests(unittest.TestCase):
         self.assertNotIn('truenas-example', rules[-1]['description'])
         self.assertEqual(parse_rules('# Empty\n' + render_rules([])), [])
 
+    def test_case_variants_are_duplicates_without_expanding_unicode_literals(self):
+        for original,variant in (('Example-User','EXAMPLE-USER'),('Änne Beispiel','ÄNNE BEISPIEL'),
+                                  ('Σ','ς'),('ß','ẞ')):
+            rules=[];self.assertTrue(add_value(rules,'username',original))
+            self.assertFalse(add_value(rules,'username',variant))
+            self.assertEqual(len(rules),1)
+        rules=[];add_value(rules,'username','ß')
+        self.assertTrue(add_value(rules,'username','SS'))
+
     def test_extra_rule_fields_cannot_weaken_personal_matching(self):
         rules = []
         add_value(rules, 'username', 'example-user')
