@@ -13,6 +13,8 @@ from privacy_rules import parse_rules, render_rules
 from scanner import scan_files
 
 ROOT = Path(__file__).resolve().parents[1]
+BLANK_WARNING = ('WARNING: Personal data is not checked: the rules file is blank. '
+                 'Run make privacy-init to add values.')
 
 
 def pattern_path():
@@ -83,7 +85,7 @@ def load_rules(path, root):
         except UnicodeError:
             raise ValueError('tier 2 NOT RUN: personal rules must be UTF-8') from None
     if not rules:
-        print("WARNING: tier-2 file is empty; no personal identifiers can be detected.")
+        print(BLANK_WARNING)
     return render_rules(rules)
 
 

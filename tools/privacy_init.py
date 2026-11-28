@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from privacy import ROOT, pattern_path, validate_external
+from privacy import BLANK_WARNING, ROOT, pattern_path, validate_external
 from privacy_rules import CATEGORIES, add_value, literal_regex, parse_rules, render_rules
 
 
@@ -177,7 +177,7 @@ def save(path, root, original, rules):
     print('Saved personal rules by category:')
     show_counts(rules)
     if not rules:
-        print('WARNING: no rules; no personal identifiers can be detected.')
+        print(BLANK_WARNING)
 
 
 def show_counts(rules):
@@ -212,6 +212,7 @@ def start_without_rules(path, root, original, ask):
             return False
         if choice == 'b':
             if original is not None:
+                print(BLANK_WARNING)
                 print('File left unchanged.')
                 return False
             print('Going without means:')

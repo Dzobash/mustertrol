@@ -177,7 +177,7 @@ def run_sample(base, name, answers, extra_path=None):
     if hooks.stdout.strip() != '.githooks':
         raise ValueError('sample hook path differs')
     results = [command(repo, env, ['make', 'check']) for _ in range(2)]
-    if any('WARNING: tier-2 file is empty' not in r.stdout for r in results):
+    if any('WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.' not in r.stdout for r in results):
         raise ValueError('unfilled patterns did not warn every run')
     if patterns.read_bytes() != starter:
         raise ValueError('starter was overwritten')

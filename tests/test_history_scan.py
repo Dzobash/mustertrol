@@ -69,6 +69,35 @@ class HistoryTests(unittest.TestCase):
                     history.scan_history()
                 run.assert_not_called()
 
+    def test_blank_rules_warn_every_history_run_and_missing_rules_stop_before_scanner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory); root = base/'repo'; root.mkdir()
+            patterns = base/'synthetic.toml'
+            env = dict(os.environ, PROJECT_PRIVACY_FILE=str(patterns),
+                       GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+            subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root, env=env,
+                           check=True, capture_output=True)
+            subprocess.run(['git', '-c', 'user.name=Example Agent',
+                            '-c', 'user.email=person@example.com', 'commit', '--allow-empty',
+                            '-m', 'test: synthetic history'], cwd=root, env=env, check=True, capture_output=True)
+            with patch.dict(os.environ, env), patch.object(history, 'run_scan') as run:
+                with self.assertRaises(ValueError) as raised:
+                    history.scan_history(root)
+                self.assertEqual(str(raised.exception),
+                                 'tier 2 NOT RUN: external pattern file missing; run make privacy-init')
+                run.assert_not_called()
+                for content in ('', '# synthetic blank rules\n', 'rules = []\n'):
+                    patterns.write_text(content); patterns.chmod(0o600)
+                    for _ in range(2):
+                        output = io.StringIO()
+                        with contextlib.redirect_stdout(output):
+                            history.scan_history(root)
+                        self.assertIn('WARNING: Personal data is not checked: the rules file is blank. '
+                                      'Run make privacy-init to add values.', output.getvalue())
+                        self.assertIn('PASS: history secrets and personal identifiers', output.getvalue())
+                        self.assertNotIn('FAIL', output.getvalue())
+                self.assertEqual(run.call_count, 12)
+
     def test_real_hook_path_distinguishes_missing_scanner_from_findings(self):
         import json
         import shutil

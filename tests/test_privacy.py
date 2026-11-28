@@ -36,8 +36,11 @@ class PrivacyTests(unittest.TestCase):
         self.config = {"visibility": "public", "tier3_files": []}
 
     def test_missing_fails(self):
-        with self.assertRaisesRegex(ValueError, "NOT RUN"):
+        with self.assertRaises(ValueError) as raised:
             scan(self.root, self.patterns, [self.file], self.config)
+        self.assertEqual(str(raised.exception),
+                         "tier 2 NOT RUN: external pattern file missing; run make privacy-init")
+        self.scanner.assert_not_called()
 
     def test_empty_warns_each_run(self):
         self.patterns.touch(mode=0o600)
@@ -45,7 +48,7 @@ class PrivacyTests(unittest.TestCase):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 scan(self.root, self.patterns, [self.file], self.config)
-            self.assertIn("WARNING: tier-2 file is empty", output.getvalue())
+            self.assertIn("WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.", output.getvalue())
 
     def test_personal_rules_are_passed_separately_after_upstream(self):
         rules = []
@@ -79,7 +82,7 @@ class PrivacyTests(unittest.TestCase):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 scan(self.root, fresh, [self.file], self.config)
-            self.assertIn("WARNING: tier-2 file is empty", output.getvalue())
+            self.assertIn("WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.", output.getvalue())
 
     def test_patterns_reject_repos_other_repos_and_symlinks(self):
         with self.assertRaises(ValueError):

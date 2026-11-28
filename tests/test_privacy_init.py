@@ -182,7 +182,7 @@ class HelperTests(unittest.TestCase):
 
     def test_skip_every_category_warns_then_append_without_losing_rules(self):
         output,_=self.interview(['n','y'],['']*8)
-        self.assertIn('WARNING: no rules',output)
+        self.assertIn('WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.',output)
         self.assertEqual(parse_rules(self.path.read_text()),[])
         self.interview(['n','y'],['','example-user','']+['']*6)
         original=parse_rules(self.path.read_text())
