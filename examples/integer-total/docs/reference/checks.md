@@ -21,7 +21,12 @@ or skips that category. C0, DEL and C1 controls are refused before displaying
 local offers or saving typed values. The closing summary shows only categories
 and counts.
 
-The helper creates a file, adds values or explicitly converts a legacy
+Choose personal values or confirm a blank file: going without leaves names and
+similar identifiers unchecked; passwords, tokens and infrastructure checks remain.
+For existing rules, choose keep and add or start new, with replacement only after
+the final save confirmation; existing blank rules can be kept blank.
+
+The helper creates a file or explicitly converts a legacy
 one-literal-per-line file. Converted values use the Other category. It shows
 the count and asks before saving. It refuses repository paths, symlinks,
 nonregular or insecure existing files and changes made during the interview.

@@ -96,8 +96,11 @@ Check each diff for private data before commit and push. Only the scanner and
 user-run helper may read the external personal-rules file. Agents never open,
 create, fill, convert it or run the helper. The user runs `make privacy-init`
 in a private real terminal: input and local offers are visible; the summary
-contains only counts. It adds rules or converts legacy literals. Missing rules
-fail closed; empty rules warn every run. Never pass `--trust-local-git-config`.
+contains only counts. Choose personal values or confirm a blank file, leaving
+identifiers unchecked while secret and infrastructure checks remain. Existing
+rules can be kept and extended or replaced after final confirmation, with explicit
+legacy conversion. Missing rules fail closed; blank rules warn every run.
+Never pass `--trust-local-git-config`.
 Never relax tiers for private repositories. Tier 3 warns on private and blocks
 on public
 outside exact files authorized by an accepted ADR. Preserve the structure of

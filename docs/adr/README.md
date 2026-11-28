@@ -41,5 +41,6 @@ date. Sources in this directory record what was checked, not live capability.
 - [0033: Resolve the round-2i maintenance flag before pinning](0033-betterleaks-round-2i-maintenance-stop.md) — Resolved by 0034; historical maintenance stop
 - [0034: Update Betterleaks and isolate personal rules](0034-betterleaks-v1-10-1-and-personal-rules.md) — Personal ignore-file handling superseded by 0035; other decisions retained
 - [0035: Keep secret suppressions out of personal scans](0035-personal-scans-ignore-secret-suppressions.md) — Mirror and personal-ignore handling superseded by 0037; other decisions retained
-- [0036: Show privacy values in a user-only terminal interview](0036-visible-user-privacy-interview.md) — Accepted
+- [0036: Show privacy values in a user-only terminal interview](0036-visible-user-privacy-interview.md) — Interview choices extended by 0038; other decisions retained
 - [0037: Scan personal history directly and reserve personal ignore IDs](0037-direct-personal-history-and-ignore-entries.md) — Accepted
+- [0038: Choose personal values or blank rules inside the helper](0038-explicit-helper-rule-choices.md) — Accepted

@@ -19,9 +19,11 @@ Run `python3 tools/project_checks.py` to check the CPython 3.14 release line,
 syntax and program tests. Run `make check` for the complete repository gate,
 including privacy and secret scanning. First supply your external personal-pattern
 file and obtain the pinned scanner using the [checks guide](docs/reference/checks.md).
-Run `make privacy-init` yourself to create/add personal rules or convert a
-legacy literal file. The helper shows values in a private real terminal and
-requires Enter after its privacy notice; agents never run it. Use
+Run `make privacy-init` yourself to add personal values or confirm a blank file,
+leaving identifiers unchecked while secrets and infrastructure are still checked.
+Existing rules can be kept and extended or replaced after final confirmation;
+legacy conversion is explicit. The helper shows values in a private real terminal
+and requires Enter after its privacy notice; agents never run it. Use
 `make history-scan` for both tiers over complete local history; the hook runs
 it before the first branch push. The check never downloads tools.
 Use `make setup` only in a separate Git copy

@@ -157,7 +157,8 @@ Show the plan as three short lists, one line per item:
     as JSON; not applicable if this project produces nothing that runs.
   - Decisions: one short record per decision in `docs/adr/`.
   - One check command: `make check` runs the same gate locally, in hooks and CI.
-  - Privacy: check secrets, personal identifiers and infrastructure details.
+  - Privacy: check secrets, personal identifiers and infrastructure details;
+    the helper can leave the personal part blank.
   - Independent review: someone other than the author reviews an exact commit.
   - Dependencies: pin tools and check their maintenance before adopting them.
   - Honest results: an unavailable check is NOT RUN, never passed.
@@ -269,13 +270,16 @@ files alone do not prove enforcement.
 Initialize Git and the chosen task branch in the new repository. Run
 `make check`; a missing external personal-pattern file must stop it. Ask the
 user to choose the external location, set `PROJECT_PRIVACY_FILE` locally and
-run `make privacy-init` themselves. It shows typed values and offered local
-Git name/e-mail, login, home and host values. It starts with a notice and waits
+run `make privacy-init` themselves. They can add personal values or confirm a
+blank file: going without leaves names and similar identifiers unchecked, while
+passwords, tokens and infrastructure checks remain. It shows typed values and
+offered local Git name/e-mail, login, home and host values. It starts with a notice and waits
 for Enter: run once in private, not during screen sharing or recording or
 where others can see. Both input and output must be real terminals; pipes
 and redirected output are refused. The user can accept, skip or add any
 number of values per category.
-An empty answer ends that category. It can add to an existing rules file or
+An empty answer ends that category. For existing rules, choose to keep and add
+or start new; replacement waits for the final save confirmation. It can
 explicitly convert a legacy literal file. The closing summary prints only
 categories and counts; nobody needs to write regexes. Agents never run it, open, fill or
 convert the real file. It rejects repository/symlink paths and insecure files,

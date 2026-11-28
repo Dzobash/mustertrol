@@ -20,8 +20,10 @@ No host installs are authorized.
 
 Missing external rules stop the gate before scanners and downstream checks;
 missing/mismatched scanners are NOT RUN and failure. Empty rules warn each
-run. Separate unit and scanner-double results must be labelled; they do not
-prove real detection. Tests and sample assembly never run the interactive
+run and name `make privacy-init` as the remedy. The helper offers values or a
+confirmed blank file, and keep/add or start-new choices for existing rules; see
+[ADR 0038](../adr/0038-explicit-helper-rule-choices.md). Separate unit and
+scanner-double results must be labelled; they do not prove real detection. Tests and sample assembly never run the interactive
 helper: they supply synthetic fixtures directly. Helper tests simulate a user
 with synthetic candidates and a temporary home.
 
