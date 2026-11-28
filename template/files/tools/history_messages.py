@@ -1,5 +1,7 @@
 """PRIV-001: scan only message bodies in private scratch files, never Git identities."""
+import json
 import os
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -7,6 +9,7 @@ from pathlib import Path
 from scanner import (check_personal_ignores, command, environment, executable, findings,
                      history_log_options, object_id)
 
+PADDING = b' ' * 511 + b'\n'
 MAX_OBJECT_BYTES = 8 * 1024 * 1024
 
 
@@ -80,6 +83,54 @@ def message_body(root, kind, oid):
     return body
 
 
+def translated_ignores(root, destination, index):
+    # Match upstream's preferred basename, but never write into the repository.
+    content = ''
+    for basename in ('.betterleaksignore', '.gitleaksignore'):
+        try:
+            fd = os.open(root/basename, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except FileNotFoundError:
+            continue
+        with os.fdopen(fd) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError('history messages NOT RUN: ignore file unavailable or not regular')
+            try:
+                content = stream.read()
+            except UnicodeError:
+                raise ValueError('history messages NOT RUN: ignore file cannot be parsed safely') from None
+        break
+    translated = []
+    for entry in content.splitlines():
+        fields = entry.strip().split(':')
+        if (len(fields) == 3 and fields[0].replace('\\','/') in index
+                and fields[2].isascii() and fields[2].isdigit() and int(fields[2]) >= 1):
+            fields[2] = str(int(fields[2])+1)
+            entry = ':'.join(fields)
+        translated.append(entry)
+    fd = os.open(destination, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
+    with os.fdopen(fd,'w') as stream:
+        stream.write('\n'.join(translated)+'\n')
+    return destination
+
+
+def unpad_report(result, tier):
+    try:
+        report = json.loads(result.stdout)
+        if not isinstance(report, list):
+            raise ValueError
+        for item in report:
+            for field in ('StartLine', 'EndLine'):
+                if field == 'EndLine' and field not in item:
+                    continue
+                line = item[field]
+                if type(line) is not int or line <= 1:
+                    raise ValueError
+                item[field] = line-1
+    except (ValueError, TypeError, KeyError):
+        raise ValueError(f'tier {tier} NOT RUN: scanner execution or report error (diagnostics withheld)') from None
+    return subprocess.CompletedProcess(result.args, result.returncode, json.dumps(report), result.stderr)
+
+
 def scan(root, scopes, updates, personal_config):
     with tempfile.TemporaryDirectory(prefix='history-messages-') as directory:
         scratch = Path(directory)
@@ -91,7 +142,7 @@ def scan(root, scopes, updates, personal_config):
             path = target/name; path.parent.mkdir(mode=0o700, exist_ok=True)
             fd = os.open(path, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
             with os.fdopen(fd,'wb') as stream:
-                stream.write(body)
+                stream.write(PADDING+body)
             index[name] = (kind, oid, max(1,body.count(b'\n') + int(not body.endswith(b'\n'))))
         failures = []
         for tier, rules in ((1,None),(2,personal_config)):
@@ -107,9 +158,9 @@ def scan(root, scopes, updates, personal_config):
                     config = None
                 args = command(executable(root,tier=tier), '.', personal_config=config)
                 if rules is None:
-                    args += ['--gitleaks-ignore-path',str(root)]
+                    args += ['--gitleaks-ignore-path',str(translated_ignores(root,scratch/'secret.ignore',index))]
                 result = subprocess.run(args,cwd=target,env=environment(),capture_output=True)
-                findings(result,target,tier,messages=index)
+                findings(unpad_report(result,tier),target,tier,messages=index)
                 print(f'PASS: tier {tier} commit and tag message bodies')
             except OSError:
                 failures.append(f'tier {tier} messages NOT RUN: required file or command unavailable')
