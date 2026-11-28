@@ -50,4 +50,5 @@ class HistoryRepository:
         self.git('switch', 'sample-task')
         self.git('merge', '--no-ff', 'side', '-m', 'test: merge synthetic side branch',
                  '-m', 'Co-Authored-By: GPT-6.1-Sol <person@example.com>')
+        self.git('branch', '-D', 'side')
         return introduced
