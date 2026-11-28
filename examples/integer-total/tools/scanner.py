@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import re
+import stat
 import shutil
 import subprocess
 import sys
@@ -127,7 +128,7 @@ def command(tool, target, *, personal_config=None, history=False):
     return args
 
 
-def findings(result, target, tier, filenames=None):
+def findings(result, target, tier):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -147,8 +148,7 @@ def findings(result, target, tier, filenames=None):
                 path = path.relative_to(target)
             if not path.parts or '..' in path.parts:
                 raise ValueError
-            name = path.as_posix()
-            safe.append((rule, (filenames or {}).get(name, name), line))
+            safe.append((rule, path.as_posix(), line))
     except (ValueError, TypeError, KeyError):
         raise ValueError(f'tier {tier} FAIL: scanner execution or report error (diagnostics withheld)') from None
     for rule, name, line in safe:
@@ -157,30 +157,58 @@ def findings(result, target, tier, filenames=None):
         raise ValueError(f'tier {tier} FAIL: scanner reported {len(safe)} finding(s)')
 
 
-IGNORE_FILES = {'.betterleaksignore', '.gitleaksignore'}
+IGNORE_FILES = ('.betterleaksignore', '.gitleaksignore')
 
 
-def copy_scan_files(source, files, destination, *, personal=False):
-    filenames = {}
+def check_personal_ignores(directory):
+    # v1.10.1 AddGitleaksIgnore trims whole lines and splits on ':'. Its ignore()
+    # compares both global and commit fingerprints, including the exact rule ID.
+    # Inspect both names, even when upstream would prefer the first. For unusual
+    # field counts/spacing, reject any personal-rule token rather than infer safety.
+    for name in IGNORE_FILES:
+        try:
+            fd = os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise ValueError(f'tier 2 NOT RUN: ignore file unavailable or not regular ({name})') from None
+        try:
+            regular = stat.S_ISREG(os.fstat(fd).st_mode)
+        except OSError:
+            os.close(fd)
+            raise ValueError(f'tier 2 NOT RUN: ignore file unavailable or not regular ({name})') from None
+        if not regular:
+            os.close(fd)
+            raise ValueError(f'tier 2 NOT RUN: ignore file unavailable or not regular ({name})')
+        with os.fdopen(fd, 'rb') as stream:
+            try:
+                for number, raw in enumerate(stream, 1):
+                    line = raw.decode('utf-8').strip()
+                    if not line or line.startswith('#'):
+                        continue
+                    if any(re.fullmatch(r'personal-[a-z][a-z0-9_-]*-[0-9]+', part.strip())
+                           for part in line.split(':')):
+                        raise ValueError('tier 2 FAIL: personal findings cannot be dismissed with an ignore file '
+                                         f'({name}:{number})')
+            except UnicodeError:
+                raise ValueError(f'tier 2 NOT RUN: ignore file cannot be parsed safely ({name}:{number})') from None
+            except OSError:
+                raise ValueError(f'tier 2 NOT RUN: ignore file unavailable or not regular ({name})') from None
+
+
+def copy_scan_files(source, files, destination):
     for path in files:
         if path.is_symlink() or not path.is_file():
             raise ValueError('scanner input must be a regular file without symlinks')
-        relative = path.relative_to(source)
-        dest = destination / relative
-        if personal and relative.as_posix() in IGNORE_FILES:
-            # Still scan the bytes, but never expose the name as scanner metadata.
-            fd, name = tempfile.mkstemp(prefix='personal-content-', suffix='.txt', dir=destination)
-            os.close(fd)
-            dest = Path(name)
-            filenames[dest.name] = relative.as_posix()
-        else:
-            dest.parent.mkdir(parents=True, exist_ok=True)
+        dest = destination / path.relative_to(source)
+        dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, dest)
-    return filenames
 
 
-def _run_scan(root, target, *, personal_config=None, history=False, filenames=None):
+def _run_scan(root, target, *, personal_config=None, history=False):
     tier = 2 if personal_config is not None else 1
+    if personal_config is not None:
+        check_personal_ignores(target)
     tool = executable(root, tier=tier)
     with tempfile.TemporaryDirectory(prefix="scanner-config-") as scratch:
         config = None
@@ -189,12 +217,14 @@ def _run_scan(root, target, *, personal_config=None, history=False, filenames=No
             fd = os.open(config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, 'w') as stream:
                 stream.write(personal_config)
+        if personal_config is not None:
+            check_personal_ignores(Path(scratch))  # Default ignore-path is the process cwd.
         try:
             result = subprocess.run(command(tool, target, personal_config=config, history=history),
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
-        findings(result, target, tier, filenames)
+        findings(result, target, tier)
     scope = 'Git history (--all --full-history)' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
@@ -206,30 +236,19 @@ def run_scan(root, target, *, personal_config=None, history=False):
         with tempfile.TemporaryDirectory(prefix='personal-worktree-') as directory:
             clean = Path(directory)
             files = [p for p in target.rglob('*') if p.is_file() or p.is_symlink()]
-            filenames = copy_scan_files(target, files, clean, personal=True)
-            return _run_scan(root, clean, personal_config=personal_config, filenames=filenames)
-    # Local mirror preserves all refs and commit IDs, without checkout/ignore files.
-    # Disable non-file transports and ambient Git config; never copy target config.
-    with tempfile.TemporaryDirectory(prefix='personal-history-') as directory:
-        clean = Path(directory) / 'history.git'
-        env = dict(environment(), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
-                   GIT_TERMINAL_PROMPT='0')
-        args = ['git', '-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always',
-                'clone', '--mirror', '--no-local', '--no-hardlinks', '--', str(target.resolve()), str(clean)]
-        try:
-            result = subprocess.run(args, cwd=directory, env=env, capture_output=True)
-        except OSError:
-            raise ValueError('tier 2 NOT RUN: isolated local history copy unavailable') from None
-        if result.returncode:
-            raise ValueError('tier 2 NOT RUN: isolated local history copy failed (diagnostics withheld)')
-        return _run_scan(root, clean, personal_config=personal_config, history=True)
+            check_personal_ignores(target)
+            copy_scan_files(target, files, clean)
+            return _run_scan(root, clean, personal_config=personal_config)
+    return _run_scan(root, target, personal_config=personal_config, history=True)
 
 
 def scan_files(root, files, *, personal_config=None):
+    if personal_config is not None:
+        check_personal_ignores(root)
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
-        filenames = copy_scan_files(root, files, target, personal=personal_config is not None)
-        _run_scan(root, target, personal_config=personal_config, filenames=filenames)
+        copy_scan_files(root, files, target)
+        _run_scan(root, target, personal_config=personal_config)
 
 
 def main(argv=None):

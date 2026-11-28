@@ -42,11 +42,15 @@ Run 2 explicitly selects only personal rules, so it cannot inherit upstream's
 placeholder filter. Both run even when the first reports findings. Each finding
 prints its tier, rule ID, file and line only. JSON reports go to captured stdout;
 no report file is written to disk. Scanner diagnostics and source lines are
-withheld, including on errors. Personal scans do not honor `.betterleaksignore`
-or `.gitleaksignore`: their worktree contents are scanned under neutral names,
-with original names restored in findings. Personal history uses a temporary
-local mirror without a checkout or ignore metadata. Inline allow comments
-cannot suppress personal findings either. Tier 3 keeps its infrastructure heuristics:
+withheld, including on errors. Before personal scans, both `.betterleaksignore`
+and `.gitleaksignore` are checked: an entry naming a `personal-<category>-<number>`
+rule fails with the ignore filename and physical line only. Secret-rule entries
+are left alone. Nonregular, symlinked, unreadable or invalid-UTF-8 ignore files
+fail closed; blank/comment lines remain comments. Ambiguous entries are checked
+conservatively for personal rule IDs. Ignore-file contents are scanned too.
+Personal history scans the repository directly, including the same local refs
+and worktree HEADs as the secret run. Inline allow comments cannot suppress
+personal findings either. Tier 3 keeps its infrastructure heuristics:
 public blocks and private warns outside the exact accepted ADR paths.
 
 For a false secret finding in the worktree, review it first, then use a

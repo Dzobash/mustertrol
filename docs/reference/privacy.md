@@ -43,9 +43,12 @@ Empty rules warn every time; they protect no personal identifiers. Neither
 visibility relaxes personal-data checks. Scanner JSON stays in memory; each
 finding prints only tier, rule ID, repository file and line. Source context
 and scanner error output are never relayed. No report file is created on disk.
-Personal scans scan ignore-file contents under neutral worktree names and use
-a temporary local mirror for history. They never honor repository ignore
-metadata or inline allow comments. Secret suppressions keep upstream behavior.
+Personal scans first validate both ignore filenames, rejecting entries in the
+personal-rule namespace and unsafe file types. Messages contain only a fixed
+reason, basename and physical line. Secret entries keep upstream behavior.
+Ignore-file contents remain covered. History scans the repository directly,
+without a mirror; inline allow comments cannot suppress personal findings.
+See [ADR 0037](../adr/0037-direct-personal-history-and-ignore-entries.md).
 
 `make history-scan` runs both tiers over all reachable local refs and fails on
 unborn or shallow history. The consumer hook calls it for the first branch

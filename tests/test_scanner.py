@@ -243,9 +243,13 @@ import json, pathlib, subprocess, sys
 if sys.argv[1:] == ['--version']:
     print('betterleaks version 1.10.0'); sys.exit(0)
 mode, target = sys.argv[1], pathlib.Path(sys.argv[2])
-# Model upstream's independent ignore-file loading, not just regex matching.
-if any((target / name).exists() for name in ('.betterleaksignore', '.gitleaksignore')):
-    print('[]'); sys.exit(0)
+# Model exact fingerprint matching, including rule ID, for these synthetic fixtures.
+ignored = set()
+for name in ('.betterleaksignore', '.gitleaksignore'):
+    if (target/name).exists():
+        ignored = {line.strip() for line in (target/name).read_text().splitlines() if not line.strip().startswith('#')}
+        break
+rule = 'personal-username-1' if '--config' in sys.argv else 'github-pat'
 reports = []
 if mode == 'git':
     data = subprocess.run(['git', '-C', str(target), 'log', '--all', '-p'], capture_output=True, check=True).stdout
@@ -253,8 +257,8 @@ if mode == 'git':
 else:
     entries = [(p.relative_to(target).as_posix(), p.read_bytes()) for p in target.rglob('*') if p.is_file()]
 for name, data in entries:
-    if b'example-user' in data:
-        reports.append(dict(RuleID='personal-username-1', File=name, StartLine=1,
+    if b'example-user' in data and f'{name}:{rule}:1' not in ignored:
+        reports.append(dict(RuleID=rule, File=name, StartLine=1,
                             Line='example-user source must be withheld'))
 print(json.dumps(reports)); sys.exit(bool(reports))
 """)
@@ -266,7 +270,7 @@ print(json.dumps(reports)); sys.exit(bool(reports))
         sample.write_text('example-user\n')
         for name in ('.betterleaksignore', '.gitleaksignore'):
             ignore = self.root / name
-            ignore.write_text('sample.txt:personal-username-1:1\n')
+            ignore.write_text('sample.txt:github-pat:1\n')
             with contextlib.redirect_stdout(io.StringIO()):
                 scanner.scan_files(self.root, [sample, ignore])  # Secret behavior still honors metadata.
             output = io.StringIO()
@@ -286,7 +290,7 @@ print(json.dumps(reports)); sys.exit(bool(reports))
             ignore.unlink()
             sample.write_text('example-user\n')
 
-    def test_personal_history_mirror_preserves_refs_without_ignore_metadata(self):
+    def test_personal_history_reads_hidden_refs_directly(self):
         import subprocess
         self.scanner_double()
         env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
@@ -299,17 +303,38 @@ print(json.dumps(reports)); sys.exit(bool(reports))
         git('switch', '-c', 'unmerged-task')
         sample.write_text('example-user\n'); git('add', 'sample.txt'); git('commit', '-m', 'test: synthetic branch')
         git('update-ref', 'refs/synthetic/check', 'HEAD')
+        git('config', '--local', 'uploadpack.hideRefs', 'refs/synthetic')
         git('switch', 'sample-task'); git('branch', '-D', 'unmerged-task')
         for name in ('.betterleaksignore', '.gitleaksignore'):
-            ignore = self.root / name; ignore.write_text('sample.txt:personal-username-1:1\n')
+            ignore = self.root / name; ignore.write_text('sample.txt:github-pat:1\n')
             before = git('status', '--porcelain').stdout
             output = io.StringIO()
             with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
                 scanner.run_scan(self.root, self.root, personal_config='synthetic config', history=True)
             self.assertIn('personal-username-1 "sample.txt":1', output.getvalue())
             self.assertEqual(git('status', '--porcelain').stdout, before)
-            self.assertEqual(ignore.read_text(), 'sample.txt:personal-username-1:1\n')
+            self.assertEqual(ignore.read_text(), 'sample.txt:github-pat:1\n')
             ignore.unlink()
+
+    def test_personal_history_reads_other_worktree_detached_head(self):
+        import subprocess
+        self.scanner_double()
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        def git(*args):
+            return subprocess.run(['git', '-c', 'user.name=Example Agent', '-c', 'user.email=person@example.com',
+                                   *args], cwd=self.root, env=env, check=True, capture_output=True).stdout
+        git('init', '-b', 'sample-task')
+        sample = self.root/'sample.txt'; sample.write_text('safe\n')
+        git('add', 'sample.txt'); git('commit', '-m', 'test: safe base')
+        git('switch', '-c', 'temporary-task')
+        sample.write_text('example-user\n'); git('add', 'sample.txt'); git('commit', '-m', 'test: detached fixture')
+        sha = git('rev-parse', 'HEAD').decode().strip()
+        git('worktree', 'add', '--detach', str(self.root/'linked'), sha)
+        git('switch', 'sample-task'); git('branch', '-D', 'temporary-task')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+            scanner.run_scan(self.root,self.root,personal_config='synthetic config',history=True)
+        self.assertIn('personal-username-1 "sample.txt":1',output.getvalue())
 
     def test_fixed_scanner_and_pin_match_development_copy(self):
         root = Path(__file__).resolve().parents[1]
