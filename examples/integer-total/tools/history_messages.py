@@ -30,46 +30,84 @@ def ids(data):
     return values
 
 
-def message_objects(root, scopes, updates):
+class GitObjects:
+    """One isolated reader; ask for size/type before requesting any object body."""
+    def __init__(self, root):
+        self.process = subprocess.Popen(['git','cat-file','--batch-command'], cwd=root,
+                                        env=environment(), stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, traceback):
+        # Kill on refusal: do not drain a body whose declared size was rejected.
+        if kind is not None:
+            self.process.kill()
+        self.process.stdin.close()
+        self.process.stdout.close()
+        status = self.process.wait()
+        if kind is None and status:
+            raise ValueError('history messages NOT RUN: Git batch reader failed')
+
+    def header(self, action, oid):
+        if not object_id(oid):
+            raise ValueError('history messages NOT RUN: invalid object ID')
+        try:
+            self.process.stdin.write(action+b' '+oid.encode('ascii')+b'\n')
+            self.process.stdin.flush()
+            fields = self.process.stdout.readline(160).split()
+        except OSError:
+            raise ValueError('history messages NOT RUN: Git batch reader failed') from None
+        if (len(fields) != 3 or fields[0] != oid.encode('ascii')
+                or fields[1] not in (b'commit',b'tag',b'blob',b'tree') or not fields[2].isdigit()):
+            raise ValueError('history messages NOT RUN: Git object or batch command unavailable')
+        return fields[1].decode('ascii'), int(fields[2])
+
+    def info(self, oid):
+        return self.header(b'info',oid)
+
+    def read(self, kind, oid, metadata=None):
+        actual, size = metadata if metadata is not None else self.info(oid)
+        if size > MAX_OBJECT_BYTES:
+            raise ValueError('history messages NOT RUN: Git message object exceeds supported size')
+        if actual != kind or kind not in ('commit','tag'):
+            raise ValueError('history messages NOT RUN: invalid Git message object type')
+        if self.header(b'contents',oid) != (actual,size):
+            raise ValueError('history messages NOT RUN: inconsistent Git object metadata')
+        raw = self.process.stdout.read(size)
+        if len(raw) != size or self.process.stdout.read(1) != b'\n' or b'\n\n' not in raw:
+            raise ValueError('history messages NOT RUN: invalid Git message object')
+        return raw
+
+
+def message_objects(root, scopes, updates, objects):
     commits = set()
     for scope in scopes:
         history_log_options(scope)  # Validate every revision before Git sees it.
         commits.update(ids(git(root, 'rev-list', *(('--all',) if scope is None else scope), '--')))
     for oid in sorted(commits):
-        yield 'commit', oid
-    # Creation scans include every local tag, not only refs/tags; updates include
-    # the actual pushed objects. Follow tag-of-tag chains without scanning headers.
+        yield 'commit', oid, objects.read('commit',oid)
     candidates = [local for local, remote in updates] if updates is not None else []
     if updates is None or any(set(remote) == {'0'} for local, remote in updates):
         candidates += ids(git(root, 'for-each-ref', '--format=%(objectname)'))
-    seen = set()
+    seen = set(commits)
     for candidate in candidates:
         while candidate not in seen:
-            if not object_id(candidate):
-                raise ValueError('history messages NOT RUN: invalid tag object ID')
             seen.add(candidate)
-            kind = git(root, 'cat-file', '-t', candidate).strip()
-            if kind != b'tag':
+            metadata = objects.info(candidate)
+            if metadata[0] != 'tag':
                 break
-            header, _body = raw_object(root, 'tag', candidate).split(b'\n\n', 1)
+            raw = objects.read('tag',candidate,metadata)
+            header, _body = raw.split(b'\n\n',1)
             targets = [line[7:] for line in header.splitlines() if line.startswith(b'object ')]
             if len(targets) != 1:
                 raise ValueError('history messages NOT RUN: invalid tag header')
             target = ids(targets[0])
             if len(target) != 1:
                 raise ValueError('history messages NOT RUN: invalid tag target')
-            yield 'tag', candidate
+            yield 'tag', candidate, raw
             candidate = target[0]
-
-
-def raw_object(root, kind, oid):
-    size = git(root, 'cat-file', '-s', oid).strip()
-    if not size.isdigit() or int(size) > MAX_OBJECT_BYTES:
-        raise ValueError('history messages NOT RUN: Git message object exceeds supported size')
-    raw = git(root, 'cat-file', kind, oid)
-    if b'\n\n' not in raw:
-        raise ValueError('history messages NOT RUN: invalid Git message object')
-    return raw
 
 
 def decoded_body(raw):
@@ -89,11 +127,11 @@ def decoded_body(raw):
 
 
 def message_body(root, kind, oid):
-    return decoded_body(raw_object(root,kind,oid))
+    with GitObjects(root) as objects:
+        return decoded_body(objects.read(kind,oid))
 
 
-def object_messages(root, kind, oid):
-    raw = raw_object(root,kind,oid)
+def object_messages(kind, raw):
     yield kind, decoded_body(raw)
     if kind == 'commit':
         lines = iter(raw.split(b'\n\n',1)[0].split(b'\n'))
@@ -163,25 +201,30 @@ def unpad_report(result, tier):
     return subprocess.CompletedProcess(result.args, result.returncode, json.dumps(report), result.stderr)
 
 
+def write_messages(root, scopes, updates, objects, target, index):
+    for kind, oid, raw in message_objects(root, scopes, updates, objects):
+        for ordinal, (message_kind, body) in enumerate(object_messages(kind,raw)):
+            name = message_kind+'-message/'+oid
+            if message_kind == 'mergetag':
+                name += '/'+str(ordinal)
+            path = target/name
+            parent = target
+            for part in Path(name).parts[:-1]:
+                parent /= part
+                parent.mkdir(mode=0o700, exist_ok=True)
+            fd = os.open(path, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
+            with os.fdopen(fd,'wb') as stream:
+                stream.write(PADDING+body)
+            index[name] = (message_kind, oid, max(1,body.count(b'\n') + int(not body.endswith(b'\n'))))
+
+
 def scan(root, scopes, updates, personal_config):
     with tempfile.TemporaryDirectory(prefix='history-messages-') as directory:
         scratch = Path(directory)
         target = scratch/'messages'; target.mkdir(mode=0o700)
         index = {}
-        for kind, oid in message_objects(root, scopes, updates):
-            for ordinal, (message_kind, body) in enumerate(object_messages(root,kind,oid)):
-                name = message_kind+'-message/'+oid
-                if message_kind == 'mergetag':
-                    name += '/'+str(ordinal)
-                path = target/name
-                parent = target
-                for part in Path(name).parts[:-1]:
-                    parent /= part
-                    parent.mkdir(mode=0o700, exist_ok=True)
-                fd = os.open(path, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
-                with os.fdopen(fd,'wb') as stream:
-                    stream.write(PADDING+body)
-                index[name] = (message_kind, oid, max(1,body.count(b'\n') + int(not body.endswith(b'\n'))))
+        with GitObjects(root) as objects:
+            write_messages(root, scopes, updates, objects, target, index)
         failures = []
         for tier, rules in ((1,None),(2,personal_config)):
             try:
