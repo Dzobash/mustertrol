@@ -160,6 +160,8 @@ def scan(root, scopes, updates, personal_config):
                 else:
                     config = None
                 args = command(executable(root,tier=tier), '.', personal_config=config)
+                if rules is not None and '--ignore-gitleaks-allow' not in args:
+                    args.append('--ignore-gitleaks-allow')
                 if rules is None:
                     args += ['--gitleaks-ignore-path',str(translated_ignores(root,scratch/'secret.ignore',index))]
                 result = subprocess.run(args,cwd=target,env=environment(),capture_output=True)
