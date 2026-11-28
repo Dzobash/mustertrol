@@ -37,6 +37,19 @@ class HistoryTests(unittest.TestCase):
                 patch.object(history.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'make')):
             self.assertEqual(history.main(['--pre-push']), 1)
 
+    def test_pre_push_reports_executed_failure_separately_from_unavailable_command(self):
+        for error, expected, forbidden in (
+                (subprocess.CalledProcessError(2, 'make'), 'history scan FAIL:', 'NOT RUN'),
+                (FileNotFoundError('synthetic-private-value'), 'history scan NOT RUN:', 'FAIL:')):
+            output = io.StringIO()
+            with patch.object(sys, 'stdin', io.StringIO('')), \
+                    patch.object(history, 'first_branch_push', return_value=True), \
+                    patch.object(history.subprocess, 'run', side_effect=error), contextlib.redirect_stdout(output):
+                self.assertEqual(history.main(['--pre-push']), 1)
+            self.assertIn(expected, output.getvalue())
+            self.assertNotIn(forbidden, output.getvalue())
+            self.assertNotIn('synthetic-private-value', output.getvalue())
+
     def test_both_runs_execute_even_if_first_reports_a_finding(self):
         completed=subprocess.CompletedProcess([], 0, 'false\n', '')
         with patch.object(history, 'load_rules', return_value='rules = []\n'), \

@@ -51,8 +51,14 @@ def main(argv=None):
             scan_history()
         else:
             raise ValueError('usage: history_scan.py [--pre-push]')
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        print(str(error) if isinstance(error, ValueError) else 'history scan NOT RUN: command unavailable or failed')
+    except subprocess.CalledProcessError:
+        print('history scan FAIL: history-scan command failed; see scan results above')
+        return 1
+    except OSError:
+        print('history scan NOT RUN: required command or input unavailable')
+        return 1
+    except ValueError as error:
+        print(str(error))
         return 1
     return 0
 
