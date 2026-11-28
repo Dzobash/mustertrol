@@ -73,7 +73,10 @@ def raw_object(root, kind, oid):
 
 
 def message_body(root, kind, oid):
-    body = raw_object(root, kind, oid).split(b'\n\n', 1)[1]
+    header, body = raw_object(root, kind, oid).split(b'\n\n', 1)
+    for line in header.split(b'\n'):
+        if line.startswith(b'encoding ') and line[9:].lower().replace(b'-',b'') != b'utf8':
+            raise ValueError('history messages NOT RUN: unsupported message encoding')
     try:
         body.decode('utf-8')
     except UnicodeError:
