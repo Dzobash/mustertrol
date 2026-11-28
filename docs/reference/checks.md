@@ -42,3 +42,6 @@ vulnerability scans, real forge CI/enforcement, deployments/restores and live
 container checks remain NOT RUN. Linux only; macOS untested and Windows
 unsupported. Higher-maturity gates remain unimplemented and fail closed.
 See [round-2i evidence](round-2i-validation.md) for executed synthetic checks.
+
+[Round-2j review-fix evidence](round-2j-validation.md) records the current helper
+and ignore-file behavior; the round-2i page is historical evidence.

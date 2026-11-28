@@ -119,6 +119,17 @@ class HelperTests(unittest.TestCase):
                 ask.assert_not_called(); interview.assert_not_called(); path.assert_not_called()
             self.assertIn('input and output must both be real terminals', out.getvalue())
 
+    def test_real_entry_point_refuses_redirected_streams_without_touching_file(self):
+        import subprocess
+        script = Path(helper.__file__).resolve()
+        result = subprocess.run([sys.executable, str(script)], env=os.environ,
+                                input='', text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.strip(),
+                         'Privacy initialization refused: input and output must both be real terminals.')
+        self.assertEqual(result.stderr, '')
+        self.assertFalse(self.path.exists())
+
     def test_main_notice_and_enter_pause_precede_interview(self):
         out = io.StringIO(); events = []
         with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['privacy_init.py']), \
@@ -144,6 +155,64 @@ class HelperTests(unittest.TestCase):
                 helper.save(self.path, self.root, original, [])
         fsync.assert_called_once()
         self.assertEqual(self.path.read_text(), late)
+        self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
+
+    def refusal_output(self, action):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['privacy_init.py']), \
+                patch.object(sys.stdin, 'isatty', return_value=True), \
+                patch.object(sys.stdout, 'isatty', return_value=True), \
+                patch('builtins.input', return_value=''), \
+                patch.object(helper, 'pattern_path', return_value=self.path), \
+                patch.object(helper, 'interview', side_effect=lambda *args: action()):
+            self.assertEqual(helper.main(), 1)
+        self.assertNotIn(str(self.path), out.getvalue())
+        self.assertNotIn('example-user', out.getvalue())
+        return out.getvalue().splitlines()[-1]
+
+    def test_refusals_distinguish_permissions_owner_repository_symlink_rules_and_changes(self):
+        self.path.parent.mkdir(); self.path.write_text('rules = []\n'); self.path.chmod(0o644)
+        messages = []
+        messages.append(self.refusal_output(lambda: helper.read_private(self.path)))
+        self.assertIn('permissions must be owner-only', messages[-1])
+        self.path.chmod(0o600)
+        from types import SimpleNamespace
+        wrong_owner = SimpleNamespace(st_mode=0o100600, st_uid=os.getuid()+1)
+        with patch.object(helper.os, 'fstat', return_value=wrong_owner):
+            messages.append(self.refusal_output(lambda: helper.read_private(self.path)))
+        self.assertIn('belong to the current user', messages[-1])
+        messages.append(self.refusal_output(lambda: helper.validate_path(self.root/'example-user', self.root)))
+        self.assertIn('outside every repository', messages[-1])
+        link=self.base/'link';link.symlink_to(self.path)
+        messages.append(self.refusal_output(lambda: helper.validate_path(link,self.root)))
+        self.assertIn('must not use symlinks', messages[-1])
+        messages.append(self.refusal_output(lambda: helper.existing_rules(b'[[rules]]\nid="example-user"\n')))
+        self.assertIn('invalid personal rules', messages[-1])
+        messages.append(self.refusal_output(lambda: helper.save(self.path,self.root,b'older version',[])))
+        self.assertIn('changed during the interview', messages[-1])
+        self.assertEqual(len(set(messages)),6)
+        self.assertEqual(self.path.read_text(),'rules = []\n')
+
+    def test_other_refusals_never_relay_underlying_paths_or_values(self):
+        def denied(): raise PermissionError('example-user ' + str(self.path))
+        def failed(): raise OSError('example-user ' + str(self.path))
+        self.assertIn('file access denied',self.refusal_output(denied))
+        self.assertIn('file operation failed (details withheld)',self.refusal_output(failed))
+        self.assertIn('path must be absolute',self.refusal_output(lambda: helper.validate_path(Path('example-user'),self.root)))
+        self.assertIn('invalid personal rules',self.refusal_output(lambda: helper.existing_rules(b'\xffexample-user')))
+        self.assertIn('valid single-line text',self.refusal_output(lambda: helper.enter_value([], 'username', 'example-user\n')))
+        fifo=self.base/'fifo';os.mkfifo(fifo,0o600)
+        self.assertIn('must be a regular file',self.refusal_output(lambda: helper.read_private(fifo)))
+
+    def test_racing_new_file_is_reported_as_changed_without_overwriting(self):
+        def racing_link(source, destination):
+            destination.write_text('# synthetic concurrent creation\n')
+            destination.chmod(0o600)
+            raise FileExistsError('example-user ' + str(destination))
+        with patch.object(helper.os, 'link', side_effect=racing_link):
+            message=self.refusal_output(lambda: helper.save(self.path,self.root,None,[]))
+        self.assertIn('changed during the interview',message)
+        self.assertEqual(self.path.read_text(),'# synthetic concurrent creation\n')
         self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
 
     def test_local_candidates_use_only_synthetic_sources(self):

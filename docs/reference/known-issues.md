@@ -87,3 +87,11 @@ The Git textconv advisory affects versions before v1.10.0 and is patched in
 v1.10.0. The owner accepted continuation to v1.10.1; no scanner command may
 pass `--trust-local-git-config`. See
 [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md) for sources.
+
+## Worktree secret fingerprints
+
+The unchanged secret adapter scans a temporary directory, so directory-scan
+fingerprints contain temporary absolute paths. Use a reviewed inline allow
+comment for a worktree false positive. A verified history false positive can
+use its stable commit fingerprint in a scanner ignore file. Personal scans
+honor neither suppression. See the [copied checks page](../../template/files/docs/reference/checks.md).

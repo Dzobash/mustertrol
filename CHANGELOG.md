@@ -7,6 +7,11 @@ release process are approved.
 
 ### Changed
 
+- Preserve secret ignore-file behavior while personal scans isolate that metadata;
+  use local mirrors for personal history (ADR 0035).
+- Show privacy-helper input and offers in a private real terminal, retain count-only
+  summaries, and report precise refusals and history failures (ADR 0036).
+
 - Show template defaults, recorded answers and implicit AI choices before creation.
 - Pin Betterleaks v1.10.1; use isolated personal rules and metadata-only output,
   with a user-run helper and first-branch-push history scanning (ADR 0034).

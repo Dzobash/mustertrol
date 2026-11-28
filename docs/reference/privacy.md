@@ -32,7 +32,9 @@ pipes and redirected output are refused. Blank input finishes each category.
 The user can add values or explicitly convert legacy literals. The closing
 summary prints categories/counts only; no value is passed as an argument.
 The helper validates before writes, refuses unsafe destinations and saves
-atomically in mode 0600. New directories use 0700. The user chooses storage/sync.
+atomically in mode 0600. New directories use 0700. Refusals name the specific
+permissions, owner, path, format, changed-file or terminal problem in fixed text
+without paths or values. The user chooses storage/sync.
 
 Rules use only category-number IDs, category descriptions and escaped
 case-insensitive literal regexes, with ASCII word boundaries where appropriate.

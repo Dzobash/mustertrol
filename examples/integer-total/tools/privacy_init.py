@@ -1,4 +1,5 @@
 """User-run PRIV-001 helper. Agents never invoke this entry point on real data."""
+import errno
 import getpass
 import os
 import re
@@ -13,33 +14,90 @@ from privacy import ROOT, pattern_path, validate_external
 from privacy_rules import CATEGORIES, add_value, literal_regex, parse_rules, render_rules
 
 
+REFUSALS = {
+    'permissions': 'Privacy initialization refused: personal file permissions must be owner-only.',
+    'owner': 'Privacy initialization refused: personal file must belong to the current user.',
+    'regular': 'Privacy initialization refused: personal file must be a regular file.',
+    'repository': 'Privacy initialization refused: personal file must be outside every repository.',
+    'symlink': 'Privacy initialization refused: personal file must not use symlinks.',
+    'absolute': 'Privacy initialization refused: personal file path must be absolute.',
+    'rules': 'Privacy initialization refused: invalid personal rules; existing file left unchanged.',
+    'changed': 'Privacy initialization refused: personal file changed during the interview; left unchanged.',
+    'terminal': 'Privacy initialization refused: input and output must both be real terminals.',
+    'value': 'Privacy initialization refused: personal values must be valid single-line text.',
+    'access': 'Privacy initialization refused: file access denied; check permissions.',
+    'io': 'Privacy initialization refused: file operation failed (details withheld).',
+}
+
+
+class InitRefusal(ValueError):
+    """Only allow fixed diagnostics, never paths, values or underlying exceptions."""
+    def __init__(self, code):
+        super().__init__(REFUSALS[code])
+
+
+def validate_path(path, root):
+    try:
+        return validate_external(path, root)
+    except ValueError as error:
+        code = {
+            'privacy pattern path must be absolute': 'absolute',
+            'privacy pattern path must not use symlinks': 'symlink',
+            'privacy pattern file must be outside every repository': 'repository',
+        }.get(str(error), 'io')
+        raise InitRefusal(code) from None
+
+
+def enter_value(rules, category, value):
+    try:
+        return add_value(rules, category, value)
+    except ValueError:
+        raise InitRefusal('value') from None
+
+
 def read_private(path):
     """Nonblocking, no-follow read; all errors are reported without file contents."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except FileNotFoundError:
         return None
+    except PermissionError:
+        raise InitRefusal('access') from None
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise InitRefusal('symlink') from None
+        raise
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.getuid():
-            raise ValueError('personal file must be regular, user-owned and owner-only')
+        if not stat.S_ISREG(info.st_mode):
+            raise InitRefusal('regular')
+        if info.st_uid != os.getuid():
+            raise InitRefusal('owner')
+        if info.st_mode & 0o077:
+            raise InitRefusal('permissions')
         return stream.read()
 
 
 def existing_rules(data):
     if data is None:
         return [], False
-    text = data.decode('utf-8')
+    try:
+        text = data.decode('utf-8')
+    except UnicodeError:
+        raise InitRefusal('rules') from None
     try:
         return parse_rules(text), False
     except ValueError:
         # Never reinterpret a malformed rules/config document as legacy literals.
         if re.search(r'^\s*(?:\[|(?:rules|id|description|regex|filter|prefilter|title)\s*=)', text, re.M):
-            raise ValueError('invalid personal rules; existing file left unchanged') from None
+            raise InitRefusal('rules') from None
         rules = []
         for line in text.splitlines():
             if line.strip() and not line.startswith('#'):
-                add_value(rules, 'other', line.strip())
+                try:
+                    add_value(rules, 'other', line.strip())
+                except ValueError:
+                    raise InitRefusal('rules') from None
         return rules, True
 
 
@@ -70,27 +128,33 @@ def collect(rules, candidates, ask, value_input):
         print(label + ':')
         for source, value in candidates.get(category, []):
             # Normal terminal input is deliberate: the user must see the offer.
-            literal_regex(value)  # Refuse control characters before displaying a local offer.
+            try:
+                literal_regex(value)  # Refuse controls before displaying a local offer.
+            except ValueError:
+                raise InitRefusal('value') from None
             if ask('Use ' + source + ' ' + value + '? [y/N] ').strip().lower() == 'y':
-                add_value(rules, category, value)
+                enter_value(rules, category, value)
         first = True
         while True:
             prompt = (label if first else 'Another ' + label.lower()) + '? (Enter to finish) '
             value = value_input(prompt)
             if not value:
                 break
-            add_value(rules, category, value)
+            enter_value(rules, category, value)
             first = False
     return rules
 
 
 def save(path, root, original, rules):
     # Validate the complete output and destination before creating any directory.
-    content = (ROOT / 'tools/privacy-patterns.txt').read_text() + render_rules(rules)
-    parse_rules(content)
-    path = validate_external(path, root)
+    try:
+        content = (ROOT / 'tools/privacy-patterns.txt').read_text() + render_rules(rules)
+        parse_rules(content)
+    except (ValueError, UnicodeError):
+        raise InitRefusal('rules') from None
+    path = validate_path(path, root)
     if read_private(path) != original:
-        raise ValueError('personal file changed during the interview; left unchanged')
+        raise InitRefusal('changed')
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix='.personal-rules-', dir=path.parent)
     temporary = Path(name)
@@ -99,13 +163,15 @@ def save(path, root, original, rules):
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        validate_external(path, root)
+        validate_path(path, root)
         if read_private(path) != original:
-            raise ValueError('personal file changed during the interview; left unchanged')
+            raise InitRefusal('changed')
         if original is None:
             os.link(temporary, path)  # Atomic refusal if another writer created it.
         else:
             os.replace(temporary, path)
+    except FileExistsError:
+        raise InitRefusal('changed') from None
     finally:
         temporary.unlink(missing_ok=True)
     print('Saved personal rules by category:')
@@ -118,7 +184,7 @@ def save(path, root, original, rules):
 def interview(path, root, *, ask=None, value_input=None, candidates=local_candidates):
     ask = input if ask is None else ask
     value_input = ask if value_input is None else value_input
-    path = validate_external(path, root)
+    path = validate_path(path, root)
     original = read_private(path)
     rules, legacy = existing_rules(original)
     if legacy and ask('Convert the legacy literal file to rules? [y/N] ').strip().lower() != 'y':
@@ -138,7 +204,7 @@ def main():
         print('No value arguments accepted. Set PROJECT_PRIVACY_FILE, then run make privacy-init yourself.')
         return 1
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        print('Privacy initialization refused: input and output must both be real terminals.')
+        print(REFUSALS['terminal'])
         return 1
     try:
         print('This helper shows the values you type and the local values it offers.')
@@ -146,8 +212,17 @@ def main():
         print('and not where other people can see the screen.')
         input('Press Enter to continue, or Ctrl-C to cancel. ')
         interview(pattern_path(), ROOT)
-    except (OSError, ValueError, EOFError, KeyboardInterrupt, UnicodeError):
-        print('Privacy initialization stopped; file operation or input refused (details withheld).')
+    except InitRefusal as error:
+        print(str(error))
+        return 1
+    except (EOFError, KeyboardInterrupt):
+        print('Privacy initialization cancelled.')
+        return 1
+    except PermissionError:
+        print(REFUSALS['access'])
+        return 1
+    except (OSError, ValueError, UnicodeError, KeyError):
+        print(REFUSALS['io'])
         return 1
     return 0
 

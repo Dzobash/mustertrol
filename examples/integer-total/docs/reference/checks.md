@@ -23,7 +23,10 @@ The helper creates a file, adds values or explicitly converts a legacy
 one-literal-per-line file. Converted values use the Other category. It shows
 the count and asks before saving. It refuses repository paths, symlinks,
 nonregular or insecure existing files and changes made during the interview.
-Files are saved atomically with mode 0600; newly created directories use 0700.
+Refusals distinguish permissions, ownership, repository paths, symlinks, invalid
+rules, a file changed during the interview and missing terminals. Each message
+is fixed text, with no path or value. Files are saved atomically with mode 0600;
+newly created directories use 0700.
 No value goes into command arguments. You choose any storage or sync mechanism.
 
 The rules contain only category-number IDs, category descriptions and escaped,
@@ -46,9 +49,11 @@ local mirror without a checkout or ignore metadata. Inline allow comments
 cannot suppress personal findings either. Tier 3 keeps its infrastructure heuristics:
 public blocks and private warns outside the exact accepted ADR paths.
 
-For a false secret finding, review it first, then record only its exact scanner
-fingerprint in `.betterleaksignore` (or `.gitleaksignore`). The secret run keeps
-upstream behavior; a personal match still blocks even when listed there.
+For a false secret finding in the worktree, review it first, then use a
+language-appropriate inline `gitleaks:allow` or `betterleaks:allow` comment.
+The secret run keeps upstream behavior; personal findings still block on that
+line. Directory snapshots have temporary paths, so use inline comments for
+worktree false positives, not their temporary absolute fingerprints.
 Do not use a suppression as evidence that real sensitive data is safe.
 
 For a finding in history, pause publication and follow the security process
