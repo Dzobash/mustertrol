@@ -208,7 +208,7 @@ class ScannerTests(unittest.TestCase):
                 self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
                 self.assertEqual(command[1], 'git' if history else 'dir')
                 if history:
-                    self.assertIn('--log-opts=--all --full-history', command)
+                    self.assertIn('--log-opts=--all --full-history --diff-merges=first-parent', command)
 
     def test_personal_scans_must_ignore_inline_allow_comments(self):
         for history in (False, True):
@@ -216,6 +216,23 @@ class ScannerTests(unittest.TestCase):
             self.assertIn('--ignore-gitleaks-allow', personal)
             upstream = scanner.command('double', 'target', history=history)
             self.assertNotIn('--ignore-gitleaks-allow', upstream)
+
+    def test_history_reports_validated_short_commit_ids_and_fails_closed_on_bad_reports(self):
+        from subprocess import CompletedProcess
+        item = dict(RuleID='personal-host-1', File='safe.txt', StartLine=3,
+                    Commit='abc123def456'+'a'*28, Line='synthetic withheld source')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, 'FAIL: scanner reported'):
+            scanner.findings(CompletedProcess([], 1, json.dumps([item]), ''), self.root, 2, history=True)
+        self.assertEqual(output.getvalue(), 'FAIL tier 2: personal-host-1 "safe.txt":3 commit abc123def456\n')
+        for commit in (None, 123, 'not-hex', 'a'*39, 'a'*40+'\n'):
+            with self.subTest(commit=commit), contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaisesRegex(ValueError, 'NOT RUN: scanner execution or report error'):
+                scanner.findings(CompletedProcess([], 1, json.dumps([dict(item, Commit=commit)]), ''),
+                                 self.root, 2, history=True)
+        with self.assertRaisesRegex(ValueError, 'NOT RUN'):
+            scanner.findings(CompletedProcess([], 2, '', 'synthetic unsupported Git option'),
+                             self.root, 2, history=True)
 
     def test_reports_only_rule_file_line_and_withholds_diagnostics(self):
         from subprocess import CompletedProcess
@@ -253,12 +270,12 @@ rule = 'personal-username-1' if '--config' in sys.argv else 'github-pat'
 reports = []
 if mode == 'git':
     data = subprocess.run(['git', '-C', str(target), 'log', '--all', '-p'], capture_output=True, check=True).stdout
-    entries = [('sample.txt', data)]
+    entries = [('sample.txt', block, block.splitlines()[0].decode()) for block in data.split(b'commit ')[1:]]
 else:
-    entries = [(p.relative_to(target).as_posix(), p.read_bytes()) for p in target.rglob('*') if p.is_file()]
-for name, data in entries:
+    entries = [(p.relative_to(target).as_posix(), p.read_bytes(), None) for p in target.rglob('*') if p.is_file()]
+for name, data, commit in entries:
     if b'example-user' in data and f'{name}:{rule}:1' not in ignored:
-        reports.append(dict(RuleID=rule, File=name, StartLine=1,
+        reports.append(dict(RuleID=rule, File=name, StartLine=1, Commit=commit,
                             Line='example-user source must be withheld'))
 print(json.dumps(reports)); sys.exit(bool(reports))
 """)

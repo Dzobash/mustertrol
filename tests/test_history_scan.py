@@ -128,7 +128,7 @@ class HistoryTests(unittest.TestCase):
             for present in (False,True):
                 if present:
                     tool=toolbox/'betterleaks'
-                    item=json.dumps([dict(RuleID='personal-username-1',File='sample.txt',StartLine=1,Line='example-user')])
+                    item=json.dumps([dict(RuleID='personal-username-1',File='sample.txt',StartLine=1,Commit='a'*40,Line='example-user')])
                     tool.write_text('#!/usr/bin/env python3\nimport sys\n'
                         'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
                         'elif "--config" in sys.argv:\n    print('+repr(item)+'); sys.exit(1)\n'

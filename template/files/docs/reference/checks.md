@@ -47,7 +47,8 @@ convert them. Missing rules, missing scanners and version mismatches also block.
 Run 1 uses the pinned Betterleaks v1.10.1 upstream secret rules unchanged.
 Run 2 explicitly selects only personal rules, so it cannot inherit upstream's
 placeholder filter. Both run even when the first reports findings. Each finding
-prints its tier, rule ID, file and line only. JSON reports go to captured stdout;
+prints its tier, rule ID, file and line; history also prints a validated 12-digit
+hexadecimal commit ID. JSON reports go to captured stdout;
 no report file is written to disk. Scanner diagnostics and source lines are
 withheld, including on errors. Before personal scans, both `.betterleaksignore`
 and `.gitleaksignore` are checked: an entry naming a `personal-<category>-<number>`
@@ -82,6 +83,20 @@ Missing tools report NOT RUN; executed findings report FAIL through the hook.
 Unreachable objects, reflogs and commit metadata are outside the claimed scope;
 a pass is not proof that no sensitive data exists. No scan may pass
 `--trust-local-git-config`: default Git configuration isolation must stay on.
+
+### Merge patches and costs
+
+Every history run uses `--diff-merges=first-parent` with `--full-history`.
+This renders merge patches against the first parent; it does not limit walking
+side branches. A value introduced only during merge resolution is scanned too.
+A branch value may appear at its original commit and again at the merge; a
+verified false secret finding may need an ignore entry for each commit. Personal
+findings cannot be dismissed. Git 2.31 or newer is required; an unsupported
+option or failed scan stops the check, never passes it.
+
+The coordinator measured a synthetic 901-commit, 150-merge repository (best of
+three): 0.29 s previously, 0.40 s with this option, 0.45 s with `-m`. These are
+fixture timings, not a performance promise or a new builder measurement.
 
 ## Scanner setup and known limit
 

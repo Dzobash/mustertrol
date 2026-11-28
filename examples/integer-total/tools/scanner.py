@@ -122,13 +122,13 @@ def command(tool, target, *, personal_config=None, history=False):
     args = [tool, "git" if history else "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error",
             "--report-format", "json", "--report-path", "-"]
     if history:
-        args += ["--log-opts=--all --full-history"]
+        args += ["--log-opts=--all --full-history --diff-merges=first-parent"]
     if personal_config is not None:
         args += ["--config", str(personal_config), "--ignore-gitleaks-allow"]
     return args
 
 
-def findings(result, target, tier):
+def findings(result, target, tier, *, history=False):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -148,11 +148,16 @@ def findings(result, target, tier):
                 path = path.relative_to(target)
             if not path.parts or '..' in path.parts:
                 raise ValueError
-            safe.append((rule, path.as_posix(), line))
+            commit = item.get('Commit') if history else None
+            if history and (not isinstance(commit, str) or not re.fullmatch(r'(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})', commit)):
+                raise ValueError
+            safe.append((rule, path.as_posix(), line, commit))
     except (ValueError, TypeError, KeyError):
-        raise ValueError(f'tier {tier} FAIL: scanner execution or report error (diagnostics withheld)') from None
-    for rule, name, line in safe:
-        print(f'FAIL tier {tier}: {rule} {json.dumps(name, ensure_ascii=True)}:{line}')
+        status = 'NOT RUN' if history else 'FAIL'
+        raise ValueError(f'tier {tier} {status}: scanner execution or report error (diagnostics withheld)') from None
+    for rule, name, line, commit in safe:
+        suffix = ' commit ' + commit[:12] if history else ''
+        print(f'FAIL tier {tier}: {rule} {json.dumps(name, ensure_ascii=True)}:{line}' + suffix)
     if safe:
         raise ValueError(f'tier {tier} FAIL: scanner reported {len(safe)} finding(s)')
 
@@ -227,8 +232,8 @@ def run_scan(root, target, *, personal_config=None, history=False):
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
-        findings(result, target, tier)
-    scope = 'Git history (--all --full-history)' if history else 'distributable worktree files'
+        findings(result, target, tier, history=history)
+    scope = 'Git history (--all --full-history --diff-merges=first-parent)' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
 

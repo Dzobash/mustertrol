@@ -39,8 +39,9 @@ date. Sources in this directory record what was checked, not live capability.
 - [0031: Use upstream Betterleaks v1.10.0 with its known detection limit](0031-betterleaks-new-maintenance-flag.md) — Pin superseded by 0034; known detection limit and update triggers retained
 - [0032: Follow runtime output and omit the unused container answer](0032-runtime-applicability-and-container-choice.md) — Accepted
 - [0033: Resolve the round-2i maintenance flag before pinning](0033-betterleaks-round-2i-maintenance-stop.md) — Resolved by 0034; historical maintenance stop
-- [0034: Update Betterleaks and isolate personal rules](0034-betterleaks-v1-10-1-and-personal-rules.md) — Personal ignore-file handling superseded by 0035; other decisions retained
+- [0034: Update Betterleaks and isolate personal rules](0034-betterleaks-v1-10-1-and-personal-rules.md) — Personal ignore-file handling superseded by 0035; history scope amended by 0039; other decisions retained
 - [0035: Keep secret suppressions out of personal scans](0035-personal-scans-ignore-secret-suppressions.md) — Mirror and personal-ignore handling superseded by 0037; other decisions retained
 - [0036: Show privacy values in a user-only terminal interview](0036-visible-user-privacy-interview.md) — Interview choices extended by 0038; other decisions retained
-- [0037: Scan personal history directly and reserve personal ignore IDs](0037-direct-personal-history-and-ignore-entries.md) — Accepted
+- [0037: Scan personal history directly and reserve personal ignore IDs](0037-direct-personal-history-and-ignore-entries.md) — History scope amended by 0039; other decisions retained
 - [0038: Choose personal values or blank rules inside the helper](0038-explicit-helper-rule-choices.md) — Accepted
+- [0039: Scan merge patches and pushed objects](0039-merge-patches-and-pushed-objects.md) — Accepted
