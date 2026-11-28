@@ -188,6 +188,10 @@
     {
       "source": "files/tools/privacy_init.py",
       "target": "tools/privacy_init.py"
+    },
+    {
+      "source": "files/tools/history_messages.py",
+      "target": "tools/history_messages.py"
     }
   ],
   "tailored_files": [

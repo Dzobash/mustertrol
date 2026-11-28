@@ -2,8 +2,10 @@
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+import history_messages
 from privacy_rules import add_value,render_rules
 from history_fixtures import HistoryRepository
 import test_history_git as history_tests
@@ -89,13 +91,13 @@ class MessageTests(HistoryRepository,unittest.TestCase):
         tree=self.git('rev-parse','HEAD^{tree}').stdout.strip()
         raw=(f'tree {tree}\nauthor Example Agent <person@example.com> 1 +0000\n'
              'committer Example Agent <person@example.com> 1 +0000\n\n').encode()+message
-        return subprocess.run(['git','hash-object','-t','commit','-w','--stdin'],cwd=self.repo,env=self.env,
+        return subprocess.run(['git','hash-object','--literally','-t','commit','-w','--stdin'],cwd=self.repo,env=self.env,
                               input=raw,capture_output=True,check=True).stdout.decode().strip()
 
     def test_empty_invalid_utf8_and_very_long_messages(self):
         empty=self.raw_commit(b'')
         self.assertEqual(self.pre_push(f'ref {empty} ref {"0"*40}\n').returncode,0)
-        for message in (b'\xff',b'embedded\0message'):
+        for message in (b'\xff',b'embedded\0message',b'x'*(8*1024*1024+1)):
             oid=self.raw_commit(message)
             result=self.pre_push(f'ref {oid} ref {"0"*40}\n')
             self.assertNotEqual(result.returncode,0)
@@ -107,3 +109,14 @@ class MessageTests(HistoryRepository,unittest.TestCase):
         self.env.update(GIT_AUTHOR_NAME='truenas-example',GIT_COMMITTER_NAME='truenas-example')
         self.commit('safe\n');self.git('tag','-a','metadata','-m','Safe message')
         result=self.manual();self.assertEqual(result.returncode,0,result.stdout)
+
+    def test_private_message_scratch_is_removed_after_findings(self):
+        self.message_commit()
+        created=[]; temporary=history_messages.tempfile.TemporaryDirectory
+        def make(*args,**kwargs):
+            result=temporary(*args,**kwargs);created.append(Path(result.name));return result
+        with patch.object(history_messages.tempfile,'TemporaryDirectory',side_effect=make):
+            with self.assertRaisesRegex(ValueError,'FAIL: scanner reported'):
+                history_messages.scan(self.repo,[None],None,self.patterns.read_text())
+        self.assertTrue(created)
+        self.assertTrue(all(not path.exists() for path in created))

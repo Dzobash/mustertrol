@@ -47,7 +47,7 @@ class HistoryTests(unittest.TestCase):
 
     def test_both_runs_execute_even_if_first_reports_a_finding(self):
         completed=subprocess.CompletedProcess([], 0, 'false\n', '')
-        with patch.object(history, 'load_rules', return_value='rules = []\n'), \
+        with patch.object(history, 'scan_messages'), patch.object(history, 'load_rules', return_value='rules = []\n'), \
                 patch.object(history, 'pattern_path', return_value=Path('/synthetic/rules')), \
                 patch.object(history.subprocess, 'run', return_value=completed), \
                 patch.object(history, 'run_scan', side_effect=[ValueError('tier 1 FAIL'), None]) as run:
@@ -60,7 +60,7 @@ class HistoryTests(unittest.TestCase):
 
     def test_shallow_and_unborn_history_are_not_a_pass(self):
         for result in (subprocess.CompletedProcess([], 1, '', ''), subprocess.CompletedProcess([], 0, 'true\n', '')):
-            with patch.object(history, 'load_rules', return_value='rules = []\n'), \
+            with patch.object(history, 'scan_messages'), patch.object(history, 'load_rules', return_value='rules = []\n'), \
                     patch.object(history, 'pattern_path', return_value=Path('/synthetic/rules')), \
                     patch.object(history.subprocess, 'run', return_value=result), \
                     patch.object(history, 'run_scan') as run:
@@ -79,7 +79,7 @@ class HistoryTests(unittest.TestCase):
             subprocess.run(['git', '-c', 'user.name=Example Agent',
                             '-c', 'user.email=person@example.com', 'commit', '--allow-empty',
                             '-m', 'test: synthetic history'], cwd=root, env=env, check=True, capture_output=True)
-            with patch.dict(os.environ, env), patch.object(history, 'run_scan') as run:
+            with patch.dict(os.environ, env), patch.object(history, 'scan_messages'), patch.object(history, 'run_scan') as run:
                 with self.assertRaises(ValueError) as raised:
                     history.scan_history(root)
                 self.assertEqual(str(raised.exception),
@@ -131,7 +131,7 @@ class HistoryTests(unittest.TestCase):
                     item=json.dumps([dict(RuleID='personal-username-1',File='sample.txt',StartLine=1,Commit='a'*40,Line='example-user')])
                     tool.write_text('#!/usr/bin/env python3\nimport sys\n'
                         'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
-                        'elif "--config" in sys.argv:\n    print('+repr(item)+'); sys.exit(1)\n'
+                        'elif "--config" in sys.argv and sys.argv[1] == "git":\n    print('+repr(item)+'); sys.exit(1)\n'
                         'else: print("[]")\n')
                     tool.chmod(0o755)
                 result=subprocess.run([str(root/'template/files/.githooks/pre-push')],cwd=repo,env=env,

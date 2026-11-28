@@ -98,8 +98,10 @@ def install(root=ROOT, *, system=None, machine=None, opener=urlopen):
 
 def environment():
     # Do not inherit custom configs, Git overrides or live validation.
-    return {k: v for k, v in os.environ.items()
-            if not k.startswith(("BETTERLEAKS_", "GITLEAKS_", "GIT_"))}
+    clean = {k: v for k, v in os.environ.items()
+             if not k.startswith(("BETTERLEAKS_", "GITLEAKS_", "GIT_"))}
+    clean.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_NO_REPLACE_OBJECTS="1")
+    return clean
 
 
 def executable(root=ROOT, tier=1):
@@ -147,7 +149,7 @@ def command(tool, target, *, personal_config=None, history=False, revisions=None
     return args
 
 
-def findings(result, target, tier, *, history=False):
+def findings(result, target, tier, *, history=False, messages=None):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -170,11 +172,20 @@ def findings(result, target, tier, *, history=False):
             commit = item.get('Commit') if history else None
             if history and (not object_id(commit)):
                 raise ValueError
-            safe.append((rule, path.as_posix(), line, commit))
+            message = None
+            if messages is not None:
+                message = messages[path.as_posix()]
+                if line > message[2]:
+                    raise ValueError
+            safe.append((rule, path.as_posix(), line, commit, message))
     except (ValueError, TypeError, KeyError):
-        status = 'NOT RUN' if history else 'FAIL'
+        status = 'NOT RUN' if history or messages is not None else 'FAIL'
         raise ValueError(f'tier {tier} {status}: scanner execution or report error (diagnostics withheld)') from None
-    for rule, name, line, commit in safe:
+    for rule, name, line, commit, message in safe:
+        if message is not None:
+            kind, oid, _lines = message
+            print(f'FAIL tier {tier}: {rule} {kind} message {oid[:12]}:{line}')
+            continue
         suffix = ' commit ' + commit[:12] if history else ''
         print(f'FAIL tier {tier}: {rule} {json.dumps(name, ensure_ascii=True)}:{line}' + suffix)
     if safe:

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from privacy import load_rules, pattern_path
+from history_messages import scan as scan_messages
 from scanner import environment, object_id, run_scan
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,10 +64,14 @@ def scan_history(root=ROOT, *, updates=None):
                 run_scan(root, root, personal_config=rules, history=True, revisions=revisions)
             except ValueError as error:
                 failures.append(str(error))
+    try:
+        scan_messages(root, scopes, updates, personal_config)
+    except ValueError as error:
+        failures.append(str(error))
     if failures:
         raise ValueError('; '.join(failures))
     print('PASS: history secrets and personal identifiers in requested commit scopes; '
-          'messages and reflogs are outside this scan')
+          'reflogs are outside this scan')
 
 
 def main(argv=None):

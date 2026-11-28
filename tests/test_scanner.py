@@ -221,6 +221,22 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(scanner.history_log_options(('--all',local)),
                          f'--all {local} --full-history --diff-merges=first-parent --')
 
+    def test_message_reports_refuse_unknown_objects_and_out_of_message_lines(self):
+        from subprocess import CompletedProcess
+        oid='a'*40; name='commit-message/'+oid
+        index={name:('commit',oid,2)}
+        for path,line in (('tag-message/'+oid,1),(name,3)):
+            output=io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError,'NOT RUN'):
+                scanner.findings(CompletedProcess([],1,json.dumps([dict(RuleID='github-pat',File=path,StartLine=line)]),''),
+                                 self.root,1,messages=index)
+            self.assertEqual(output.getvalue(),'')
+        with patch.dict(os.environ,GIT_CONFIG_GLOBAL='/synthetic/untrusted',GIT_NO_REPLACE_OBJECTS='0'):
+            env=scanner.environment()
+            self.assertEqual(env['GIT_CONFIG_GLOBAL'],os.devnull)
+            self.assertEqual(env['GIT_CONFIG_NOSYSTEM'],'1')
+            self.assertEqual(env['GIT_NO_REPLACE_OBJECTS'],'1')
+
     def test_personal_scans_must_ignore_inline_allow_comments(self):
         for history in (False, True):
             personal = scanner.command('double', 'target', personal_config='synthetic-config', history=history)

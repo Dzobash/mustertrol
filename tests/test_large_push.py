@@ -21,7 +21,7 @@ class LargePushTests(unittest.TestCase):
             tier = 1 if personal_config is None else 2
             seen[tier].update(x for x in revisions if x!='--all')
             full.append('--all' in revisions)
-        with patch.object(history,'load_rules',return_value='rules = []\n'), \
+        with patch.object(history,'scan_messages'), patch.object(history,'load_rules',return_value='rules = []\n'), \
                 patch.object(history,'commit_exists',return_value=True), \
                 patch.object(history.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'false\n','')), \
                 patch.object(history,'run_scan',side_effect=scan), contextlib.redirect_stdout(io.StringIO()):
