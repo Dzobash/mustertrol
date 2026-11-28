@@ -169,3 +169,17 @@ print(json.dumps(reports)); sys.exit(bool(reports))
         self.assertIn(pushed[:12], result.stdout)
         self.assertIn('FAIL tier 1:', result.stdout)
         self.assertIn('FAIL tier 2:', result.stdout)
+
+    def test_pre_push_real_shallow_clone_refuses_creation_and_update(self):
+        self.commit('second safe commit\n')
+        shallow = self.base/'shallow'
+        subprocess.run(['git','clone','--depth=1',self.repo.as_uri(),str(shallow)],
+                       env=self.env,check=True,capture_output=True)
+        self.repo = shallow
+        self.prepare_history_cli()
+        head = self.git('rev-parse','HEAD').stdout.strip()
+        for remote in ('0'*40, 'f'*40):
+            result = self.pre_push(f'ref {head} ref {remote}\n')
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('NOT RUN: committed, complete local Git history',result.stdout)
+            self.assertNotIn('PASS',result.stdout)

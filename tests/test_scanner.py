@@ -214,7 +214,7 @@ class ScannerTests(unittest.TestCase):
         local, remote = 'a'*40, 'b'*64
         options = scanner.history_log_options((local, '^'+remote))
         self.assertEqual(options, f'{local} ^{remote} --full-history --diff-merges=first-parent --')
-        for revisions in ((), ('--all', '--first-parent'), ('HEAD',), ('--trust-local-git-config',),
+        for revisions in ((local, '--first-parent'), (), ('--all', '--first-parent'), ('HEAD',), ('--trust-local-git-config',),
                           ('^'+local,), (local+'\n',), (None,), ('a'*39,), ('a'*65,)):
             with self.subTest(revisions=revisions), self.assertRaisesRegex(ValueError, 'NOT RUN'):
                 scanner.command('double', 'target', history=True, revisions=revisions)
