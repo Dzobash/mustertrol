@@ -67,7 +67,7 @@ if sys.argv[1] == 'dir':
         data = path.read_bytes()
         if data.startswith((b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24', b'PK')) or data[257:262] == b'ustar': continue
         for number,line in enumerate(path.read_text().splitlines(),1):
-            if enabled and 'truenas-example' in line and f'{name}:{rule}:{number}' not in ignored:
+            if enabled and 'truenas-example' in line and f'{name}:{rule}:{number}' not in ignored and ('gitleaks:allow' not in line or '--ignore-gitleaks-allow' in sys.argv):
                 reports.append(dict(RuleID=rule,File=name,StartLine=number))
     print(json.dumps(reports)); sys.exit(bool(reports))
 options = next(arg.split('=',1)[1] for arg in sys.argv if arg.startswith('--log-opts='))
