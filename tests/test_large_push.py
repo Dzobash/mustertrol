@@ -32,3 +32,12 @@ class LargePushTests(unittest.TestCase):
     def test_duplicate_input_updates_are_scanned_once(self):
         line=f'ref {"a"*40} ref {"b"*40}\n'
         self.assertEqual(history.pushed_updates([line,line]), [('a'*40,'b'*40)])
+
+    def test_same_local_id_keeps_each_distinct_remote_exclusion(self):
+        local, first, second = 'a'*40, 'b'*40, 'c'*40
+        lines = [f'ref {local} ref {first}\n',f'ref {local} ref {second}\n',f'ref {local} ref {first}\n']
+        expected = [(local,first),(local,second)]
+        self.assertEqual(history.pushed_updates(lines),expected)
+        with patch.object(history,'commit_exists',return_value=True):
+            self.assertEqual(history.push_scopes(None,expected+[expected[0]]),
+                             [(local,'^'+first),(local,'^'+second)])

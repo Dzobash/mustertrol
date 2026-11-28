@@ -120,3 +120,16 @@ class MessageTests(HistoryRepository,unittest.TestCase):
                 history_messages.scan(self.repo,[None],None,self.patterns.read_text())
         self.assertTrue(created)
         self.assertTrue(all(not path.exists() for path in created))
+
+    def test_personal_ignore_refusal_prints_once_across_patch_and_message_runs(self):
+        self.message_commit()
+        path = self.repo/'.betterleaksignore'
+        path.write_text('sample.txt:personal-host-1:1\n')
+        for duplicate in (False,True):
+            if duplicate:
+                # Also cover a compound message failure alongside a patch finding.
+                self.commit('truenas-example\n','test: another synthetic commit')
+            result = self.manual()
+            self.assertNotEqual(result.returncode,0)
+            self.assertEqual(result.stdout.count('personal findings cannot be dismissed'),1)
+            self.assertNotIn('truenas-example',result.stdout+result.stderr)
