@@ -20,7 +20,7 @@ def pushed_updates(lines):
             raise ValueError('pre-push object ID is malformed')
         if set(local) != {'0'}:  # Deletions have no object to scan, regardless of ref kind.
             updates.append((local, remote))
-    return updates
+    return list(dict.fromkeys(updates))
 
 
 def commit_exists(root, oid):
@@ -32,11 +32,15 @@ def commit_exists(root, oid):
 
 
 def push_scopes(root, updates):
+    updates = list(dict.fromkeys(updates))
     for local, remote in updates:
         if not object_id(local) or not object_id(remote) or not commit_exists(root, local):
             raise ValueError('history scan NOT RUN: pushed object is unavailable or is not a commit')
     if any(set(remote) == {'0'} for local, remote in updates):
-        return [('--all', *dict.fromkeys(local for local, remote in updates))]
+        ids = list(dict.fromkeys(local for local, remote in updates))
+        # Even SHA-256 IDs stay well below Linux's per-argument size limit.
+        return [(('--all',) if offset == 0 else ()) + tuple(ids[offset:offset+500])
+                for offset in range(0,len(ids),500)]
     # Separate per-line differences: a global union of exclusions can hide new commits.
     return [(local, '^' + remote) if commit_exists(root, remote) else (local,)
             for local, remote in updates]
