@@ -4,6 +4,7 @@
 # The user-only helper shows typed values and local offers in a real terminal.
 # Run once in private, away from screen shares, recordings and observers.
 # The closing summary contains categories and counts only.
+# Values must be single-line text without C0, DEL or C1 controls.
 # Full name: use specific names you do not want committed.
 # Username or account name: include each relevant account separately.
 # E-mail address: include each relevant address separately.

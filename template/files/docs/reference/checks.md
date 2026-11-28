@@ -17,7 +17,9 @@ Both input and output must be real terminals; pipes and redirected output
 are refused before the interview. Agents never run it or supply real values.
 It offers Git name/e-mail, login, home and host values for you to accept or
 skip. Enter as many values per category as needed; an empty answer finishes
-or skips that category. The closing summary shows only categories and counts.
+or skips that category. C0, DEL and C1 controls are refused before displaying
+local offers or saving typed values. The closing summary shows only categories
+and counts.
 
 The helper creates a file, adds values or explicitly converts a legacy
 one-literal-per-line file. Converted values use the Other category. It shows

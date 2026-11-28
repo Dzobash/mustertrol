@@ -181,7 +181,7 @@ def save(path, root, original, rules):
         print('WARNING: no rules; no personal identifiers can be detected.')
 
 
-def interview(path, root, *, ask=None, value_input=None, candidates=local_candidates):
+def interview(path, root, *, ask=None, value_input=None, candidates=None):
     ask = input if ask is None else ask
     value_input = ask if value_input is None else value_input
     path = validate_path(path, root)
@@ -190,7 +190,8 @@ def interview(path, root, *, ask=None, value_input=None, candidates=local_candid
     if legacy and ask('Convert the legacy literal file to rules? [y/N] ').strip().lower() != 'y':
         print('File left unchanged.')
         return
-    offers = candidates(root) if ask('Offer locally available values on screen? [y/N] ').strip().lower() == 'y' else {}
+    offers = (local_candidates if candidates is None else candidates)(root) if ask(
+        'Offer locally available values on screen? [y/N] ').strip().lower() == 'y' else {}
     collect(rules, offers, ask, value_input)
     print('Proposed total rule count: ' + str(len(rules)))
     if ask('Save these rules? [y/N] ').strip().lower() != 'y':

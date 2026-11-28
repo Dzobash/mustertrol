@@ -31,6 +31,9 @@ screen sharing, recording and observers. Both input and output must be terminals
 pipes and redirected output are refused. Blank input finishes each category.
 The user can add values or explicitly convert legacy literals. The closing
 summary prints categories/counts only; no value is passed as an argument.
+C0, DEL and C1 controls are rejected in typed values and before local offers
+are displayed. Tests inject synthetic candidate providers; they never call the
+helper's real local-value source.
 The helper validates before writes, refuses unsafe destinations and saves
 atomically in mode 0600. New directories use 0700. Refusals name the specific
 permissions, owner, path, format, changed-file or terminal problem in fixed text

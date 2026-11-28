@@ -21,6 +21,8 @@ class HelperTests(unittest.TestCase):
         self.path=self.base/'home'/'personal.toml'
         self.env=patch.dict(os.environ, HOME=str(self.base/'home'), PROJECT_PRIVACY_FILE=str(self.path))
         self.env.start();self.addCleanup(self.env.stop)
+        source = patch.object(helper, 'local_candidates', side_effect=AssertionError('real local-value source forbidden in tests'))
+        source.start(); self.addCleanup(source.stop)
 
     def interview(self, answers, values, candidates=None):
         answers, values=iter(answers),iter(values)
@@ -91,7 +93,7 @@ class HelperTests(unittest.TestCase):
             helper.save(self.path,self.root,original,[])
         link=self.base/'link';link.symlink_to(self.path)
         with self.assertRaises(ValueError):
-            helper.interview(link,self.root)
+            helper.interview(link,self.root,candidates=lambda root: {})
         fifo=self.base/'fifo';os.mkfifo(fifo,0o600)
         with self.assertRaises(ValueError):
             helper.read_private(fifo)
@@ -215,12 +217,27 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.path.read_text(),'# synthetic concurrent creation\n')
         self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
 
-    def test_local_candidates_use_only_synthetic_sources(self):
-        from subprocess import CompletedProcess
-        with patch.object(helper.subprocess,'run',side_effect=[CompletedProcess([],0,'Example Person\n',''),CompletedProcess([],0,'person@example.com\n','')]), \
-                patch.object(helper.getpass,'getuser',return_value='example-user'), \
-                patch.object(helper.socket,'gethostname',return_value='truenas-example'):
-            data=helper.local_candidates(self.root)
-        self.assertEqual(data['home'][0][1],str(self.base/'home'))
-        self.assertEqual(data['email'][0][1],'person@example.com')
-        self.assertEqual(data['host'][0][1],'truenas-example')
+    def test_local_candidates_are_injected_without_calling_the_real_source(self):
+        from unittest.mock import Mock
+        candidates = Mock(return_value={'fullname': [('synthetic name', 'Example Person')]})
+        self.interview(['y','y','y'], ['']*8, candidates=candidates)
+        candidates.assert_called_once_with(self.root)
+        self.assertEqual(literal_value(parse_rules(self.path.read_text())[0]['regex']), 'Example Person')
+        helper.local_candidates.assert_not_called()
+
+    def test_offered_and_typed_controls_are_rejected_before_display_or_storage(self):
+        from unittest.mock import Mock
+        for number in (*range(32), *range(127,160)):
+            value = 'example' + chr(number) + 'user'
+            for offered in (True,False):
+                with self.subTest(number=number,offered=offered):
+                    rules = []; out = io.StringIO()
+                    ask = Mock(return_value='y')
+                    values = Mock(return_value='' if offered else value)
+                    candidates = {'fullname': [('synthetic source',value)]} if offered else {}
+                    with contextlib.redirect_stdout(out), self.assertRaisesRegex(ValueError,'valid single-line text'):
+                        helper.collect(rules,candidates,ask,values)
+                    ask.assert_not_called()
+                    self.assertNotIn(value,out.getvalue())
+                    self.assertEqual(rules,[])
+                    helper.local_candidates.assert_not_called()

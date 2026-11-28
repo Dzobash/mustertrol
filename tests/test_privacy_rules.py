@@ -42,6 +42,11 @@ class PersonalRuleTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'allow only'):
                     render_rules([dict(rules[0], **{field: value})])
 
+    def test_all_c0_del_and_c1_controls_are_refused(self):
+        for number in (*range(32), *range(127,160)):
+            with self.subTest(number=number), self.assertRaises(ValueError):
+                literal_regex('example' + chr(number) + 'user')
+
     def test_refuse_unsafe_fields_operators_ids_and_controls(self):
         for text in ('[extend]\nuseDefault=true\n', 'filter="true"\n', 'example-user\n',
                      '[[rules]]\nid="personal-host-1"\ndescription="Host and device names"\nregex="(?i).*"\n'):

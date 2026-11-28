@@ -18,7 +18,7 @@ WORD = re.compile(r'[A-Za-z0-9_]')  # RE2 word boundaries are ASCII, even for Un
 
 
 def literal_regex(value):
-    if not isinstance(value, str) or not value or any(ord(c) < 32 or ord(c) == 127 for c in value):
+    if not isinstance(value, str) or not value or any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in value):
         raise ValueError('personal values must be nonempty single-line text without controls')
     escaped = ''.join('\\' + c if c in META else c for c in value)
     return '(?i)' + (r'\b' if WORD.fullmatch(value[0]) else '') + escaped + (r'\b' if WORD.fullmatch(value[-1]) else '')
