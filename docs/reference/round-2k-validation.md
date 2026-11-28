@@ -68,3 +68,14 @@ Tool-file diff against the base: canonical Python tools add 63 lines and remove
 55; the three synchronized trees add 189 and remove 165. Starter text adds
 one comment per tree (three lines). These are Git diff line counts, including
 comments and whitespace, not a claim about executable statement counts.
+
+### Correction, 2026-11-28 (round 2l, N3)
+
+The M2 sentence claiming that reverting C1 validation fails its regression was
+not established for the round-2k test: the typed-value stand-in could return the
+same invalid value forever, so the revert could hang instead. The pre-offer
+check was separately exercised. Round 2l replaces repeated answers with finite
+synthetic responses. An in-memory C1 revert now terminates with assertion
+failures and no test errors, inside a 15-second subprocess deadline. Removing
+the pre-offer check also fails promptly. This corrects the earlier validation
+claim; the production C0/DEL/C1 checks themselves were retained.

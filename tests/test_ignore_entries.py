@@ -1,5 +1,8 @@
 """Synthetic ignore metadata only; no external personal-pattern file is read."""
+import contextlib
+import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -7,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import scanner
+from files import source_files
 
 
 class IgnoreEntryTests(unittest.TestCase):
@@ -14,9 +18,12 @@ class IgnoreEntryTests(unittest.TestCase):
         self.space = tempfile.TemporaryDirectory()
         self.addCleanup(self.space.cleanup)
         self.root = Path(self.space.name)
+        env = patch.dict(os.environ, PROJECT_PRIVACY_FILE=str(self.root/'synthetic.toml'),
+                         GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        env.start(); self.addCleanup(env.stop)
 
     def test_personal_entries_fail_both_modes_with_file_and_physical_line_only(self):
-        for name in scanner.IGNORE_FILES:
+        for name in ('.betterleaksignore', '.gitleaksignore'):
             path = self.root/name
             for entry in ('file.txt:personal-username-1:3',
                           'a'*40 + ':file.txt:personal-host-2:3',
@@ -35,6 +42,54 @@ class IgnoreEntryTests(unittest.TestCase):
                     self.assertNotIn(entry.strip(),message)
                     self.assertNotIn(str(self.root),message)
                 path.unlink()
+
+    def test_each_literal_ignore_filename_rejects_a_personal_entry(self):
+        # Do not derive expectations from scanner.IGNORE_FILES: either name can regress.
+        for name in ('.betterleaksignore', '.gitleaksignore'):
+            with self.subTest(name=name):
+                path = self.root/name
+                path.write_text('sample.txt:personal-username-1:1\n')
+                with self.assertRaisesRegex(ValueError, 'personal findings cannot be dismissed'):
+                    scanner.check_personal_ignores(self.root)
+                path.unlink()
+
+    def test_worktree_preflight_checks_git_ignored_root_ignore_files(self):
+        root = self.root/'repo'; root.mkdir()
+        subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
+                       check=True, capture_output=True)
+        (root/'.gitignore').write_text('.betterleaksignore\n.gitleaksignore\n')
+        (root/'sample.txt').write_text('safe synthetic text\n')
+        for name in ('.betterleaksignore', '.gitleaksignore'):
+            with self.subTest(name=name):
+                path = root/name
+                path.write_text('sample.txt:personal-username-1:1\n')
+                files = source_files(root)
+                self.assertIn(root/'sample.txt', files)
+                self.assertNotIn(path, files)
+                result = subprocess.CompletedProcess([], 0, b'[]', b'')
+                with patch.object(scanner, 'executable', return_value='/synthetic/scanner'), \
+                        patch.object(scanner.subprocess, 'run', return_value=result) as run, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(ValueError, 'personal findings cannot be dismissed'):
+                        scanner.scan_files(root, files, personal_config='rules = []\n')
+                    run.assert_not_called()
+                path.unlink()
+
+    def test_personal_preflight_also_checks_the_scanner_working_directory(self):
+        target = self.root/'repo'; target.mkdir()
+        for name in ('.betterleaksignore', '.gitleaksignore'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                cwd = Path(directory)
+                (cwd/name).write_text('sample.txt:personal-username-1:1\n')
+                result = subprocess.CompletedProcess([], 0, b'[]', b'')
+                with patch.object(scanner.tempfile, 'TemporaryDirectory') as temporary, \
+                        patch.object(scanner, 'executable', return_value='/synthetic/scanner'), \
+                        patch.object(scanner.subprocess, 'run', return_value=result) as run, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    temporary.return_value.__enter__.return_value = directory
+                    with self.assertRaisesRegex(ValueError, 'personal findings cannot be dismissed'):
+                        scanner.run_scan(target, target, personal_config='rules = []\n', history=True)
+                    run.assert_not_called()
 
     def test_secret_entries_comments_and_both_filenames_are_read(self):
         (self.root/'.betterleaksignore').write_text('file.txt:github-pat:1\n'

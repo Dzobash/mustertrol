@@ -50,3 +50,7 @@ and ignore-file behavior; the round-2i page is historical evidence.
 
 [Round-2k direct-history evidence](round-2k-validation.md) records the current
 ignore-entry policy and shared pre-push history routine.
+
+[Round-2l helper-choice evidence](round-2l-validation.md) records the explicit
+blank/keep/start-new choices, remedy warning and N1–N3 regressions. It includes
+the dated correction to round 2k's C1 removal-check claim.

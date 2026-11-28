@@ -358,7 +358,8 @@ class HelperTests(unittest.TestCase):
                 with self.subTest(number=number,offered=offered):
                     rules = []; out = io.StringIO()
                     ask = Mock(return_value='y')
-                    values = Mock(return_value='' if offered else value)
+                    # Finite answers: a reverted guard must fail, never loop forever.
+                    values = Mock(side_effect=['']*8 if offered else [value]+['']*8)
                     candidates = {'fullname': [('synthetic source',value)]} if offered else {}
                     with contextlib.redirect_stdout(out), self.assertRaisesRegex(ValueError,'valid single-line text'):
                         helper.collect(rules,candidates,ask,values)

@@ -221,7 +221,6 @@ def run_scan(root, target, *, personal_config=None, history=False):
             fd = os.open(config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, 'w') as stream:
                 stream.write(personal_config)
-        if personal_config is not None:
             check_personal_ignores(Path(scratch))  # Default ignore-path is the process cwd.
         try:
             result = subprocess.run(command(tool, target, personal_config=config, history=history),
