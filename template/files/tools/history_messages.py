@@ -72,10 +72,12 @@ def raw_object(root, kind, oid):
     return raw
 
 
-def message_body(root, kind, oid):
-    header, body = raw_object(root, kind, oid).split(b'\n\n', 1)
+def decoded_body(raw):
+    if b'\n\n' not in raw:
+        raise ValueError('history messages NOT RUN: invalid Git message object')
+    header, body = raw.split(b'\n\n', 1)
     for line in header.split(b'\n'):
-        if line.startswith(b'encoding ') and line[9:].lower().replace(b'-',b'') != b'utf8':
+        if line.startswith(b'encoding ') and line[9:].lower() not in (b'utf-8',b'utf8'):
             raise ValueError('history messages NOT RUN: unsupported message encoding')
     try:
         body.decode('utf-8')
@@ -84,6 +86,28 @@ def message_body(root, kind, oid):
     if b'\0' in body:
         raise ValueError('history messages NOT RUN: message contains binary text')
     return body
+
+
+def message_body(root, kind, oid):
+    return decoded_body(raw_object(root,kind,oid))
+
+
+def object_messages(root, kind, oid):
+    raw = raw_object(root,kind,oid)
+    yield kind, decoded_body(raw)
+    if kind == 'commit':
+        lines = iter(raw.split(b'\n\n',1)[0].split(b'\n'))
+        pending = next(lines,None)
+        while pending is not None:
+            if not pending.startswith(b'mergetag '):
+                pending = next(lines,None)
+                continue
+            embedded = [pending[len(b'mergetag '):]]
+            pending = next(lines,None)
+            while pending is not None and pending.startswith(b' '):
+                embedded.append(pending[1:])
+                pending = next(lines,None)
+            yield 'mergetag', decoded_body(b'\n'.join(embedded))
 
 
 def translated_ignores(root, destination, index):
@@ -102,14 +126,19 @@ def translated_ignores(root, destination, index):
             except UnicodeError:
                 raise ValueError('history messages NOT RUN: ignore file cannot be parsed safely') from None
         break
+    aliases = {}
+    for name, (kind, oid, _lines) in index.items():
+        aliases.setdefault(kind+'-message/'+oid,[]).append(name)
     translated = []
     for entry in content.splitlines():
         fields = entry.strip().split(':')
-        if (len(fields) == 3 and fields[0].replace('\\','/') in index
+        if (len(fields) == 3 and fields[0].replace('\\','/') in aliases
                 and fields[2].isascii() and fields[2].isdigit() and int(fields[2]) >= 1):
             fields[2] = str(int(fields[2])+1)
-            entry = ':'.join(fields)
-        translated.append(entry)
+            for name in aliases[fields[0].replace('\\','/')]:
+                translated.append(':'.join([name,*fields[1:]]))
+        else:
+            translated.append(entry)
     fd = os.open(destination, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
     with os.fdopen(fd,'w') as stream:
         stream.write('\n'.join(translated)+'\n')
@@ -140,13 +169,19 @@ def scan(root, scopes, updates, personal_config):
         target = scratch/'messages'; target.mkdir(mode=0o700)
         index = {}
         for kind, oid in message_objects(root, scopes, updates):
-            body = message_body(root, kind, oid)
-            name = kind+'-message/'+oid
-            path = target/name; path.parent.mkdir(mode=0o700, exist_ok=True)
-            fd = os.open(path, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
-            with os.fdopen(fd,'wb') as stream:
-                stream.write(PADDING+body)
-            index[name] = (kind, oid, max(1,body.count(b'\n') + int(not body.endswith(b'\n'))))
+            for ordinal, (message_kind, body) in enumerate(object_messages(root,kind,oid)):
+                name = message_kind+'-message/'+oid
+                if message_kind == 'mergetag':
+                    name += '/'+str(ordinal)
+                path = target/name
+                parent = target
+                for part in Path(name).parts[:-1]:
+                    parent /= part
+                    parent.mkdir(mode=0o700, exist_ok=True)
+                fd = os.open(path, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
+                with os.fdopen(fd,'wb') as stream:
+                    stream.write(PADDING+body)
+                index[name] = (message_kind, oid, max(1,body.count(b'\n') + int(not body.endswith(b'\n'))))
         failures = []
         for tier, rules in ((1,None),(2,personal_config)):
             try:
@@ -166,7 +201,7 @@ def scan(root, scopes, updates, personal_config):
                     args += ['--gitleaks-ignore-path',str(translated_ignores(root,scratch/'secret.ignore',index))]
                 result = subprocess.run(args,cwd=target,env=environment(),capture_output=True)
                 findings(unpad_report(result,tier),target,tier,messages=index)
-                print(f'PASS: tier {tier} commit and tag message bodies')
+                print(f'PASS: tier {tier} commit, tag and mergetag message bodies')
             except OSError:
                 failures.append(f'tier {tier} messages NOT RUN: required file or command unavailable')
             except ValueError as error:
