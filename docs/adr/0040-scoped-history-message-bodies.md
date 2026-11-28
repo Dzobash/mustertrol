@@ -84,3 +84,13 @@ This closes message-body exclusion, not the scanner's other known detection
 limits. Identity fields, reflogs and unreachable objects not explicitly pushed
 remain outside scope. No real personal file or local-value source is accessed
 by agents. No download, install, container operation or publication is authorized.
+
+### Dated correction, 2026-11-29
+
+The earlier preflight wording did not account for upstream's file-type skip of
+valid UTF-8 text. Round-2n review reproduced that false pass in messages and
+worktree files. [ADR 0041](0041-pad-scanner-text-inputs.md) amends this decision
+with text padding, original-line ignore translation, encoding refusal and
+mergetag scope. It also records notes/header/binary limits and Git 2.36 as the
+new minimum. The secret run now receives a private translated ignore file,
+rather than the repository folder described above.

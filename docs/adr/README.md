@@ -45,4 +45,5 @@ date. Sources in this directory record what was checked, not live capability.
 - [0037: Scan personal history directly and reserve personal ignore IDs](0037-direct-personal-history-and-ignore-entries.md) — History scope amended by 0039; other decisions retained
 - [0038: Choose personal values or blank rules inside the helper](0038-explicit-helper-rule-choices.md) — Empty-draft and case handling extended by 0040; other decisions retained
 - [0039: Scan merge patches and pushed objects](0039-merge-patches-and-pushed-objects.md) — Message scope and creation batching amended by 0040; other decisions retained
-- [0040: Scan scoped history message bodies](0040-scoped-history-message-bodies.md) — Accepted
+- [0040: Scan scoped history message bodies](0040-scoped-history-message-bodies.md) — Text transport and scope amended by 0041; other decisions retained
+- [0041: Pad scanner text inputs and preserve original lines](0041-pad-scanner-text-inputs.md) — Accepted

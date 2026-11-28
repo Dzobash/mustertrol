@@ -1,7 +1,7 @@
 # Check inventory
 
 Run `make check` locally, from both Git hooks and in any CI. Python 3.11+,
-Git 2.31+, make and the exact scanner in `tools/scanner-pin.json` are required.
+Git 2.36+, make and the exact scanner in `tools/scanner-pin.json` are required.
 The gate never downloads. Missing tools or personal rules fail as NOT RUN.
 Formatting, links, instruction drift, privacy, Conventional Commit history,
 standards and tailored `tools/project_checks.py` checks run in order.
@@ -64,12 +64,43 @@ and worktree HEADs as the secret run. Inline allow comments cannot suppress
 personal findings either. Tier 3 keeps its infrastructure heuristics:
 public blocks and private warns outside the exact accepted ADR paths.
 
-For a false secret finding in the worktree, review it first, then use a
-language-appropriate inline `gitleaks:allow` or `betterleaks:allow` comment.
-The secret run keeps upstream behavior; personal findings still block on that
-line. Directory snapshots have temporary paths, so use inline comments for
-worktree false positives, not their temporary absolute fingerprints.
-Do not use a suppression as evidence that real sensitive data is safe.
+### Text padding and worktree secret dismissals
+
+The pinned scanner can skip a whole directory-scan input when its opening bytes
+look like an application file type, even if the content is text. The adapter adds
+511 ASCII spaces and a newline (512 bytes) before each commit, tag and embedded
+mergetag message, and before each worktree file that Git would treat as text
+(no NUL byte in the first 8,000 bytes). Only private scan copies are changed.
+Both tiers use the padding. Reports subtract its one line; a finding on the
+padding line itself fails closed as a scanner report error.
+
+Worktree files with a NUL in that prefix are copied unchanged. They retain
+upstream's binary/type handling, including possible skips, and unshifted lines.
+Padding does not remove the scanner's other detection limits or change Git patch
+scanning. A passing result is not proof of complete detection.
+
+For a verified false secret finding in the worktree, use a language-appropriate
+inline `gitleaks:allow` / `betterleaks:allow` comment, or a repository ignore entry:
+
+```text
+<repository-relative-file>:<secret-rule-ID>:<original-line>
+```
+
+Use the exact relative path without a leading `./`, and a positive decimal line
+number without leading zeros. The preferred file is `.betterleaksignore`, with
+`.gitleaksignore` as fallback. The adapter translates selected worktree entries
+into a private generated ignore file (0600 under a 0700 directory) and passes it
+to tier 1 through `--gitleaks-ignore-path`. The original repository is not changed.
+Wrong file, rule or line does not dismiss the finding. Unpadded binary files keep
+their original line numbers in entries too.
+
+Upstream loads ignores additively from the flag path (default: the working
+directory) and the scan target, preferring `.betterleaksignore` within each
+folder. The worktree target stays absolute, so relative entries inside the scan
+copy cannot match its absolute fingerprints without the adapter's translation.
+Symlinks, FIFOs and unreadable ignore inputs fail closed. Tier 2 gets no repository
+ignore path; personal findings still block, including on an inline-allowed line.
+Do not treat a suppression as evidence that real sensitive data is safe.
 
 For a finding in history, pause publication and follow the security process
 for a real secret, including revocation or rotation where needed. Personal
@@ -93,6 +124,9 @@ in the chosen scan schedule. Unborn or shallow repositories fail as NOT RUN.
 Missing tools report NOT RUN; executed findings report FAIL through the hook.
 Unreachable objects not explicitly pushed, reflogs and Git identity fields are
 outside the claimed scope; a pass is not proof that no sensitive data exists.
+Git notes (`refs/notes/*`) are scanned as patches when their refs are in scope:
+manual scans, creation scans and notes-ref updates. A branch-only update does not
+add notes refs. Scheduled scans do not expand a push's per-line update scope.
 No scan may pass
 `--trust-local-git-config`: default Git configuration isolation must stay on.
 
@@ -103,26 +137,31 @@ This renders merge patches against the first parent; it does not limit walking
 side branches. A value introduced only during merge resolution is scanned too.
 A branch value may appear at its original commit and again at the merge; a
 verified false secret finding may need an ignore entry for each commit. Personal
-findings cannot be dismissed. Git 2.31 or newer is required; an unsupported
+findings cannot be dismissed. Git 2.36 or newer is required; an unsupported
 option or failed scan stops the check, never passes it.
 
 The coordinator measured a synthetic 901-commit, 150-merge repository (best of
 three): 0.29 s previously, 0.40 s with this option, 0.45 s with `-m`. These are
 fixture timings, not a performance promise or a new builder measurement.
 
-### Commit and annotated tag messages
+### Commit, annotated tag and mergetag messages
 
 Both tiers scan message bodies too. The manual scan includes every reachable
 commit and every annotated tag in local refs. The push hook uses the same commit
 scopes as the patch scan and follows every pushed tag object, including tags of
 tags. A creation also includes local tags. Author, committer and tagger names and
 e-mail fields are not scanned: they come from Git settings and are visible in
-commits/tags. Review those identities separately.
+commits/tags. Review those identities separately. Each commit's `mergetag` headers
+also contribute their embedded tag messages, in the same commit scopes and both
+tiers. Other non-identity headers, including custom and `gpgsig` headers, stay
+outside scope; the `encoding` header is inspected only to validate decoding.
 
 Only message text is materialized in owner-only temporary files (0600), under
 private temporary directories (0700), outside the repository, and removed after
-success or failure. Empty messages are valid empty input. Non-UTF-8 or binary
-messages and objects larger than 8 MiB stop as NOT RUN; nothing is silently skipped.
+success or failure. Empty messages are valid input. Invalid UTF-8, NUL-containing
+messages and objects larger than 8 MiB stop as NOT RUN. An `encoding` header other
+than case-insensitive `UTF-8` or `utf8` also stops as NOT RUN before either message
+tier runs, even when the stored bytes happen to be valid UTF-8.
 Both tiers keep their usual rules and isolation; personal messages cannot use
 inline allow comments or ignore entries to dismiss findings. No message text or
 identity is printed. Output is, for example:
@@ -133,7 +172,8 @@ FAIL tier 2: personal-host-1 commit message 0123456789ab:3
 
 `tag message` identifies a tag object's body; the ID is that tag object, not its
 peeled commit. The line number is inside the message, starting at 1. Obtain the
-full object ID before writing an ignore entry.
+full object ID before writing an ignore entry. A `mergetag message` finding uses
+the enclosing commit ID and the line inside that embedded message.
 
 For a verified false **secret** finding, use the repository's `.betterleaksignore`
 (or `.gitleaksignore` if no preferred file exists), with this exact entry form:
@@ -141,21 +181,27 @@ For a verified false **secret** finding, use the repository's `.betterleaksignor
 ```text
 commit-message/<full-object-ID>:<secret-rule-ID>:<message-line>
 tag-message/<full-object-ID>:<secret-rule-ID>:<message-line>
+mergetag-message/<full-commit-ID>:<secret-rule-ID>:<embedded-message-line>
 ```
 
-These are stable relative filenames supplied to the pinned scanner; it reads
-the repository ignore file through `--gitleaks-ignore-path`. For example,
-`commit-message/0123456789abcdef0123456789abcdef01234567:github-pat:3` dismisses
-only that secret rule/object/line. Personal rule IDs are refused by preflight,
-and the personal message run does not load repository dismissals. An ignore
-entry neither removes data nor makes a real secret safe.
+The adapter translates these original-line entries into a private generated
+ignore file and supplies it through `--gitleaks-ignore-path` for the secret tier.
+For example, `commit-message/0123456789abcdef0123456789abcdef01234567:github-pat:3`
+dismisses only that secret rule/object/line. A mergetag dismissal applies to
+matching rule/line findings across all embedded messages of that commit. Personal
+rule IDs are refused by the message run's own preflight, and the personal message
+run does not load repository dismissals. A shared patch/message ignore refusal
+is reported once. An ignore entry neither removes data nor makes a real secret safe.
 
 Creation pushes use batches of at most 500 IDs to bound argument size, without
 omitting any ID; only the first batch adds all local refs. Duplicate object-ID
 update pairs are scanned once. An update push costs two patch scanner runs per
 ref (shared pairs once), plus two message scans over the combined message set.
-Large pushes therefore cost additional processes and object reads; no download
-or network lookup occurs.
+One isolated `git cat-file --batch-command` process reads message objects per
+run; type and the 8 MiB size limit are checked before requesting a body. This
+requires Git 2.36 or newer; unavailable batch support stops as NOT RUN. Large
+pushes still cost additional patch processes and object reads; no download or
+network lookup occurs.
 
 ## Scanner setup and known limit
 

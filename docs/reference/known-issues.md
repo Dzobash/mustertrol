@@ -32,10 +32,10 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Fixed files, answer policy and stdlib assembly tests exist; actual language
   setup, structured-logging instrumentation and real-project kickoff trials
   still need user-specific choices and execution. Logging is not applicable when nothing runs, for any profile.
-- The development checkout's real-scanner gate is NOT RUN beyond the missing
-  synthetic external file. A separate gate with scanner doubles verifies wiring;
-  real scanner evidence is limited to the authorized synthetic scratch sample.
-  See [round-2i validation](round-2i-validation.md). No owner's data was scanned.
+- Round 2i's development-gate NOT RUN result is historical. Round 2o runs the
+  gate with the reused real binary and blank synthetic personal rules; fixture
+  probes use synthetic values. Blank rules check no real identity. See
+  [round-2o validation](round-2o-validation.md); no owner's rules or data were used.
 - Tier-3 detection is heuristic; URLs, single-label hosts and encoded data need
   human review. Unfilled external starter patterns warn and protect no real identity.
 - Full dependency vulnerability/licence scans, real-owner history, external links,
@@ -95,22 +95,48 @@ pass `--trust-local-git-config`. See
 
 ## Worktree secret fingerprints
 
-The unchanged secret adapter scans a temporary directory, so directory-scan
-fingerprints contain temporary absolute paths. Use a reviewed inline allow
-comment for a worktree false positive. A verified history false positive can
-use its stable commit fingerprint in a scanner ignore file. Personal scans
-honor neither suppression. See the [copied checks page](../../template/files/docs/reference/checks.md).
+Round 2o supports reviewed worktree false positives through repository-relative
+`<file>:<secret-rule-ID>:<original-line>` entries, as well as upstream inline allow
+comments. Secret entries use exact paths without `./` and positive decimal lines
+without leading zeros. Private generated ignores map these entries to scan-copy
+paths and shifted lines. The repository ignore file is never rewritten. Wrong
+file/rule/line entries do not dismiss findings. The preferred basename remains
+`.betterleaksignore`, then `.gitleaksignore`. Personal findings cannot be dismissed.
+See the [copied checks page](../../template/files/docs/reference/checks.md).
 
 ## S2: Git identities and remaining message limits
 
-Round 2n adds commit and annotated-tag message bodies in both tiers, including
-nested tags and the pushed commit scopes. This closes round 2m's message-body
-limit. Author, committer and tagger name/e-mail fields are not scanned: they come
-from the user's Git settings and are visible in commits/tags. Review these fields
-separately; a passing scan does not establish their safety.
+Both tiers cover scoped commit, annotated-tag and nested-tag message bodies.
+Round 2o adds each commit's embedded mergetag messages, identified by the enclosing
+commit ID and embedded-message line. `mergetag-message/<full-commit-ID>:<rule>:<line>`
+dismisses matching secret rule/line findings across embedded messages of that
+commit. Personal message findings cannot be dismissed.
 
-Invalid UTF-8, binary message text or Git message objects over 8 MiB stop as
-NOT RUN rather than passing unscanned. Empty messages are valid empty input.
+Author, committer and tagger name/e-mail fields are not scanned. Review them
+separately. Other non-identity headers, including custom and `gpgsig` headers,
+remain outside scope; `encoding` is inspected only for decoding support.
+
+Invalid UTF-8, NUL-containing message text, non-UTF-8 encoding headers and Git
+message objects over 8 MiB stop as NOT RUN. Case-insensitive `UTF-8` and `utf8`
+headers are accepted. Empty messages are valid input. The message reader requires
+Git 2.36 or newer; missing batch support is NOT RUN.
+
+Git notes (`refs/notes/*`) are scanned as patches when in scope: manual scans,
+creation scans and notes-ref updates. A branch-only update does not add notes.
 Unreachable objects not explicitly pushed and reflogs remain outside scope.
-See [ADR 0040](../adr/0040-scoped-history-message-bodies.md) for storage, scope,
-secret-only ignore entries and the retained scanner detection limits.
+See [ADR 0041](../adr/0041-pad-scanner-text-inputs.md), which amends ADR 0040.
+
+## S3: File-type skips and the binary boundary
+
+The v1.10.1 directory scanner can skip a whole input whose opening bytes look
+like an application type. Round 2o pads message text and Git-text worktree copies
+with 511 ASCII spaces and a newline, in both tiers. Findings and secret ignore
+entries keep original lines; a padding-line finding fails closed. This addresses
+the reproduced text skip, including `ustar` at byte 257, without changing the
+upstream secret rules or executable.
+
+Worktree files with a NUL byte in the first 8,000 bytes are copied unchanged and
+retain upstream's binary handling, including possible skips. Padding does not
+establish coverage of all encoded/archive/binary content, remove the accepted
+secret-filter limitation or prove absence of sensitive data. Historical round-2n
+coverage claims must be read with this correction and the round-2o evidence.

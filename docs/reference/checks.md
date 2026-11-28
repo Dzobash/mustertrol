@@ -1,7 +1,7 @@
 # Check inventory
 
 `make check` runs `tools/check.py` without downloads or source mutations.
-Python 3.11+, Git 2.31+, make and the Betterleaks pin in `tools/scanner-pin.json`
+Python 3.11+, Git 2.36+, make and the Betterleaks pin in `tools/scanner-pin.json`
 are required. [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md)
 records the pin and advisory decision; ADR 0031's secret-filter limit remains.
 No host installs are authorized.
@@ -13,7 +13,7 @@ No host installs are authorized.
 | Privacy | External minimal personal rules preflight; upstream secrets, personal scan, tier-3 heuristics |
 | Scanner | Exact pinned version; reports captured in memory; rule/file/line; history adds validated short commit ID |
 | Commit history | Conventional Commit subjects |
-| History-scan target | Both tiers on patches and commit/tag message bodies; push hook covers pushed scopes |
+| History-scan target | Both tiers on patches and commit/tag/mergetag message bodies; push hook covers pushed scopes |
 | Catalogue | Metadata/document consistency and generated view; seven active starters |
 | Manifest samples | Stdlib assembly, bytes/modes, conditional adapters; sample make check with synthetic rules |
 | Unit regressions | Privacy/helper, scanner reports, history/hook, policy, assembly, instruction, catalogue and fake-engine checks |
@@ -66,3 +66,11 @@ round 2n adds message bodies. Git identity fields remain outside scope; see the
 coverage, secret-only dismissals and the copy inventories for existing projects.
 [ADR 0040](../adr/0040-scoped-history-message-bodies.md) amends ADR 0039's message
 limit and bounded creation scopes.
+
+[Round-2o evidence](round-2o-validation.md) records text padding, original-line
+worktree/message dismissals, encoding refusals, mergetag messages and fixed-file
+inventories since rounds 2k through 2n. [ADR 0041](../adr/0041-pad-scanner-text-inputs.md)
+amends ADR 0040; Git 2.36 is now required by the message batch reader. Notes refs
+are scanned as patches on manual/creation scans and notes-ref updates, not added
+by branch-only updates. Other non-identity headers remain out of scope. Worktree
+files with a NUL in their first 8,000 bytes retain upstream's handling and skips.

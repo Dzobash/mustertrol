@@ -298,7 +298,10 @@ Run `make setup` in the new repository to set its local `core.hooksPath` to
 also scans secrets and personal identifiers in every pushed commit scope:
 new refs trigger all local refs plus pushed IDs; updates scan their new commits.
 Both tiers also scan commit and annotated-tag message bodies, including pushed
-nested tags. Git author/committer/tagger identity fields are outside the scan.
+nested tags, and embedded mergetag messages in the same commit scopes. Notes refs
+are scanned as patches on manual/creation scans and notes-ref updates; a branch
+update does not add them. Git identity fields and other non-identity headers are
+outside the scan. Checks require Git 2.36 or newer for the message batch reader.
 Message findings show only kind, object ID, rule and line; verified false secret
 findings can use the stable ignore entry in the copied checks guide.
 Use `make history-scan` in the chosen scan schedule too; a shallow clone is
