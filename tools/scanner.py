@@ -18,6 +18,7 @@ from zlib import error as ZlibError
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ARCHIVE = 64 * 1024 * 1024
+PADDING_LINE = b" " * 511 + b"\n"
 
 
 class SetupRefusal(ValueError):
@@ -149,7 +150,7 @@ def command(tool, target, *, personal_config=None, history=False, revisions=None
     return args
 
 
-def findings(result, target, tier, *, history=False, messages=None):
+def findings(result, target, tier, *, history=False, messages=None, padded=None):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -177,6 +178,10 @@ def findings(result, target, tier, *, history=False, messages=None):
                 message = messages[path.as_posix()]
                 if line > message[2]:
                     raise ValueError
+            if padded is not None and path.as_posix() in padded:
+                if line == 1:
+                    raise ValueError
+                line -= 1
             safe.append((rule, path.as_posix(), line, commit, message))
     except (ValueError, TypeError, KeyError):
         status = 'NOT RUN' if history or messages is not None else 'FAIL'
@@ -236,15 +241,24 @@ def check_personal_ignores(directory):
 
 
 def copy_scan_files(source, files, destination):
+    padded = set()
     for path in files:
         if path.is_symlink() or not path.is_file():
             raise ValueError('scanner input must be a regular file without symlinks')
-        dest = destination / path.relative_to(source)
+        rel = path.relative_to(source)
+        dest = destination / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, dest)
+        with path.open('rb') as src, dest.open('wb') as out:
+            head = src.read(8000)
+            if 0 not in head:
+                padded.add(rel.as_posix())
+                out.write(PADDING_LINE)
+            out.write(head)
+            shutil.copyfileobj(src, out)
+    return padded
 
 
-def run_scan(root, target, *, personal_config=None, history=False, revisions=None):
+def run_scan(root, target, *, personal_config=None, history=False, revisions=None, padded=None):
     tier = 2 if personal_config is not None else 1
     if personal_config is not None:
         check_personal_ignores(target)
@@ -262,7 +276,7 @@ def run_scan(root, target, *, personal_config=None, history=False, revisions=Non
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
-        findings(result, target, tier, history=history)
+        findings(result, target, tier, history=history, padded=padded)
     scope = 'Git history (' + history_log_options(revisions) + ')' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
@@ -272,8 +286,8 @@ def scan_files(root, files, *, personal_config=None):
         check_personal_ignores(root)
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
-        copy_scan_files(root, files, target)
-        run_scan(root, target, personal_config=personal_config)
+        padded = copy_scan_files(root, files, target)
+        run_scan(root, target, personal_config=personal_config, padded=padded)
 
 
 def main(argv=None):
