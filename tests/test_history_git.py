@@ -34,6 +34,12 @@ class HistoryGitTests(HistoryRepository, unittest.TestCase):
                 self.assertIn(introduced, output)
                 self.assertIn('+truenas-example', output)
 
+    def test_side_fixture_loses_value_under_first_parent_walk(self):
+        self.transient_side_value()
+        options = scanner.history_log_options().replace('--diff-merges=first-parent','--first-parent')
+        output = self.git('log', '-p', '-U0', *shlex.split(options)).stdout
+        self.assertNotIn('+truenas-example', output)
+
     def prepare_history_cli(self):
         root = Path(__file__).resolve().parents[1]
         shutil.copytree(root/'template/files/tools', self.repo/'tools')
