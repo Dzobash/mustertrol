@@ -189,6 +189,62 @@ class WorktreeScanTests(unittest.TestCase):
                              self.root, 1, padded=set())
         self.assertEqual(output.getvalue(), 'FAIL tier 1: github-pat "a.txt":2\n')
 
+    def assert_dismissed(self, files, personal=False):
+        error, output = self.scan(files, personal)
+        self.assertIsNone(error, output)
+        self.assertIn('PASS', output)
+
+    def test_ignore_entry_dismisses_padded_secret_at_real_line(self):
+        for name in ('.betterleaksignore', '.gitleaksignore'):
+            with self.subTest(name=name):
+                path = self.write('a.txt', b'one\n' + SECRET + b'\n')
+                ignore = self.write(name, b'a.txt:github-pat:2\n')
+                self.assert_dismissed([path, ignore])
+                ignore.unlink()
+                path.unlink()
+
+    def test_ignore_wrong_line_rule_or_file_does_not_dismiss(self):
+        path = self.write('a.txt', b'one\n' + SECRET + b'\n')
+        for entry in (b'a.txt:github-pat:1\n', b'a.txt:github-pat:3\n',
+                      b'a.txt:other-rule:2\n', b'other.txt:github-pat:2\n'):
+            with self.subTest(entry=entry):
+                ignore = self.write('.betterleaksignore', entry)
+                self.assert_finding([path, ignore], False, 'a.txt', 2)
+                ignore.unlink()
+        path.unlink()
+
+    def test_ignore_subdirectory_and_binary_lines(self):
+        sub = self.write('sub/a.txt', SECRET + b'\n')
+        ignore = self.write('.betterleaksignore', b'sub/a.txt:github-pat:1\n')
+        self.assert_dismissed([sub, ignore])
+        ignore.write_bytes(b'bin.dat:github-pat:1\n')
+        binary = self.write('bin.dat', b'A\x00B ' + SECRET + b'\n')
+        self.assert_dismissed([binary, ignore])
+        # A binary entry naming the padded line must not dismiss.
+        ignore.write_bytes(b'bin.dat:github-pat:2\n')
+        self.assert_finding([binary, ignore], False, 'bin.dat', 1)
+
+    def test_ignore_preference_between_filenames_stays_upstream(self):
+        path = self.write('a.txt', SECRET + b'\n')
+        better = self.write('.betterleaksignore', b'a.txt:github-pat:99\n')
+        gitleaks = self.write('.gitleaksignore', b'a.txt:github-pat:1\n')
+        self.assert_finding([path, better, gitleaks], False, 'a.txt', 1)
+        better.write_bytes(b'a.txt:github-pat:1\n')
+        gitleaks.write_bytes(b'a.txt:github-pat:99\n')
+        self.assert_dismissed([path, better, gitleaks])
+
+    def test_personal_entry_still_fails_and_secret_entry_does_not_dismiss_personal(self):
+        path = self.write('a.txt', b'one\n' + PERSONAL + b'\n')
+        ignore = self.write('.betterleaksignore', b'a.txt:personal-username-1:2\n')
+        error, output = self.scan([path, ignore], True)
+        self.assertIsNotNone(error)
+        self.assertIn('personal findings cannot be dismissed', error)
+        ignore.write_bytes(b'a.txt:github-pat:2\n')
+        self.assert_finding([path, ignore], True, 'a.txt', 2)
+        self.assertEqual(ignore.read_bytes(), b'a.txt:github-pat:2\n')
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()),
+                         ['.betterleaksignore', '.tools', 'a.txt', 'tools'])
+
     def test_padding_line_finding_is_scanner_error(self):
         item = dict(RuleID='github-pat', File='a.txt', StartLine=1)
         output = io.StringIO()
