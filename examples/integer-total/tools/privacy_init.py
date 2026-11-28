@@ -197,6 +197,20 @@ def existing_choice(rules, ask):
             return choice
 
 
+def confirm_without_rules(ask, replaced=None):
+    print('Going without means:')
+    print('- Your name, e-mail address, user name, host names and similar values')
+    print('  are NOT checked before commits and pushes.')
+    print('- If one of them ends up in a file, nothing warns you. Once it is pushed')
+    print('  to a public repository, it cannot be taken back.')
+    print('- Still checked: passwords and tokens, and addresses of your own systems.')
+    print('You can add values at any time with: make privacy-init')
+    print()
+    prompt = ('Save a blank file and go without? [y/N] ' if replaced is None else
+              'Save a blank file, replace ' + str(replaced) + ' existing rules and go without? [y/N] ')
+    return ask(prompt).strip().lower() == 'y'
+
+
 def start_without_rules(path, root, original, ask):
     while True:
         print('No personal rules file yet.' if original is None else
@@ -215,15 +229,7 @@ def start_without_rules(path, root, original, ask):
                 print(BLANK_WARNING)
                 print('File left unchanged.')
                 return False
-            print('Going without means:')
-            print('- Your name, e-mail address, user name, host names and similar values')
-            print('  are NOT checked before commits and pushes.')
-            print('- If one of them ends up in a file, nothing warns you. Once it is pushed')
-            print('  to a public repository, it cannot be taken back.')
-            print('- Still checked: passwords and tokens, and addresses of your own systems.')
-            print('You can add values at any time with: make privacy-init')
-            print()
-            if ask('Save a blank file and go without? [y/N] ').strip().lower() == 'y':
+            if confirm_without_rules(ask):
                 save(path, root, original, [])
                 return False
 
@@ -254,7 +260,8 @@ def interview(path, root, *, ask=None, value_input=None, candidates=None):
     print('Proposed total rule count: ' + str(len(rules)))
     save_prompt = ('Save these rules? [y/N] ' if replaced is None else
                    'Save these rules and replace ' + str(replaced) + ' existing rules? [y/N] ')
-    if ask(save_prompt).strip().lower() != 'y':
+    confirmed = confirm_without_rules(ask, replaced) if not rules else ask(save_prompt).strip().lower() == 'y'
+    if not confirmed:
         print('File left unchanged.')
         return
     save(path, root, original, rules)
