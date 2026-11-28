@@ -20,7 +20,8 @@ syntax and program tests. Run `make check` for the complete repository gate,
 including privacy and secret scanning. First supply your external personal-pattern
 file and obtain the pinned scanner using the [checks guide](docs/reference/checks.md).
 Run `make privacy-init` yourself to create/add personal rules or convert a
-legacy literal file. The helper hides values; agents never run it. Use
+legacy literal file. The helper shows values in a private real terminal and
+requires Enter after its privacy notice; agents never run it. Use
 `make history-scan` for both tiers over complete local history; the hook runs
 it before the first branch push. The check never downloads tools.
 Use `make setup` only in a separate Git copy

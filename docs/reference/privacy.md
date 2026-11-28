@@ -25,9 +25,12 @@ belong in committed answers; record "external user-managed path".
 
 Only the privacy scanner and user-run helper may read that file. Agents never
 open, create, fill, convert or run the helper on real personal data. The user
-runs `make privacy-init` to enter hidden values by category, accept or skip
-local offers, add more values or explicitly convert legacy literals. Blank
-input finishes each category. No value is displayed or passed as an argument.
+runs `make privacy-init` in a private real terminal. Input and local offers
+are visible to catch mistakes. A notice waits for Enter and says to avoid
+screen sharing, recording and observers. Both input and output must be terminals;
+pipes and redirected output are refused. Blank input finishes each category.
+The user can add values or explicitly convert legacy literals. The closing
+summary prints categories/counts only; no value is passed as an argument.
 The helper validates before writes, refuses unsafe destinations and saves
 atomically in mode 0600. New directories use 0700. The user chooses storage/sync.
 

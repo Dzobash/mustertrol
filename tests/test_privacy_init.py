@@ -25,15 +25,18 @@ class HelperTests(unittest.TestCase):
     def interview(self, answers, values, candidates=None):
         answers, values=iter(answers),iter(values)
         out=io.StringIO();prompts=[]
-        def secret(prompt):
+        def value_input(prompt):
             prompts.append(prompt)
             return next(values)
+        def ask(prompt):
+            prompts.append(prompt)
+            return next(answers)
         with contextlib.redirect_stdout(out):
-            helper.interview(self.path,self.root,ask=lambda prompt:next(answers),secret=secret,
+            helper.interview(self.path,self.root,ask=ask,value_input=value_input,
                              candidates=candidates or (lambda root:{}))
         return out.getvalue(),prompts
 
-    def test_multiple_values_skipped_categories_local_offers_and_no_value_output(self):
+    def test_visible_local_offers_multiple_values_and_counts_only_summary(self):
         candidates=lambda root:{'email':[('Git e-mail address','person@example.com')],
                                 'host':[('host name','truenas-example')]}
         # fullname skipped; username has two values; e-mail accepts local plus extra.
@@ -45,6 +48,8 @@ class HelperTests(unittest.TestCase):
         for value in ('example-user','another-user','person@example.com','truenas-example','second@example.com'):
             self.assertNotIn(value,output)
         self.assertIn('Another username or account name?', '\n'.join(prompts))
+        self.assertIn('Use Git e-mail address person@example.com? [y/N] ', prompts)
+        self.assertIn('Use host name truenas-example? [y/N] ', prompts)
         self.assertEqual(self.path.stat().st_mode & 0o777,0o600)
         self.assertEqual(self.path.parent.stat().st_mode & 0o777,0o700)
 
@@ -92,14 +97,40 @@ class HelperTests(unittest.TestCase):
             helper.read_private(fifo)
         self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
 
-    def test_hidden_input_refuses_echo_fallback(self):
-        import warnings
-        def fallback(prompt):
-            warnings.warn('cannot hide input', helper.getpass.GetPassWarning)
-            self.fail('must never reach echo fallback')
-        with patch.object(helper.getpass, 'getpass', side_effect=fallback):
-            with self.assertRaises(helper.getpass.GetPassWarning):
-                helper.hidden_input('Synthetic value? ')
+    def test_normal_input_handles_values_and_local_questions(self):
+        # Exercise the production input defaults without reading a real terminal.
+        answers = ['n', '', 'example-user', '', '', '', '', '', '', '', 'y']
+        with patch('builtins.input', side_effect=answers) as visible, \
+                patch.object(helper.getpass, 'getpass', side_effect=AssertionError('hidden input is forbidden')), \
+                contextlib.redirect_stdout(io.StringIO()):
+            helper.interview(self.path, self.root, candidates=lambda root: {})
+        self.assertIn('Username or account name? (Enter to finish) ', [call.args[0] for call in visible.call_args_list])
+        self.assertEqual(literal_value(parse_rules(self.path.read_text())[0]['regex']), 'example-user')
+
+    def test_main_requires_terminal_input_and_output_before_any_interview(self):
+        for stdin, stdout in ((False, False), (False, True), (True, False)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['privacy_init.py']), \
+                    patch.object(sys.stdin, 'isatty', return_value=stdin), \
+                    patch.object(sys.stdout, 'isatty', return_value=stdout), \
+                    patch('builtins.input') as ask, patch.object(helper, 'interview') as interview, \
+                    patch.object(helper, 'pattern_path') as path:
+                self.assertEqual(helper.main(), 1)
+                ask.assert_not_called(); interview.assert_not_called(); path.assert_not_called()
+            self.assertIn('input and output must both be real terminals', out.getvalue())
+
+    def test_main_notice_and_enter_pause_precede_interview(self):
+        out = io.StringIO(); events = []
+        with contextlib.redirect_stdout(out), patch.object(sys, 'argv', ['privacy_init.py']), \
+                patch.object(sys.stdin, 'isatty', return_value=True), \
+                patch.object(sys.stdout, 'isatty', return_value=True), \
+                patch('builtins.input', side_effect=lambda prompt: events.append('pause')), \
+                patch.object(helper, 'pattern_path', return_value=self.path), \
+                patch.object(helper, 'interview', side_effect=lambda *args: events.append('interview')):
+            self.assertEqual(helper.main(), 0)
+        self.assertEqual(events, ['pause', 'interview'])
+        for text in ('shows the values', 'private place', 'screen share or recording', 'other people'):
+            self.assertIn(text, out.getvalue())
 
     def test_local_candidates_use_only_synthetic_sources(self):
         from subprocess import CompletedProcess

@@ -1,5 +1,8 @@
 # Round-2i validation
 
+Historical evidence for `5b8938b`. The round-2j owner decision replaces the
+helper input convention; see [ADR 0036](../adr/0036-visible-user-privacy-interview.md).
+
 Model: GPT-6.1-Sol (OpenAI). Date: 2026-11-25. All privacy inputs are temporary
 synthetic fixtures. The owner's real personal-pattern file was never accessed.
 No container, host installation, push, remote or forge operation was performed.

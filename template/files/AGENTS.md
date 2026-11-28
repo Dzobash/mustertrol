@@ -95,7 +95,8 @@ remains responsible. Attribution checking is advisory, not author detection.
 Check each diff for private data before commit and push. Only the scanner and
 user-run helper may read the external personal-rules file. Agents never open,
 create, fill, convert it or run the helper. The user runs `make privacy-init`
-to enter hidden values, add rules or convert legacy literals. Missing rules
+in a private real terminal: input and local offers are visible; the summary
+contains only counts. It adds rules or converts legacy literals. Missing rules
 fail closed; empty rules warn every run. Never pass `--trust-local-git-config`.
 Never relax tiers for private repositories. Tier 3 warns on private and blocks
 on public

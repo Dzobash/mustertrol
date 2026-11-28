@@ -10,12 +10,14 @@ standards and tailored `tools/project_checks.py` checks run in order.
 
 Choose a file outside every repository and set `PROJECT_PRIVACY_FILE` locally.
 Never commit its real path or contents. Run `make privacy-init` yourself.
-It asks for values by category, without echo, and offers locally available
-Git name/e-mail, login, home and host values for you to accept or skip.
-Offers name their source without displaying the value. Enter as many values
-per category as needed; an empty answer finishes or skips that category.
-Prompts and summaries show categories and counts only. The helper refuses
-input when it cannot hide it. Agents never run it, open the file or supply values.
+The helper shows typed values and each offered local value, so you can spot
+mistakes. It first displays a notice and waits for Enter: run it once in a
+private place, not during a screen share or recording or where others can see.
+Both input and output must be real terminals; pipes and redirected output
+are refused before the interview. Agents never run it or supply real values.
+It offers Git name/e-mail, login, home and host values for you to accept or
+skip. Enter as many values per category as needed; an empty answer finishes
+or skips that category. The closing summary shows only categories and counts.
 
 The helper creates a file, adds values or explicitly converts a legacy
 one-literal-per-line file. Converted values use the Other category. It shows

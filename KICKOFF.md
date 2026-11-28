@@ -269,12 +269,15 @@ files alone do not prove enforcement.
 Initialize Git and the chosen task branch in the new repository. Run
 `make check`; a missing external personal-pattern file must stop it. Ask the
 user to choose the external location, set `PROJECT_PRIVACY_FILE` locally and
-run `make privacy-init` themselves. The helper asks for hidden values by
-category, offers local Git name/e-mail, login, home and host values without
-displaying them, and lets the user accept, skip or add any number per category.
+run `make privacy-init` themselves. It shows typed values and offered local
+Git name/e-mail, login, home and host values. It starts with a notice and waits
+for Enter: run once in private, not during screen sharing or recording or
+where others can see. Both input and output must be real terminals; pipes
+and redirected output are refused. The user can accept, skip or add any
+number of values per category.
 An empty answer ends that category. It can add to an existing rules file or
-explicitly convert a legacy literal file. It prints categories and counts,
-not values; nobody needs to write regexes. Agents never run it, open, fill or
+explicitly convert a legacy literal file. The closing summary prints only
+categories and counts; nobody needs to write regexes. Agents never run it, open, fill or
 convert the real file. It rejects repository/symlink paths and insecure files,
 validates before writes, confirms saving and uses mode 0600. Empty rules warn
 on every check and protect no identifiers. The gate runs upstream secrets,

@@ -139,8 +139,9 @@ Ask the user to select the external personal-pattern file, represented by
 the real path or contents; record "external user-managed path" and let the
 user set `PROJECT_PRIVACY_FILE` locally. Moving it changes local configuration.
 Only the privacy scanner and user-run helper read it. The user runs
-`make privacy-init` to enter hidden values by category, accept or skip local
-offers, add values or explicitly convert legacy literals. Agents never run
+`make privacy-init` in a private real terminal. Typed values and local offers
+are visible; the closing summary contains only counts. The user can add values
+or explicitly convert legacy literals. Agents never run
 it. Empty rules warn on every check and prove no personal-data coverage.
 `make history-scan` checks secrets and personal rules over local history before
 the first branch push and in the chosen scan schedule.
