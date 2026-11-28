@@ -117,12 +117,31 @@ def executable(root=ROOT, tier=1):
     return tool
 
 
-def command(tool, target, *, personal_config=None, history=False):
+def object_id(value):
+    return isinstance(value, str) and re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', value) is not None
+
+
+def history_log_options(revisions=None):
+    revisions = ('--all',) if revisions is None else revisions
+    if not isinstance(revisions, (tuple, list)) or not revisions:
+        raise ValueError('history scan NOT RUN: invalid revision scope')
+    for index, revision in enumerate(revisions):
+        if revision == '--all' and index == 0:
+            continue
+        if not object_id(revision) and not (isinstance(revision, str) and revision.startswith('^')
+                                            and object_id(revision[1:])):
+            raise ValueError('history scan NOT RUN: invalid revision scope')
+    if not any(object_id(revision) for revision in revisions) and tuple(revisions) != ('--all',):
+        raise ValueError('history scan NOT RUN: missing positive revision')
+    return ' '.join([*revisions, '--full-history', '--diff-merges=first-parent', '--'])
+
+
+def command(tool, target, *, personal_config=None, history=False, revisions=None):
     # ADR 0034: default Git isolation is mandatory; never trust target-local config.
     args = [tool, "git" if history else "dir", str(target), "--redact=100", "--no-banner", "--log-level", "error",
             "--report-format", "json", "--report-path", "-"]
     if history:
-        args += ["--log-opts=--all --full-history --diff-merges=first-parent"]
+        args += ["--log-opts=" + history_log_options(revisions)]
     if personal_config is not None:
         args += ["--config", str(personal_config), "--ignore-gitleaks-allow"]
     return args
@@ -214,7 +233,7 @@ def copy_scan_files(source, files, destination):
         shutil.copyfile(path, dest)
 
 
-def run_scan(root, target, *, personal_config=None, history=False):
+def run_scan(root, target, *, personal_config=None, history=False, revisions=None):
     tier = 2 if personal_config is not None else 1
     if personal_config is not None:
         check_personal_ignores(target)
@@ -228,12 +247,12 @@ def run_scan(root, target, *, personal_config=None, history=False):
                 stream.write(personal_config)
             check_personal_ignores(Path(scratch))  # Default ignore-path is the process cwd.
         try:
-            result = subprocess.run(command(tool, target, personal_config=config, history=history),
+            result = subprocess.run(command(tool, target, personal_config=config, history=history, revisions=revisions),
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
         findings(result, target, tier, history=history)
-    scope = 'Git history (--all --full-history --diff-merges=first-parent)' if history else 'distributable worktree files'
+    scope = 'Git history (' + history_log_options(revisions) + ')' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
 

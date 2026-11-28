@@ -75,12 +75,21 @@ A verified false secret finding can use its exact history fingerprint, including
 the commit identity, in the ignore file. The history scan must then pass;
 an ignore entry does not erase history or suppress personal findings.
 
-Run `make history-scan` for both tiers over all reachable local Git refs. The
-pre-push hook runs the same history routine before the first branch push, then runs
-`make check`. Existing-branch pushes still run `make check`. Use history-scan
+Run `make history-scan` for both tiers over all reachable local Git refs.
+The pre-push hook covers every non-deletion input line: branches, tags and other
+refs. If any creates a remote ref, it scans all local refs plus every pushed object
+ID, without exclusions. Otherwise each pushed ID is scanned minus its own remote
+ID when that commit exists locally; an unknown remote means full ancestry for that
+line. Separate per-line ranges prevent one ref's exclusions hiding another's new
+commits. Only validated object IDs enter commands; ref names never do. A pushed
+object that is missing or cannot be walked as a commit stops the push as NOT RUN.
+Existing-branch history is scanned because rebase, cherry-pick, merge, another clone
+or a skipped hook can create commits without the commit hook. The hook then runs
+`make check`. Use history-scan
 in the chosen scan schedule. Unborn or shallow repositories fail as NOT RUN.
 Missing tools report NOT RUN; executed findings report FAIL through the hook.
-Unreachable objects, reflogs and commit metadata are outside the claimed scope;
+Unreachable objects not explicitly pushed, reflogs and commit metadata are outside
+the claimed scope;
 a pass is not proof that no sensitive data exists. No scan may pass
 `--trust-local-git-config`: default Git configuration isolation must stay on.
 

@@ -208,7 +208,18 @@ class ScannerTests(unittest.TestCase):
                 self.assertFalse(any(arg.split('=')[0] == '--trust-local-git-config' for arg in command))
                 self.assertEqual(command[1], 'git' if history else 'dir')
                 if history:
-                    self.assertIn('--log-opts=--all --full-history --diff-merges=first-parent', command)
+                    self.assertIn('--log-opts=--all --full-history --diff-merges=first-parent --', command)
+
+    def test_history_scopes_only_allow_validated_object_ids_and_internal_all(self):
+        local, remote = 'a'*40, 'b'*64
+        options = scanner.history_log_options((local, '^'+remote))
+        self.assertEqual(options, f'{local} ^{remote} --full-history --diff-merges=first-parent --')
+        for revisions in ((), ('--all', '--first-parent'), ('HEAD',), ('--trust-local-git-config',),
+                          ('^'+local,), (local+'\n',), (None,), ('a'*39,), ('a'*65,)):
+            with self.subTest(revisions=revisions), self.assertRaisesRegex(ValueError, 'NOT RUN'):
+                scanner.command('double', 'target', history=True, revisions=revisions)
+        self.assertEqual(scanner.history_log_options(('--all',local)),
+                         f'--all {local} --full-history --diff-merges=first-parent --')
 
     def test_personal_scans_must_ignore_inline_allow_comments(self):
         for history in (False, True):

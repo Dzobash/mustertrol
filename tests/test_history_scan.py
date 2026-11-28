@@ -13,24 +13,24 @@ import history_scan as history
 
 
 class HistoryTests(unittest.TestCase):
-    def test_first_branch_push_distinguishes_existing_tags_deletion_and_sha256(self):
-        zero, sha = '0'*40, 'a'*40
-        def line(local, remote, ref='refs/heads/task'):
-            return f'refs/heads/task {local} {ref} {remote}\n'
-        self.assertTrue(history.first_branch_push([line(sha, zero)]))
-        self.assertTrue(history.first_branch_push([line('b'*64, '0'*64)]))
-        for text in (line(sha, sha), line(zero, sha), line(sha, zero, 'refs/tags/v1')):
-            self.assertFalse(history.first_branch_push([text]))
-        for text in ('garbage', line('not-an-id', zero)):
+    def test_pushed_updates_accept_every_ref_kind_and_skip_deletions(self):
+        for ref in ('refs/heads/task', 'refs/tags/v1', 'refs/custom/item', '--untrusted-ref'):
+            for width in (40,64):
+                local, remote = 'a'*width, 'b'*width
+                self.assertEqual(history.pushed_updates([f'{ref} {local} {ref} {remote}\n']), [(local,remote)])
+                self.assertEqual(history.pushed_updates([f'(delete) {"0"*width} {ref} {remote}\n']), [])
+        for text in ('garbage', f'ref not-an-id ref {"0"*40}', f'ref {"a"*40} ref --all'):
             with self.assertRaises(ValueError):
-                history.first_branch_push([text])
+                history.pushed_updates([text])
 
-    def test_hook_runs_shared_history_scan_only_for_first_branch_push(self):
-        for remote, expected in (('0'*40, 1), ('a'*40, 0)):
-            data=f'refs/heads/task {"b"*40} refs/heads/task {remote}\n'
+    def test_hook_scans_new_and_existing_ref_updates_but_not_deletions(self):
+        for local, remote, expected in (('a'*40,'0'*40,1), ('a'*40,'b'*40,1), ('0'*40,'a'*40,0)):
+            data=f'refs/tags/item {local} refs/custom/item {remote}\n'
             with patch.object(sys, 'stdin', io.StringIO(data)), patch.object(history, 'scan_history') as scan:
                 self.assertEqual(history.main(['--pre-push']), 0)
                 self.assertEqual(scan.call_count, expected)
+                if expected:
+                    self.assertEqual(scan.call_args.kwargs['updates'], [(local,remote)])
 
     def test_pre_push_preserves_the_shared_scan_result(self):
         for error, expected, forbidden in (
@@ -38,8 +38,7 @@ class HistoryTests(unittest.TestCase):
                 (ValueError('tier 2 NOT RUN: Betterleaks unavailable'), 'tier 2 NOT RUN:', 'FAIL:'),
                 (FileNotFoundError('synthetic-private-value'), 'history scan NOT RUN:', 'FAIL:')):
             output = io.StringIO()
-            with patch.object(sys, 'stdin', io.StringIO('')), \
-                    patch.object(history, 'first_branch_push', return_value=True), \
+            with patch.object(sys, 'stdin', io.StringIO(f'ref {"a"*40} ref {"0"*40}\n')), \
                     patch.object(history, 'scan_history', side_effect=error), contextlib.redirect_stdout(output):
                 self.assertEqual(history.main(['--pre-push']), 1)
             self.assertIn(expected, output.getvalue())
@@ -118,10 +117,11 @@ class HistoryTests(unittest.TestCase):
             env=dict(os.environ,PATH=str(toolbox),PROJECT_PRIVACY_FILE=str(patterns),
                      GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_NOSYSTEM='1')
             def git(*args):
-                subprocess.run(['git','-c','user.name=Example Agent','-c','user.email=person@example.com',*args],
-                               cwd=repo,env=env,check=True,capture_output=True)
+                return subprocess.run(['git','-c','user.name=Example Agent','-c','user.email=person@example.com',*args],
+                               cwd=repo,env=env,check=True,capture_output=True).stdout
             git('init','-b','sample-task');(repo/'sample.txt').write_text('example-user\n')
             git('add','sample.txt');git('commit','-m','test: synthetic history')
+            pushed = git('rev-parse','HEAD').decode().strip()
             subprocess.run(['make','check'],cwd=repo,env=env,check=True,capture_output=True)
             self.assertTrue((repo/'check-ran').exists())
             (repo/'check-ran').unlink()
@@ -135,7 +135,7 @@ class HistoryTests(unittest.TestCase):
                         'else: print("[]")\n')
                     tool.chmod(0o755)
                 result=subprocess.run([str(root/'template/files/.githooks/pre-push')],cwd=repo,env=env,
-                    input=f'refs/heads/task {"a"*40} refs/heads/task {"0"*40}\n',capture_output=True,text=True)
+                    input=f'refs/heads/task {pushed} refs/heads/task {"0"*40}\n',capture_output=True,text=True)
                 self.assertNotEqual(result.returncode,0)
                 self.assertFalse((repo/'check-ran').exists())
                 self.assertNotIn('example-user',result.stdout+result.stderr)
