@@ -25,26 +25,22 @@ class HistoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 history.first_branch_push([text])
 
-    def test_hook_fails_closed_and_runs_history_only_for_first_branch_push(self):
+    def test_hook_runs_shared_history_scan_only_for_first_branch_push(self):
         for remote, expected in (('0'*40, 1), ('a'*40, 0)):
             data=f'refs/heads/task {"b"*40} refs/heads/task {remote}\n'
-            with patch.object(sys, 'stdin', io.StringIO(data)), patch.object(history.subprocess, 'run') as run:
+            with patch.object(sys, 'stdin', io.StringIO(data)), patch.object(history, 'scan_history') as scan:
                 self.assertEqual(history.main(['--pre-push']), 0)
-                self.assertEqual(run.call_count, expected)
-                if expected:
-                    self.assertEqual(run.call_args.args[0], ['make', 'history-scan'])
-        with patch.object(sys, 'stdin', io.StringIO(data)), patch.object(history, 'first_branch_push', return_value=True), \
-                patch.object(history.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'make')):
-            self.assertEqual(history.main(['--pre-push']), 1)
+                self.assertEqual(scan.call_count, expected)
 
-    def test_pre_push_reports_executed_failure_separately_from_unavailable_command(self):
+    def test_pre_push_preserves_the_shared_scan_result(self):
         for error, expected, forbidden in (
-                (subprocess.CalledProcessError(2, 'make'), 'history scan FAIL:', 'NOT RUN'),
+                (ValueError('tier 2 FAIL: scanner reported findings'), 'tier 2 FAIL:', 'NOT RUN'),
+                (ValueError('tier 2 NOT RUN: Betterleaks unavailable'), 'tier 2 NOT RUN:', 'FAIL:'),
                 (FileNotFoundError('synthetic-private-value'), 'history scan NOT RUN:', 'FAIL:')):
             output = io.StringIO()
             with patch.object(sys, 'stdin', io.StringIO('')), \
                     patch.object(history, 'first_branch_push', return_value=True), \
-                    patch.object(history.subprocess, 'run', side_effect=error), contextlib.redirect_stdout(output):
+                    patch.object(history, 'scan_history', side_effect=error), contextlib.redirect_stdout(output):
                 self.assertEqual(history.main(['--pre-push']), 1)
             self.assertIn(expected, output.getvalue())
             self.assertNotIn(forbidden, output.getvalue())
@@ -73,17 +69,51 @@ class HistoryTests(unittest.TestCase):
                     history.scan_history()
                 run.assert_not_called()
 
-    def test_installed_hook_blocks_check_when_first_history_scan_fails(self):
+    def test_real_hook_path_distinguishes_missing_scanner_from_findings(self):
+        import json
+        import shutil
+        from privacy_rules import add_value, render_rules
         root=Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
-            base=Path(directory)
-            (base/'Makefile').write_text('history-scan:\n\t@exit 1\ncheck:\n\t@touch check-ran\n')
-            (base/'tools').mkdir()
-            # Use the real hook/dispatcher with all imported modules in a fixture.
-            import shutil
+            base=Path(directory); repo=base/'repo'; repo.mkdir()
+            (repo/'Makefile').write_text('check:\n\t@python3 -c \"from pathlib import Path; Path(\'check-ran\').touch()\"\n')
+            (repo/'tools').mkdir()
             for source in (root/'template/files/tools').glob('*.py'):
-                shutil.copy2(source,base/'tools'/source.name)
-            result=subprocess.run(['sh',str(root/'template/files/.githooks/pre-push')],cwd=base,
-                input=f'refs/heads/task {"a"*40} refs/heads/task {"0"*40}\n',capture_output=True,text=True)
-            self.assertNotEqual(result.returncode,0)
-            self.assertFalse((base/'check-ran').exists())
+                shutil.copy2(source,repo/'tools'/source.name)
+            shutil.copy2(root/'template/files/tools/scanner-pin.json',repo/'tools/scanner-pin.json')
+            toolbox=base/'bin';toolbox.mkdir()
+            for name in ('git','make','python3'):
+                (toolbox/name).symlink_to(shutil.which(name))
+            rules=[];add_value(rules,'username','example-user')
+            patterns=base/'synthetic.toml';patterns.write_text(render_rules(rules));patterns.chmod(0o600)
+            env=dict(os.environ,PATH=str(toolbox),PROJECT_PRIVACY_FILE=str(patterns),
+                     GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_NOSYSTEM='1')
+            def git(*args):
+                subprocess.run(['git','-c','user.name=Example Agent','-c','user.email=person@example.com',*args],
+                               cwd=repo,env=env,check=True,capture_output=True)
+            git('init','-b','sample-task');(repo/'sample.txt').write_text('example-user\n')
+            git('add','sample.txt');git('commit','-m','test: synthetic history')
+            subprocess.run(['make','check'],cwd=repo,env=env,check=True,capture_output=True)
+            self.assertTrue((repo/'check-ran').exists())
+            (repo/'check-ran').unlink()
+            for present in (False,True):
+                if present:
+                    tool=toolbox/'betterleaks'
+                    item=json.dumps([dict(RuleID='personal-username-1',File='sample.txt',StartLine=1,Line='example-user')])
+                    tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                        'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
+                        'elif "--config" in sys.argv:\n    print('+repr(item)+'); sys.exit(1)\n'
+                        'else: print("[]")\n')
+                    tool.chmod(0o755)
+                result=subprocess.run([str(root/'template/files/.githooks/pre-push')],cwd=repo,env=env,
+                    input=f'refs/heads/task {"a"*40} refs/heads/task {"0"*40}\n',capture_output=True,text=True)
+                self.assertNotEqual(result.returncode,0)
+                self.assertFalse((repo/'check-ran').exists())
+                self.assertNotIn('example-user',result.stdout+result.stderr)
+                if present:
+                    self.assertIn('FAIL tier 2: personal-username-1 "sample.txt":1',result.stdout)
+                    self.assertIn('FAIL:',result.stdout.splitlines()[-1])
+                    self.assertNotIn('NOT RUN',result.stdout)
+                else:
+                    self.assertIn('NOT RUN',result.stdout.splitlines()[-1])
+                    self.assertNotIn('FAIL',result.stdout)

@@ -46,14 +46,11 @@ def main(argv=None):
     try:
         if argv == ['--pre-push']:
             if first_branch_push(sys.stdin):
-                subprocess.run(['make', 'history-scan'], cwd=ROOT, check=True)
+                scan_history()
         elif not argv:
             scan_history()
         else:
             raise ValueError('usage: history_scan.py [--pre-push]')
-    except subprocess.CalledProcessError:
-        print('history scan FAIL: history-scan command failed; see scan results above')
-        return 1
     except OSError:
         print('history scan NOT RUN: required command or input unavailable')
         return 1

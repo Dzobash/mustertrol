@@ -70,9 +70,10 @@ the commit identity, in the ignore file. The history scan must then pass;
 an ignore entry does not erase history or suppress personal findings.
 
 Run `make history-scan` for both tiers over all reachable local Git refs. The
-pre-push hook runs it before the first push of a branch and then runs
+pre-push hook runs the same history routine before the first branch push, then runs
 `make check`. Existing-branch pushes still run `make check`. Use history-scan
 in the chosen scan schedule. Unborn or shallow repositories fail as NOT RUN.
+Missing tools report NOT RUN; executed findings report FAIL through the hook.
 Unreachable objects, reflogs and commit metadata are outside the claimed scope;
 a pass is not proof that no sensitive data exists. No scan may pass
 `--trust-local-git-config`: default Git configuration isolation must stay on.
