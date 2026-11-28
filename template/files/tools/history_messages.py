@@ -6,10 +6,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from scanner import (check_personal_ignores, command, environment, executable, findings,
+from scanner import (PADDING_LINE as PADDING, check_personal_ignores, command, environment,
+                     executable, findings,
                      history_log_options, object_id)
 
-PADDING = b' ' * 511 + b'\n'
 MAX_OBJECT_BYTES = 8 * 1024 * 1024
 
 
