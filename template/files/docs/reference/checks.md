@@ -1,7 +1,7 @@
 # Check inventory
 
 Run `make check` locally, from both Git hooks and in any CI. Python 3.11+,
-Git, make and the exact scanner in `tools/scanner-pin.json` are required.
+Git 2.31+, make and the exact scanner in `tools/scanner-pin.json` are required.
 The gate never downloads. Missing tools or personal rules fail as NOT RUN.
 Formatting, links, instruction drift, privacy, Conventional Commit history,
 standards and tailored `tools/project_checks.py` checks run in order.
@@ -106,6 +106,14 @@ option or failed scan stops the check, never passes it.
 The coordinator measured a synthetic 901-commit, 150-merge repository (best of
 three): 0.29 s previously, 0.40 s with this option, 0.45 s with `-m`. These are
 fixture timings, not a performance promise or a new builder measurement.
+
+### Known message limit
+
+Neither tier finds values that appear only in commit messages or annotated tag
+messages. The history scanner reads file patches, not those messages. The builder
+confirmed this with the pinned binary and synthetic values. Review messages before
+committing or tagging; a passing history scan does not establish message safety.
+This limit is documented, not fixed, in this version.
 
 ## Scanner setup and known limit
 

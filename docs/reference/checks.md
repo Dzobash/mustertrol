@@ -1,7 +1,7 @@
 # Check inventory
 
 `make check` runs `tools/check.py` without downloads or source mutations.
-Python 3.11+, Git, make and the Betterleaks pin in `tools/scanner-pin.json`
+Python 3.11+, Git 2.31+, make and the Betterleaks pin in `tools/scanner-pin.json`
 are required. [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md)
 records the pin and advisory decision; ADR 0031's secret-filter limit remains.
 No host installs are authorized.
@@ -11,9 +11,9 @@ No host installs are authorized.
 | Formatting, links, conflicts | Final newlines, whitespace, local target existence, conflict markers |
 | Instruction drift | Import-only tool files, memory defaults |
 | Privacy | External minimal personal rules preflight; upstream secrets, personal scan, tier-3 heuristics |
-| Scanner | Exact pinned version; reports captured in memory; only rule/file/line printed |
+| Scanner | Exact pinned version; reports captured in memory; rule/file/line; history adds validated short commit ID |
 | Commit history | Conventional Commit subjects |
-| History-scan target | Both tiers on all reachable local refs; consumer hook calls it on first branch push |
+| History-scan target | Both tiers on local refs and merge patches; push hook scans every pushed commit scope |
 | Catalogue | Metadata/document consistency and generated view; seven active starters |
 | Manifest samples | Stdlib assembly, bytes/modes, conditional adapters; sample make check with synthetic rules |
 | Unit regressions | Privacy/helper, scanner reports, history/hook, policy, assembly, instruction, catalogue and fake-engine checks |
@@ -54,3 +54,10 @@ ignore-entry policy and shared pre-push history routine.
 [Round-2l helper-choice evidence](round-2l-validation.md) records the explicit
 blank/keep/start-new choices, remedy warning and N1–N3 regressions. It includes
 the dated correction to round 2k's C1 removal-check claim.
+
+[Round-2m history-gap evidence](round-2m-validation.md) records red-test commits,
+merge and pushed-object fixes, real-binary probes and fixed-file copy inventories.
+[ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md) records the chosen
+ranges, Git minimum and duplicate/performance costs. Neither tier covers values
+only in commit messages or annotated tag messages; see the
+[known limit](known-issues.md#s2-history-message-limit).

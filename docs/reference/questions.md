@@ -143,8 +143,9 @@ Only the privacy scanner and user-run helper read it. The user runs
 are visible; the closing summary contains only counts. The user can add values
 or explicitly convert legacy literals. Agents never run
 it. Empty rules warn on every check and prove no personal-data coverage.
-`make history-scan` checks secrets and personal rules over local history before
-the first branch push and in the chosen scan schedule.
+`make history-scan` checks secrets and personal rules over local history. The
+push hook checks every pushed commit scope; use the manual scan in the chosen
+scan schedule too.
 
 Record `produces_runtime` from what the project actually outputs. If anything
 runs, `logging_applicability` is required, regardless of profile. If nothing

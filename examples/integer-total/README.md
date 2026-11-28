@@ -25,7 +25,8 @@ Existing rules can be kept and extended or replaced after final confirmation;
 legacy conversion is explicit. The helper shows values in a private real terminal
 and requires Enter after its privacy notice; agents never run it. Use
 `make history-scan` for both tiers over complete local history; the hook runs
-it before the first branch push. The check never downloads tools.
+it for the pushed commit scopes on every non-deletion push. The check never
+downloads tools.
 Use `make setup` only in a separate Git copy
 to install that copy's hooks.
 

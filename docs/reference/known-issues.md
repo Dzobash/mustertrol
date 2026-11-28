@@ -74,15 +74,19 @@ with ASCII word boundaries, so substrings embedded in larger word tokens are
 intentionally not covered. Binary/encoded/archive behavior belongs to the
 pinned scanner; the old raw-byte literal matcher no longer runs. Memory-only
 scanner reports can contain sensitive data internally, but only rule ID, file
-and line are emitted. An upstream execution error is a failure, never a pass. Personal scans reject ignore entries naming personal rules, while leaving
-secret entries alone; ignore-file contents are scanned. History scans the
+and line are emitted; history adds a validated short hexadecimal commit ID. An
+upstream execution error stops the check, never passes it. Personal scans reject
+ignore entries naming personal rules, while leaving secret entries alone; ignore-file contents are scanned. History scans the
 repository directly so upload-pack filtering and other worktree HEADs cannot
 be lost through a mirror. Inline allow comments cannot suppress personal
 findings. See [ADR 0037](../adr/0037-direct-personal-history-and-ignore-entries.md).
 
 History scans cover all reachable local refs and require complete history.
-They do not claim unreachable objects, reflogs or commit metadata. The hook
-runs them for a new remote branch; scheduled scans remain the user's choice.
+The push hook scans every non-deletion ref: all local refs plus pushed IDs when
+any ref is new, otherwise each line's new commits. Unreachable objects not
+explicitly pushed, reflogs and commit metadata are outside the claim. Scheduled
+scans remain the user's choice. See
+[ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md).
 The Git textconv advisory affects versions before v1.10.0 and is patched in
 v1.10.0. The owner accepted continuation to v1.10.1; no scanner command may
 pass `--trust-local-git-config`. See
@@ -95,3 +99,13 @@ fingerprints contain temporary absolute paths. Use a reviewed inline allow
 comment for a worktree false positive. A verified history false positive can
 use its stable commit fingerprint in a scanner ignore file. Personal scans
 honor neither suppression. See the [copied checks page](../../template/files/docs/reference/checks.md).
+
+## S2: History message limit
+
+The reused pinned v1.10.1 binary passed both tiers with synthetic values confined
+to a commit message, and with values confined to an annotated tag message. File
+patches are scanned; these messages are not. This limit is documented only in
+round 2m. Review commit and tag messages before writing them; a passing scan is
+not evidence that they contain no personal values or secrets. Merge patches and
+pushed commit scopes are covered by the separate H1/H2 fixes in
+[ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md).

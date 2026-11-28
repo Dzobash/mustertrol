@@ -53,10 +53,13 @@ Ignore-file contents remain covered. History scans the repository directly,
 without a mirror; inline allow comments cannot suppress personal findings.
 See [ADR 0037](../adr/0037-direct-personal-history-and-ignore-entries.md).
 
-`make history-scan` runs both tiers over all reachable local refs and fails on
-unborn or shallow history. The consumer hook calls it for the first branch
-push, before `make check`. Use it in the chosen scan schedule. This does not
-claim scanning unreachable objects, reflogs or commit metadata. No scanner
+`make history-scan` runs both tiers over all reachable local refs, with merge
+patches, and fails on unborn or shallow history. The consumer hook scans every
+non-deletion pushed ref: all local refs plus pushed IDs when any ref is new,
+otherwise each line's new commits. It then runs `make check`. Use the full manual
+scan in the chosen schedule. Unreachable objects not explicitly pushed, reflogs,
+commit messages and annotated tag messages are outside the claim. See
+[ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md). No scanner
 command passes `--trust-local-git-config`.
 
 The [copied checks guide](../../template/files/docs/reference/checks.md) explains
