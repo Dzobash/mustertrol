@@ -13,6 +13,13 @@ PADDING = b' ' * 511 + b'\n'
 MAX_OBJECT_BYTES = 8 * 1024 * 1024
 
 
+class MessageFailures(ValueError):
+    """Preserve individual failures for the caller's single diagnostic summary."""
+    def __init__(self, failures):
+        self.failures = failures
+        super().__init__('; '.join(failures))
+
+
 def git(root, *args):
     result = subprocess.run(['git', *args], cwd=root, env=environment(), capture_output=True)
     if result.returncode:
@@ -250,4 +257,4 @@ def scan(root, scopes, updates, personal_config):
             except ValueError as error:
                 failures.append(str(error))
         if failures:
-            raise ValueError('; '.join(failures))
+            raise MessageFailures(failures)
