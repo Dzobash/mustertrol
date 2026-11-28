@@ -74,9 +74,11 @@ with ASCII word boundaries, so substrings embedded in larger word tokens are
 intentionally not covered. Binary/encoded/archive behavior belongs to the
 pinned scanner; the old raw-byte literal matcher no longer runs. Memory-only
 scanner reports can contain sensitive data internally, but only rule ID, file
-and line are emitted. An upstream execution error is a failure, never a pass. Personal scans refuse
-target-local `.betterleaksignore`/`.gitleaksignore` files rather than accepting
-their suppressions, and ignore inline allow comments.
+and line are emitted. An upstream execution error is a failure, never a pass. Personal scans neither honor nor block
+on `.betterleaksignore`/`.gitleaksignore`; their contents are scanned under
+neutral worktree names, and history uses a local mirror without a checkout.
+Inline allow comments cannot suppress personal findings. See
+[ADR 0035](../adr/0035-personal-scans-ignore-secret-suppressions.md).
 
 History scans cover all reachable local refs and require complete history.
 They do not claim unreachable objects, reflogs or commit metadata. The hook

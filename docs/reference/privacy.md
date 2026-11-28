@@ -38,8 +38,9 @@ Empty rules warn every time; they protect no personal identifiers. Neither
 visibility relaxes personal-data checks. Scanner JSON stays in memory; each
 finding prints only tier, rule ID, repository file and line. Source context
 and scanner error output are never relayed. No report file is created on disk.
-Personal scans refuse target-local scanner ignore files and do not honor inline
-allow comments, so repository data cannot silently add those suppressions.
+Personal scans scan ignore-file contents under neutral worktree names and use
+a temporary local mirror for history. They never honor repository ignore
+metadata or inline allow comments. Secret suppressions keep upstream behavior.
 
 `make history-scan` runs both tiers over all reachable local refs and fails on
 unborn or shallow history. The consumer hook calls it for the first branch

@@ -127,7 +127,7 @@ def command(tool, target, *, personal_config=None, history=False):
     return args
 
 
-def findings(result, target, tier):
+def findings(result, target, tier, filenames=None):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -147,7 +147,8 @@ def findings(result, target, tier):
                 path = path.relative_to(target)
             if not path.parts or '..' in path.parts:
                 raise ValueError
-            safe.append((rule, path.as_posix(), line))
+            name = path.as_posix()
+            safe.append((rule, (filenames or {}).get(name, name), line))
     except (ValueError, TypeError, KeyError):
         raise ValueError(f'tier {tier} FAIL: scanner execution or report error (diagnostics withheld)') from None
     for rule, name, line in safe:
@@ -156,13 +157,30 @@ def findings(result, target, tier):
         raise ValueError(f'tier {tier} FAIL: scanner reported {len(safe)} finding(s)')
 
 
-def run_scan(root, target, *, personal_config=None, history=False):
+IGNORE_FILES = {'.betterleaksignore', '.gitleaksignore'}
+
+
+def copy_scan_files(source, files, destination, *, personal=False):
+    filenames = {}
+    for path in files:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError('scanner input must be a regular file without symlinks')
+        relative = path.relative_to(source)
+        dest = destination / relative
+        if personal and relative.as_posix() in IGNORE_FILES:
+            # Still scan the bytes, but never expose the name as scanner metadata.
+            fd, name = tempfile.mkstemp(prefix='personal-content-', suffix='.txt', dir=destination)
+            os.close(fd)
+            dest = Path(name)
+            filenames[dest.name] = relative.as_posix()
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, dest)
+    return filenames
+
+
+def _run_scan(root, target, *, personal_config=None, history=False, filenames=None):
     tier = 2 if personal_config is not None else 1
-    # Upstream also loads target-local ignore metadata independently of --config.
-    # Personal policy has no repository-controlled suppressions: fail closed.
-    if personal_config is not None and any((target / name).exists() or (target / name).is_symlink()
-            for name in ('.betterleaksignore', '.gitleaksignore')):
-        raise ValueError('tier 2 NOT RUN: target-local scanner ignore files are unsupported for personal scans')
     tool = executable(root, tier=tier)
     with tempfile.TemporaryDirectory(prefix="scanner-config-") as scratch:
         config = None
@@ -176,19 +194,42 @@ def run_scan(root, target, *, personal_config=None, history=False):
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
-        findings(result, target, tier)
+        findings(result, target, tier, filenames)
     scope = 'Git history (--all --full-history)' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
+
+
+def run_scan(root, target, *, personal_config=None, history=False):
+    if personal_config is None:
+        return _run_scan(root, target, history=history)
+    if not history:
+        with tempfile.TemporaryDirectory(prefix='personal-worktree-') as directory:
+            clean = Path(directory)
+            files = [p for p in target.rglob('*') if p.is_file() or p.is_symlink()]
+            filenames = copy_scan_files(target, files, clean, personal=True)
+            return _run_scan(root, clean, personal_config=personal_config, filenames=filenames)
+    # Local mirror preserves all refs and commit IDs, without checkout/ignore files.
+    # Disable non-file transports and ambient Git config; never copy target config.
+    with tempfile.TemporaryDirectory(prefix='personal-history-') as directory:
+        clean = Path(directory) / 'history.git'
+        env = dict(environment(), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+                   GIT_TERMINAL_PROMPT='0')
+        args = ['git', '-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always',
+                'clone', '--mirror', '--no-local', '--no-hardlinks', '--', str(target.resolve()), str(clean)]
+        try:
+            result = subprocess.run(args, cwd=directory, env=env, capture_output=True)
+        except OSError:
+            raise ValueError('tier 2 NOT RUN: isolated local history copy unavailable') from None
+        if result.returncode:
+            raise ValueError('tier 2 NOT RUN: isolated local history copy failed (diagnostics withheld)')
+        return _run_scan(root, clean, personal_config=personal_config, history=True)
 
 
 def scan_files(root, files, *, personal_config=None):
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
-        for path in files:
-            dest = target / path.relative_to(root)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, dest)
-        run_scan(root, target, personal_config=personal_config)
+        filenames = copy_scan_files(root, files, target, personal=personal_config is not None)
+        _run_scan(root, target, personal_config=personal_config, filenames=filenames)
 
 
 def main(argv=None):

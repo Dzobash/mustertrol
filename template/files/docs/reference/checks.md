@@ -37,11 +37,24 @@ Run 2 explicitly selects only personal rules, so it cannot inherit upstream's
 placeholder filter. Both run even when the first reports findings. Each finding
 prints its tier, rule ID, file and line only. JSON reports go to captured stdout;
 no report file is written to disk. Scanner diagnostics and source lines are
-withheld, including on errors. Personal scans refuse target-local
-`.betterleaksignore` and `.gitleaksignore` files: these could suppress findings
-independently of the selected config. Inline allow comments cannot suppress
-personal findings either. Tier 3 keeps its infrastructure heuristics:
+withheld, including on errors. Personal scans do not honor `.betterleaksignore`
+or `.gitleaksignore`: their worktree contents are scanned under neutral names,
+with original names restored in findings. Personal history uses a temporary
+local mirror without a checkout or ignore metadata. Inline allow comments
+cannot suppress personal findings either. Tier 3 keeps its infrastructure heuristics:
 public blocks and private warns outside the exact accepted ADR paths.
+
+For a false secret finding, review it first, then record only its exact scanner
+fingerprint in `.betterleaksignore` (or `.gitleaksignore`). The secret run keeps
+upstream behavior; a personal match still blocks even when listed there.
+Do not use a suppression as evidence that real sensitive data is safe.
+
+For a finding in history, pause publication and follow the security process
+for a real secret, including revocation or rotation where needed. Personal
+data or secret removal from history needs a separate owner-authorized cleanup.
+A verified false secret finding can use its exact history fingerprint, including
+the commit identity, in the ignore file. The history scan must then pass;
+an ignore entry does not erase history or suppress personal findings.
 
 Run `make history-scan` for both tiers over all reachable local Git refs. The
 pre-push hook runs it before the first push of a branch and then runs

@@ -228,17 +228,81 @@ class ScannerTests(unittest.TestCase):
                 scanner.findings(result, self.root, 2)
             self.assertEqual(output.getvalue(), '')
 
-    def test_personal_ignore_metadata_cannot_suppress_a_finding(self):
+    def scanner_double(self):
+        tool = scanner.local_path(self.root)
+        tool.parent.mkdir(parents=True)
+        tool.write_text("""#!/usr/bin/env python3
+import json, pathlib, subprocess, sys
+if sys.argv[1:] == ['--version']:
+    print('betterleaks version 1.10.0'); sys.exit(0)
+mode, target = sys.argv[1], pathlib.Path(sys.argv[2])
+# Model upstream's independent ignore-file loading, not just regex matching.
+if any((target / name).exists() for name in ('.betterleaksignore', '.gitleaksignore')):
+    print('[]'); sys.exit(0)
+reports = []
+if mode == 'git':
+    data = subprocess.run(['git', '-C', str(target), 'log', '--all', '-p'], capture_output=True, check=True).stdout
+    entries = [('sample.txt', data)]
+else:
+    entries = [(p.relative_to(target).as_posix(), p.read_bytes()) for p in target.rglob('*') if p.is_file()]
+for name, data in entries:
+    if b'example-user' in data:
+        reports.append(dict(RuleID='personal-username-1', File=name, StartLine=1,
+                            Line='example-user source must be withheld'))
+print(json.dumps(reports)); sys.exit(bool(reports))
+""")
+        tool.chmod(0o755)
+
+    def test_personal_scan_ignores_suppressions_but_scans_ignore_file_content(self):
+        self.scanner_double()
+        sample = self.root / 'sample.txt'
+        sample.write_text('example-user\n')
         for name in ('.betterleaksignore', '.gitleaksignore'):
-            path = self.root / name
-            # Fingerprint syntax accepted by upstream, independently of --config.
-            path.write_text('sample.txt:personal-host-1:1\n')
-            with patch.object(scanner, 'executable', side_effect=AssertionError('must refuse before scan')):
-                with self.assertRaisesRegex(ValueError, 'tier 2 NOT RUN: target-local'):
-                    scanner.run_scan(self.root, self.root, personal_config='rules = []\n')
-                with self.assertRaisesRegex(ValueError, 'tier 2 NOT RUN: target-local'):
-                    scanner.run_scan(self.root, self.root, personal_config='rules = []\n', history=True)
-            path.unlink()
+            ignore = self.root / name
+            ignore.write_text('sample.txt:personal-username-1:1\n')
+            with contextlib.redirect_stdout(io.StringIO()):
+                scanner.scan_files(self.root, [sample, ignore])  # Secret behavior still honors metadata.
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+                scanner.scan_files(self.root, [sample, ignore], personal_config='synthetic config')
+            self.assertIn('personal-username-1 "sample.txt":1', output.getvalue())
+            self.assertNotIn('example-user', output.getvalue())
+            sample.write_text('safe\n')
+            with contextlib.redirect_stdout(io.StringIO()):
+                scanner.scan_files(self.root, [sample, ignore], personal_config='synthetic config')
+            ignore.write_text('example-user\n')
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+                scanner.scan_files(self.root, [sample, ignore], personal_config='synthetic config')
+            self.assertIn('"' + name + '":1', output.getvalue())
+            self.assertNotIn('personal-content-', output.getvalue())
+            ignore.unlink()
+            sample.write_text('example-user\n')
+
+    def test_personal_history_mirror_preserves_refs_without_ignore_metadata(self):
+        import subprocess
+        self.scanner_double()
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        def git(*args):
+            return subprocess.run(['git', '-c', 'user.name=Example Agent', '-c', 'user.email=person@example.com',
+                                   *args], cwd=self.root, env=env, check=True, capture_output=True)
+        git('init', '-b', 'sample-task')
+        sample = self.root / 'sample.txt'; sample.write_text('safe\n')
+        git('add', 'sample.txt'); git('commit', '-m', 'test: safe base')
+        git('switch', '-c', 'unmerged-task')
+        sample.write_text('example-user\n'); git('add', 'sample.txt'); git('commit', '-m', 'test: synthetic branch')
+        git('update-ref', 'refs/synthetic/check', 'HEAD')
+        git('switch', 'sample-task'); git('branch', '-D', 'unmerged-task')
+        for name in ('.betterleaksignore', '.gitleaksignore'):
+            ignore = self.root / name; ignore.write_text('sample.txt:personal-username-1:1\n')
+            before = git('status', '--porcelain').stdout
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
+                scanner.run_scan(self.root, self.root, personal_config='synthetic config', history=True)
+            self.assertIn('personal-username-1 "sample.txt":1', output.getvalue())
+            self.assertEqual(git('status', '--porcelain').stdout, before)
+            self.assertEqual(ignore.read_text(), 'sample.txt:personal-username-1:1\n')
+            ignore.unlink()
 
     def test_fixed_scanner_and_pin_match_development_copy(self):
         root = Path(__file__).resolve().parents[1]

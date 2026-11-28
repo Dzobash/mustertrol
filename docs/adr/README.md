@@ -39,4 +39,5 @@ date. Sources in this directory record what was checked, not live capability.
 - [0031: Use upstream Betterleaks v1.10.0 with its known detection limit](0031-betterleaks-new-maintenance-flag.md) — Pin superseded by 0034; known detection limit and update triggers retained
 - [0032: Follow runtime output and omit the unused container answer](0032-runtime-applicability-and-container-choice.md) — Accepted
 - [0033: Resolve the round-2i maintenance flag before pinning](0033-betterleaks-round-2i-maintenance-stop.md) — Resolved by 0034; historical maintenance stop
-- [0034: Update Betterleaks and isolate personal rules](0034-betterleaks-v1-10-1-and-personal-rules.md) — Accepted
+- [0034: Update Betterleaks and isolate personal rules](0034-betterleaks-v1-10-1-and-personal-rules.md) — Personal ignore-file handling superseded by 0035; other decisions retained
+- [0035: Keep secret suppressions out of personal scans](0035-personal-scans-ignore-secret-suppressions.md) — Accepted
