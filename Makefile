@@ -5,7 +5,10 @@ override RECIPE := $(value RECIPE)
 override AGENT := $(value AGENT)
 export AGENT RECIPE
 
-.PHONY: history-scan scanner check privacy-init test container-run
+override FILE := $(value FILE)
+export FILE
+
+.PHONY: strip-metadata history-scan scanner check privacy-init test container-run
 check:
 	python3 tools/check.py
 
@@ -23,3 +26,6 @@ scanner:
 
 history-scan:
 	python3 tools/history_scan.py
+
+strip-metadata:
+	python3 tools/strip_metadata.py -- "$$FILE"

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "template_version": "round-2s-v4",
+  "template_version": "round-2t-v4",
   "platforms": {
     "tested": [
       "linux"
@@ -92,6 +92,10 @@
     {
       "source": "files/docs/reference/checks.md",
       "target": "docs/reference/checks.md"
+    },
+    {
+      "source": "files/docs/reference/personal-rules.md",
+      "target": "docs/reference/personal-rules.md"
     },
     {
       "source": "files/docs/reference/scanner-details.md",
@@ -188,6 +192,18 @@
     {
       "source": "files/tools/history_messages.py",
       "target": "tools/history_messages.py"
+    },
+    {
+      "source": "files/tools/metadata_images.py",
+      "target": "tools/metadata_images.py"
+    },
+    {
+      "source": "files/tools/metadata_documents.py",
+      "target": "tools/metadata_documents.py"
+    },
+    {
+      "source": "files/tools/strip_metadata.py",
+      "target": "tools/strip_metadata.py"
     }
   ],
   "tailored_files": [

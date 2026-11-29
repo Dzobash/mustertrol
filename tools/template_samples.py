@@ -19,6 +19,7 @@ def samples():
                   ai_recipients={}, autonomy='normal', main_workflow='branch-owner',
                   review_timing='before-push', reviewers=1, container_engine='none',
                   container_runner=False, tool_memory='off', tier3_files=[], tier3_adr=None,
+                  metadata_files=[], metadata_adr=None,
                   answers_confirmed=True, task_runner='make', hook='plain-git',
                   pin_file='mise.toml', secret_scanner='betterleaks-v1',
                   dependency_updates='not-applicable', scheduled_scan='none',

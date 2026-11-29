@@ -33,8 +33,10 @@
     "licence",
     "security-contact"
   ],
-  "template_version": "round-2s-v4",
+  "template_version": "round-2t-v4",
   "security_contact": {
     "status": "Proposed"
-  }
+  },
+  "metadata_files": [],
+  "metadata_adr": null
 }

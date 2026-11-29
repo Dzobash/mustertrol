@@ -1,0 +1,417 @@
+"""Synthetic gate and cleanup checks; no real media or personal rules."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import strip_metadata as sm
+from files import source_files
+from test_metadata_documents import synthetic_png, minimal_pdf_pages
+from history_fixtures import HistoryRepository
+
+
+class MetadataGateTests(unittest.TestCase):
+    def setUp(self):
+        self.space = tempfile.TemporaryDirectory()
+        self.addCleanup(self.space.cleanup)
+        self.root = Path(self.space.name)
+        self.image = self.root / 'picture.png'
+        self.image.write_bytes(synthetic_png(True))
+
+    def output(self, config=None, files=None):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            try:
+                sm.check(self.root, files or [self.image], config or {})
+            except ValueError:
+                return stream.getvalue(), False
+        return stream.getvalue(), True
+
+    def test_reports_places_and_cleanup_without_values(self):
+        output, passed = self.output()
+        self.assertFalse(passed)
+        self.assertIn('FAIL metadata: picture.png: author (PNG tEXt)', output)
+        self.assertIn('make strip-metadata FILE=picture.png', output)
+        self.assertNotIn('Example User', output)
+
+    def test_real_inventory_includes_tracked_untracked_and_git_binary(self):
+        subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=self.root, check=True, capture_output=True)
+        (self.root / '.gitignore').write_text('ignored.png\n')
+        subprocess.run(['git', 'add', 'picture.png'], cwd=self.root, check=True, capture_output=True)
+        (self.root / 'untracked.png').write_bytes(synthetic_png(True))
+        (self.root / 'ignored.png').write_bytes(synthetic_png(True))
+        self.assertIn(b'\0', self.image.read_bytes()[:8000])
+        output, passed = self.output(files=source_files(self.root))
+        self.assertFalse(passed)
+        self.assertIn('FAIL metadata: picture.png:', output)
+        self.assertIn('FAIL metadata: untracked.png:', output)
+        self.assertNotIn('ignored.png', output)
+
+    def test_exact_accepted_adr_is_required_and_warns_each_run(self):
+        adr = self.root / 'docs/adr/0001-media.md'
+        adr.parent.mkdir(parents=True)
+        config = dict(metadata_files=['picture.png'], metadata_adr='docs/adr/0001-media.md')
+        for body in ('Status: Proposed\n`picture.png`\n', 'Status: Accepted\n`other.png`\n'):
+            adr.write_text(body)
+            self.assertFalse(self.output(config)[1])
+        adr.write_text('Status: Accepted (owner)\n`picture.png`\n')
+        for _ in range(2):
+            output, passed = self.output(config)
+            self.assertTrue(passed)
+            self.assertIn('WARN metadata: picture.png: exempt', output)
+        other = self.root / 'other.png'
+        other.write_bytes(self.image.read_bytes())
+        self.assertFalse(self.output(config, files=[other])[1])
+        adr.unlink()
+        adr.symlink_to(self.image)
+        with self.assertRaisesRegex(ValueError, 'symlinks'):
+            sm.check(self.root, [self.image], config)
+
+    def test_fields_refuse_invalid_types_and_paths_in_gate_and_policy(self):
+        spec = importlib.util.spec_from_file_location('metadata_policy', ROOT / 'template/files/tools/policy.py')
+        policy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(policy)
+        base = json.loads((ROOT / 'examples/integer-total/project.json').read_text())
+        for config in (dict(metadata_files='picture.png'), dict(metadata_files=[None]),
+                       dict(metadata_files=['../picture.png']), dict(metadata_files=['./picture.png']),
+                       dict(metadata_files=['*.png']), dict(metadata_files=['/picture.png']),
+                       dict(metadata_files=['a', 'a']), dict(metadata_files=['a']),
+                       dict(metadata_files=['a'], metadata_adr=42), dict(metadata_adr='docs/adr/a.md')):
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    sm.metadata_paths(config)
+                with self.assertRaises(ValueError):
+                    policy.validate(dict(base, **config))
+
+    def test_document_content_wins_over_image_extension(self):
+        from test_metadata_documents import full_docx
+        data = full_docx()
+        rows = sm.findings('renamed.png', data)
+        self.assertTrue(rows)
+        self.assertFalse(any(kind == 'unreadable' for _, kind, _ in rows))
+        self.assertFalse(any(kind not in {'comment', 'tracked-change'}
+                             for _, kind, _ in sm.findings('renamed.png', sm.clean_bytes('renamed.png', data))))
+
+    def test_pdf_warns_and_gives_export_remedy(self):
+        path = self.root / 'example.pdf'
+        path.write_bytes(minimal_pdf_pages(trailer=b'/Info 4 0 R ', extra_objects=[
+            (4, b'<< /CreationDate (D:20261129000000Z) >>')]))
+        output, passed = self.output(files=[path])
+        self.assertTrue(passed)
+        self.assertIn('WARN metadata:', output)
+        self.assertIn('export a clean copy', output)
+        self.assertNotIn('strip-metadata FILE=', output)
+        self.assertNotIn('20261129', output)
+
+    def test_document_comments_need_manual_resolution(self):
+        from test_metadata_documents import full_docx
+        path = self.root / 'example.docx'
+        path.write_bytes(full_docx())
+        output, passed = self.output(files=[path])
+        self.assertFalse(passed)
+        self.assertIn('make strip-metadata FILE=example.docx', output)
+        self.assertIn('resolve the comments or changes in the program', output)
+
+    def test_fixed_and_development_gates_call_metadata_with_full_inventory(self):
+        subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=self.root,
+                       check=True, capture_output=True)
+        for prefix in ('', 'template/files/', 'examples/integer-total/'):
+            text = (ROOT / prefix / 'tools/check.py').read_text()
+            self.assertIn('metadata_check(ROOT, files, config, index=True)', text)
+        from test_check import consumer
+        with patch.object(consumer, 'ROOT', self.root), patch.object(consumer, 'source_files', return_value=[self.image]), \
+                patch.object(consumer, 'validate'), patch.object(consumer, 'required_ignores'), \
+                patch.object(consumer, 'structure'), patch.object(consumer, 'instruction_check'), \
+                patch.object(consumer, 'pattern_path'), patch.object(consumer, 'scan'), \
+                patch.object(consumer, 'history') as history:
+            (self.root / 'project.json').write_text('{"maturity":1,"visibility":"private"}')
+            with self.assertRaisesRegex(ValueError, 'metadata findings'):
+                consumer.main()
+            history.assert_not_called()
+
+    def test_gate_parses_each_version_once_and_never_trial_strips(self):
+        with patch.object(sm, 'findings', wraps=sm.findings) as parse, \
+                patch.object(sm, 'clean_bytes', side_effect=AssertionError('trial cleanup')):
+            output, passed = self.output(files=[self.image, self.image])
+        self.assertFalse(passed)
+        self.assertEqual(parse.call_count, 1)
+
+    def test_pdf_cleanup_prints_fixed_remedy_without_exception_values(self):
+        path = self.root / 'example.pdf'
+        path.write_bytes(minimal_pdf_pages())
+        output = io.StringIO()
+        with patch.object(sm, '__file__', str(self.root / 'tools/strip_metadata.py')), \
+                patch.object(sys, 'argv', ['strip_metadata.py', 'example.pdf']), \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(sm.main(), 1)
+        self.assertEqual(output.getvalue(), 'export a clean copy from your PDF program\n')
+        self.assertEqual(path.read_bytes(), minimal_pdf_pages())
+
+
+class MetadataCleanupTests(unittest.TestCase):
+    setUp = MetadataGateTests.setUp
+    def test_cleanup_backs_up_original_rechecks_and_is_idempotent(self):
+        original = self.image.read_bytes()
+        self.image.chmod(0o640)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            sm.strip_file(self.root, 'picture.png')
+            sm.strip_file(self.root, 'picture.png')
+        self.assertEqual(self.image.read_bytes(), synthetic_png())
+        self.assertEqual(self.image.stat().st_mode & 0o777, 0o640)
+        backups = list((self.root / '.tmp/metadata-backup').glob('*/original'))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), original)
+        self.assertEqual(backups[0].stat().st_mode & 0o777, 0o600)
+        self.assertEqual(output.getvalue(), 'Removed metadata: author\n'
+                         'run `git add picture.png` to stage the cleaned file\nRemoved metadata: none\n')
+
+    def test_refuses_outside_symlinks_parents_and_nonregular_files(self):
+        (self.root / 'linked.png').symlink_to(self.image)
+        (self.root / 'linked-dir').symlink_to(self.root, target_is_directory=True)
+        os.mkfifo(self.root / 'fifo.png')
+        for name in ('../outside.png', '/outside.png', 'linked.png', 'linked-dir/picture.png', '.', 'fifo.png'):
+            with self.subTest(name=name), self.assertRaises((ValueError, OSError)):
+                sm.strip_file(self.root, name)
+        self.assertFalse((self.root / '.tmp').exists())
+
+    def test_invalid_image_and_pdf_never_write(self):
+        for data in (b'\x89PNG\r\n\x1a\ninvalid', minimal_pdf_pages()):
+            self.image.write_bytes(data)
+            with self.assertRaises(ValueError):
+                sm.strip_file(self.root, self.image)
+            self.assertEqual(self.image.read_bytes(), data)
+        self.assertFalse((self.root / '.tmp').exists())
+
+    def test_backup_symlinks_are_refused(self):
+        (self.root / '.tmp').symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'symlinks'):
+            sm.strip_file(self.root, self.image)
+        self.assertEqual(self.image.read_bytes(), synthetic_png(True))
+
+    def test_replace_failure_keeps_original_and_backup_and_removes_temporary(self):
+        with patch.object(sm.os, 'replace', side_effect=OSError('synthetic failure')):
+            with self.assertRaises(OSError):
+                sm.strip_file(self.root, self.image)
+        self.assertEqual(self.image.read_bytes(), synthetic_png(True))
+        self.assertEqual(len(list((self.root / '.tmp/metadata-backup').glob('*/original'))), 1)
+        self.assertFalse(list(self.root.glob('.metadata-*')))
+
+    def test_copies_are_equal_and_make_treats_filename_as_literal(self):
+        for prefix in ('template/files/', 'examples/integer-total/'):
+            for name in ('strip_metadata.py', 'policy.py'):
+                self.assertEqual((ROOT / 'tools' / name).read_bytes(),
+                                 (ROOT / prefix / 'tools' / name).read_bytes())
+        (self.root / 'tools').mkdir()
+        (self.root / 'tools/strip_metadata.py').write_text('import sys\nprint(sys.argv[1:])\n')
+        (self.root / 'Makefile').write_bytes((ROOT / 'template/files/Makefile').read_bytes())
+        result = subprocess.run(['make', 'strip-metadata', 'FILE=$(shell touch unsafe)'],
+                                cwd=self.root, check=True, capture_output=True, text=True)
+        self.assertIn('$(shell touch unsafe)', result.stdout)
+        self.assertFalse((self.root / 'unsafe').exists())
+
+
+class MetadataGitTests(HistoryRepository, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        # The pre-push hook runs the suite with MUSTERTROL_PRE_PUSH=1; these
+        # tests set the variable themselves where they need it.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop('MUSTERTROL_PRE_PUSH', None)
+        self.image = self.repo / 'picture.png'
+        self.image.write_bytes(synthetic_png(True))
+
+    def check(self, *, updates=None):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            if updates is None:
+                sm.check(self.repo, [self.image] if self.image.exists() else [], {}, index=True)
+            else:
+                sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, updates), 'pushed blob'), [])
+        return output.getvalue()
+
+    def test_real_commit_refuses_dirty_index_after_worktree_cleanup(self):
+        shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
+        hooks = self.repo / '.githooks'
+        hooks.mkdir()
+        shutil.copy2(ROOT / 'template/files/.githooks/pre-commit', hooks / 'pre-commit')
+        self.git('config', '--local', 'core.hooksPath', '.githooks')
+        (self.repo / '.gitignore').write_text('.tmp/\n__pycache__/\n')
+        (self.repo / 'Makefile').write_text('check:\n\tpython3 -c "from pathlib import Path; '
+            'import sys; sys.path.insert(0, \'tools\'); from strip_metadata import check; '
+            'from files import source_files; check(Path.cwd(), source_files(Path.cwd()), {}, index=True)"\n')
+        self.git('add', 'picture.png')
+        with contextlib.redirect_stdout(io.StringIO()):
+            sm.strip_file(self.repo, 'picture.png')
+        result = self.git('commit', '-m', 'test: synthetic staged image', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [index]', result.stdout + result.stderr)
+        self.assertEqual(self.image.read_bytes(), synthetic_png())
+        self.git('add', 'picture.png')
+        result = self.git('commit', '-m', 'test: synthetic cleaned image', check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_staged_deleted_worktree_file_is_still_checked(self):
+        self.git('add', 'picture.png')
+        self.image.unlink()
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check()
+
+    def test_identical_worktree_and_index_are_parsed_once(self):
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        with patch.object(sm, 'findings', wraps=sm.findings) as parse:
+            self.check()
+        self.assertEqual(sum(call.args[0] == 'picture.png' for call in parse.call_args_list), 1)
+
+    def test_temporary_commit_index_is_honored(self):
+        self.git('add', 'picture.png')
+        index = self.base / 'temporary-index'
+        index.write_bytes((self.repo / '.git/index').read_bytes())
+        self.git('reset', '--', 'picture.png')
+        with patch.dict(os.environ, GIT_INDEX_FILE=str(index)), \
+                self.assertRaisesRegex(ValueError, 'metadata findings'):
+            sm.check(self.repo, [], {}, index=True)
+
+    def test_dirty_pushed_blob_survives_cleanup_and_deletion_in_later_commit(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('rm', 'picture.png')
+        self.git('commit', '-m', 'test: remove synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, remote)])
+        self.assertEqual(self.check(updates=[(pushed, dirty)]), '')
+
+    def test_push_ranges_do_not_exclude_another_updates_dirty_blob(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, dirty), (dirty, remote)])
+
+    def test_new_ref_scans_unreferenced_pushed_blob_and_overlapping_ranges_once(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('reset', '--hard', remote)
+        with patch.object(sm, 'findings', wraps=sm.findings) as parse, \
+                self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, '0' * 40), (pushed, remote)])
+        self.assertEqual(sum(call.args[0] == 'picture.png' for call in parse.call_args_list), 1)
+
+    def test_pre_push_hook_blocks_dirty_blob_before_make_with_scanner_double(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.image.write_bytes(synthetic_png())
+        shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
+        tool = self.repo / '.tools/betterleaks/betterleaks'
+        tool.parent.mkdir(parents=True)
+        tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+        tool.chmod(0o700)
+        (self.repo / 'project.json').write_text('{}\n')
+        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        result = subprocess.run([str(ROOT / 'template/files/.githooks/pre-push')],
+                                cwd=self.repo, env=self.env, text=True, capture_output=True,
+                                input=f'refs/heads/task {pushed} refs/heads/task {remote}\n')
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
+        self.assertFalse((self.repo / 'check-ran').exists())
+
+    def test_new_branch_skips_blobs_already_on_a_remote_ref(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('update-ref', 'refs/remotes/origin/main', dirty)
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.assertEqual(self.check(updates=[(pushed, '0' * 40)]), '')
+        self.git('update-ref', '-d', 'refs/remotes/origin/main')
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, '0' * 40)])
+
+    def test_pushed_blob_fix_lines(self):
+        data = synthetic_png(True)
+        self.image.write_bytes(synthetic_png())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(ValueError):
+            sm.report([('picture.png', data, 'pushed blob')], [], self.repo)
+        self.assertIn('dirty in an unpushed commit', out.getvalue())
+        self.assertNotIn('strip-metadata', out.getvalue())  # worktree copy is clean
+        self.image.write_bytes(data)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(ValueError):
+            sm.report([('picture.png', data, 'pushed blob')], [], self.repo)
+        self.assertIn('strip-metadata', out.getvalue())
+
+    def test_fix_line_table(self):
+        self.assertEqual(sm.fix_line('a.gif', b'GIF89a', [('fail', 'comment', 'GIF comment')]),
+                         'Fix: remove the comment in your editor')
+        self.assertEqual(sm.fix_line('a.svg', b'<svg/>', [('fail', 'author', 'SVG x')]),
+                         'Fix: export as plain SVG')
+        for name in ('a.md', 'a.txt'):
+            self.assertNotIn('strip', sm.fix_line(name, b'text', [('fail', 'author', 'x')]))
+
+    def test_pre_push_make_skips_unrelated_index_blobs(self):
+        self.git('add', 'picture.png')
+        self.image.write_bytes(synthetic_png())
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            sm.check(self.repo, [], {}, index=True)
+        with patch.dict(os.environ, MUSTERTROL_PRE_PUSH='1'):
+            sm.check(self.repo, [], {}, index=True)
+        for prefix in ('template/files/', 'examples/integer-total/'):
+            hook = (ROOT / prefix / '.githooks/pre-push').read_text()
+            self.assertIn('MUSTERTROL_PRE_PUSH=1 make check', hook)
+
+    def test_pre_commit_hook_never_inherits_the_pre_push_setting(self):
+        # A pre-push setting left in the user's environment must not reach the
+        # pre-commit gate, or a staged dirty file would pass unchecked.
+        probe = "sh -c 'test -z \"${MUSTERTROL_PRE_PUSH:-}\"'"
+        env = dict(os.environ, MUSTERTROL_PRE_PUSH='1')
+        for prefix in ('template/files/', 'examples/integer-total/'):
+            text = (ROOT / prefix / '.githooks/pre-commit').read_text()
+            self.assertIn('exec env -u MUSTERTROL_PRE_PUSH make check', text)
+            hooked = text.replace('make check', probe)
+            self.assertEqual(subprocess.run(['sh', '-c', hooked], env=env).returncode, 0)
+            bare = text.replace('env -u MUSTERTROL_PRE_PUSH make check', probe)
+            self.assertNotEqual(subprocess.run(['sh', '-c', bare], env=env).returncode, 0)
+
+    def test_merge_resolution_added_blob_is_checked(self):
+        self.image.unlink()
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('branch', 'side')
+        self.commit('main\n')
+        self.git('switch', 'side')
+        self.commit('side\n')
+        self.git('switch', 'sample-task')
+        result = self.git('merge', 'side', check=False)
+        self.assertEqual(result.returncode, 1)
+        self.image.write_bytes(synthetic_png(True))
+        pushed = self.commit('resolved\n', 'test: synthetic merge resolution')
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, remote)])

@@ -309,3 +309,55 @@ archived content have scanner-specific limits; the old raw-byte
 literal check no longer runs. External links, anchors, complete
 dependency scans, forge enforcement and human review need their own
 evidence. Unavailable checks are never passes.
+
+## Photo and document metadata
+
+This separate standard-library check reads worktree files and index blobs,
+including Git-binary files. Pre-commit runs both; pre-push also reads added or
+changed blobs of commits not yet on any remote (a new branch checks all its
+commits when no remote is known), including intermediate commits; unrelated
+staged files are not re-checked there. Unchanged versions are parsed once per run. Detection uses content,
+with the name as a hint. JPEG, PNG and WebP support cleanup; EXIF orientation
+and colour data stay. GIF/SVG metadata is fail-only: remove it in your editor,
+for example export as plain SVG. HEIC/HEIF, AVIF, TIFF and unhandled ISO-BMFF
+formats fail with a conversion remedy. Old binary Office files fail as
+unsupported: save as .docx/.xlsx/.pptx or PDF first. Office OOXML and ODF
+properties, attached templates and printer settings are checked and cleaned. Embedded supported images are checked too, including
+JPEG streams in PDFs (not inline images); Office/ODF cleanup strips embedded
+image metadata.
+Embedded Office/ODF packages fail and are not recursed into or stripped;
+re-save without the object or use an accepted exact-file exemption.
+
+PDF checks include Info, XMP, annotation authors, attachments and earlier
+revisions. Ordinary creation/modification dates and Creator/Producer are warnings;
+identifying paths make Creator/Producer fail. Other supported metadata findings
+fail. Encrypted or unreadable supported files fail closed. PDF rewriting needs
+a library whose maintenance and safety the owner has accepted; export a clean
+copy from your PDF program for now.
+
+`python3 tools/strip_metadata.py FILE…` or `make strip-metadata FILE=path`
+cleans supported photos and Office/ODF files only after the user's OK. It refuses
+external paths, symlinks and non-regular files, validates before writing, keeps
+originals under ignored `.tmp/metadata-backup/`, writes atomically and re-checks.
+Each backup folder contains an `original` file. Keep it private and retain it
+until you have checked the cleaned file. The command prints removed kinds and
+reminds you to run `git add <path>` to stage the cleaned file. JPEG cleanup drops bytes after the end marker, such as
+extra pictures and motion photos; these are not part of the shown picture.
+Document comments and tracked changes remain failures: resolve them in the
+application rather than removing content automatically. Image comment metadata
+is removable. Cleanup never edits history or adds/removes document zip parts.
+
+`metadata_files` in `project.json` lists exact repository paths; `metadata_adr`
+names an accepted `docs/adr/` record that covers each path in backticks. Empty
+exceptions use `[]` and `null`. Invalid fields or an unaccepted record fail;
+valid exceptions warn on every run and exempt only this metadata check.
+
+Not checked: files inside plain `.zip` archives, SVG data-URI images,
+video/audio, visible document text, metadata in history already on a remote,
+inline images in PDFs, non-standard PDF Info keys (not reported when dropped),
+scanned-image streams in PDFs (WARN only), and broader binary/encoded content. `make history-scan` remains
+a secret/personal history scan, not a full binary metadata scan.
+Removing metadata already in history needs an owner-approved history rewrite.
+The conservative ignore-negation refusal (T2-5) still applies; this check does
+not expand the inventory into ignored directories. For personal rules and
+interruption recovery, see [personal-rules.md](personal-rules.md).

@@ -14,23 +14,42 @@ and an infrastructure file check (tier 3); both scans run even when
 the first reports findings. Set `PROJECT_PRIVACY_FILE` to a file
 outside every repository, never commit its path or contents, and
 fill it by running `make privacy-init` yourself.
+For a step-by-step guide, see [personal-rules.md](personal-rules.md).
 
 Run `make history-scan` to run both scans over all reachable history:
 every commit, tag and message reachable from your local refs. The
 pre-push hook scans what you push and then runs `make check`.
 
+## Photo and document metadata
+
+The gate checks worktree files (tracked and nonignored untracked) plus index
+blobs, including binary files. Pre-commit uses that gate; pre-push also checks
+added/changed blobs of commits not yet on any remote, even when later cleaned or deleted.
+JPEG, PNG, WebP, GIF, SVG, Office/ODF and PDF findings show kinds/places only.
+Unsupported photos and old binary Office files (`.doc`, `.xls`, `.ppt`) fail;
+save old Office files as modern Office or PDF first.
+After the user's OK, run `make strip-metadata FILE=path` (quote spaces).
+It backs up in `.tmp/metadata-backup/`, writes and re-checks. Then run
+`git add <path>` to stage the cleaned file. JPEG cleanup removes bytes after
+the end marker (extra pictures/motion photos); they are outside the shown picture.
+GIF: remove the comment in your editor. SVG: export as plain SVG. PDF: export a
+clean copy from your PDF program. Resolve document comments, tracked
+changes and embedded packages in the application; embedded packages are not stripped.
+Not checked: files inside `.zip` archives; SVG data-URI images; video/audio;
+visible document text; metadata in history already on a remote; PDF Info keys
+that are not standard (not read); inline images in PDFs. PDF scanned-image
+streams (such as JBIG2 or CCITT) cannot be parsed and give a WARN.
+History cleanup needs owner approval. PDF cleanup here awaits a reviewed library.
+Only exact `metadata_files` paths covered by an accepted `metadata_adr` are
+exempt; they warn each run. See [details](scanner-details.md#photo-and-document-metadata).
+
 ## Results
 
-- PASS: the check ran and found nothing. A pass is not proof that
-  nothing exists.
-- FAIL: the check ran and found a problem. Fix the problem and run the
-  check again.
-- NOT RUN: the check did not run; never read it as a pass. The message
-  says what is missing: obtain the pinned scanner with `make scanner`
-  or your chosen route, point
-  `PROJECT_PRIVACY_FILE` at your rules file, or point `TMPDIR` at an
-  ordinary temporary directory (see the details page), then run the
-  check again.
+- PASS: the check ran and found nothing; this does not prove absence.
+- FAIL: the check found a problem. Fix it and run the check again.
+- NOT RUN: never a pass. Follow the missing-capability message: obtain the
+  pinned scanner through your chosen route, set `PROJECT_PRIVACY_FILE` to
+  your rules file, or set `TMPDIR` to an ordinary temporary directory, then retry.
 - Blank-rules warning: your personal rules file is empty. Names and
   similar identifiers stay unchecked; passwords, tokens and
   infrastructure checks still run. Run `make privacy-init` and choose
@@ -38,10 +57,8 @@ pre-push hook scans what you push and then runs `make check`.
 
 ## Dismissing a false secret finding
 
-First make sure the finding is false: suppressing a finding does not
-make a real secret safe. For a real secret, stop, rotate it and follow
-your security process; removing it from history needs a separate
-owner-authorized cleanup.
+Suppress only verified false findings. For real secrets, stop, rotate them and
+follow your security process. History cleanup needs separate owner approval.
 
 For a verified false secret finding in a file, add an inline
 `gitleaks:allow` or `betterleaks:allow` comment, or an entry in

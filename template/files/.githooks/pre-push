@@ -1,4 +1,5 @@
 #!/bin/sh
 set -eu
-python3 tools/history_scan.py --pre-push
-exec make check
+# Read the update list once for history and changed-blob metadata scans.
+python3 tools/strip_metadata.py --pre-push
+exec env MUSTERTROL_PRE_PUSH=1 make check

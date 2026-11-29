@@ -121,6 +121,54 @@ wording fix: never use, run or offer a never-list route; agents never run
 global or sudo host installs. The combined tree is `round-2s-v4`. See
 [combined validation](round-2s-validation.md#round-2s-v4-combined-fixes-2026-11-29).
 
+## Round 2t: Metadata coverage limits
+
+[ADR 0049](../adr/0049-photo-and-document-metadata.md) adds photo/document
+metadata checks and approved cleanup, with exact-path ADR exemptions. See
+[validation](round-2t-validation.md) and [user help](../../template/files/docs/reference/checks.md#photo-and-document-metadata).
+Worktree and index metadata are checked; pre-push adds changed blobs of commits
+not yet on any remote. Limits:
+
+- Visible document text, plain ZIP contents, SVG data-URI images and video/audio
+  are not checked.
+- Metadata already in history on a remote is not checked; cleaning it needs an
+  owner-approved history rewrite.
+- Old binary Office formats and unsupported photos fail; convert them first.
+- PDF cleanup is not offered; export a clean copy from your PDF program.
+- Non-standard PDF Info keys (for example `/Company`) are not read by the check.
+- Inline images in PDFs are not checked; scanned-image streams in PDFs give a WARN.
+- T2-4 and T2-5 remain open. For interrupted helper saves, see
+  [personal rules](../../template/files/docs/reference/personal-rules.md).
+
+Low findings from both round-2t reviews and both delta reviews, in one list:
+
+- Duplicate ZIP entries and ZIP expansion memory/time costs; very large
+  `document.xml` parts.
+- Clean ASCII PDFs can fail the generic text-formatting check.
+- Document part names and PDF Info-key names can appear in the place field.
+- Comments in PDF dictionaries; a `/T(` flood that is slow; `#xx` escapes are not decoded in
+  `/Encrypt`, `/Prev`, `/XRef` and `/Filter`, and decoding inside strings can turn a path
+  finding into a WARN.
+- Inflate end-of-stream, predictor and ratio edge cases, including predictor
+  object streams; stream keyword boundaries.
+- XMP prefix variants, strict OOXML namespaces, PNG `caBX` (C2PA) chunks.
+- GIF trailing bytes; a big-endian orientation-only Exif segment always fails.
+- Backup chmod ordering; the ADR status regex matches any line.
+- Ctrl-C held during a helper save is dropped rather than re-delivered.
+- The `privacy.md` link wording needs a documentation follow-up.
+
+Final-check findings (round 2t, `1d198c8`), not fixed:
+
+- Medium: a clean PDF form whose page and widget share one object stream can fail as
+  "PDF annotation /T" (subtype names are matched across the whole object stream). Workaround:
+  exempt the exact file through an accepted ADR, or save the PDF without object streams.
+- Medium: an external `.rels` path written as `C:/…` (forward slashes, no `file:`) passes.
+- Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
+  `--no-verify`); a new branch trusts commits any remote-tracking ref already has.
+- Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
+  marker; WARN-only pushed files still print a fix line; `TargetMode` is matched
+  case-sensitively; raw U+FEFF characters in two source files.
+
 ## T2-4: Copied file and documentation volume (open)
 
 The volume remains an open usability concern. Shortening the logging summary

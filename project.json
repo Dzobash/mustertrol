@@ -5,5 +5,7 @@
   "visibility": "public",
   "maturity": 1,
   "tier3_files": [],
-  "tier3_adr": null
+  "tier3_adr": null,
+  "metadata_files": [],
+  "metadata_adr": null
 }

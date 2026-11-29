@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest.mock import patch
 
@@ -39,19 +40,23 @@ class CheckTests(unittest.TestCase):
 
 
 class RequiredIgnoreTests(unittest.TestCase):
+    def setUp(self):
+        isolated = patch.dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull,
+                              GIT_CONFIG_SYSTEM=os.devnull)
+        isolated.start()
+        self.addCleanup(isolated.stop)
+
     def check(self, body, nested=None):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
             subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=scratch, check=True,
                            capture_output=True)
             if body is not None:
                 (Path(scratch) / '.gitignore').write_text(body)
-            files = [Path(scratch) / '.gitignore'] if body is not None else []
             for name, content in (nested or {}).items():
                 path = Path(scratch) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content)
-                files.append(path)
-            consumer.required_ignores(files)
+            consumer.required_ignores()
 
     def test_each_missing_rule_is_named(self):
         for required in consumer.REQUIRED_IGNORES:
@@ -146,6 +151,9 @@ class RequiredIgnoreTests(unittest.TestCase):
             (starter + '!sub/[.-/]env\n', {}, 'sub/.env', False),
             (starter + '![[:.]env\n', {}, '.env', False),
             (starter + '![.[:foo]env\n', {}, '.env', False),
+            (starter + '![[:foo]bar:]baz\n', {}, '.env', True),
+            (starter + '![[:.]env:]\n', {}, '.env', True),
+            (starter + '![--.]env\n', {}, '.env', False),
             (starter + r'!sub\/.env' + '\n', {}, 'sub/.env', False),
             (starter + r'!sub\/[.-/]env' + '\n', {}, 'sub/.env', False),
             (starter + r'![\/.]env' + '\n', {}, '.env', False),
@@ -205,7 +213,7 @@ class RequiredIgnoreTests(unittest.TestCase):
                     self.assertNotIn(ignore, files)
                 line = nested.count('\n')
                 with self.assertRaisesRegex(ValueError, f'sub/.gitignore:{line}:.*negation'):
-                    consumer.required_ignores(files)
+                    consumer.required_ignores()
 
     def test_git_ignored_directories_are_not_descended(self):
         starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
@@ -234,7 +242,123 @@ class RequiredIgnoreTests(unittest.TestCase):
                 return iterdir(path)
 
             with patch.object(Path, 'iterdir', visible_only):
-                consumer.required_ignores(consumer.source_files(root))
+                consumer.required_ignores()
+
+    def test_colon_directory_probes_are_literal(self):
+        starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
+        cases = ((':x', '/x\n', False), (':x', '/:x\n', True),
+                 (':!y', '/y\n', False), (':!y', '/:!y\n', True))
+        for name, extra, ignored in cases:
+            with self.subTest(name=name, extra=extra), tempfile.TemporaryDirectory() as scratch, \
+                    patch.object(consumer, 'ROOT', Path(scratch)):
+                root = Path(scratch)
+                subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
+                               check=True, capture_output=True)
+                (root / '.gitignore').write_text(starter + extra)
+                (root / name).mkdir()
+                (root / name / '.gitignore').write_text('!.env\n')
+                result = subprocess.run(['git', 'check-ignore', '-q', '--', './' + name],
+                                        cwd=root, capture_output=True)
+                self.assertEqual(result.returncode, 0 if ignored else 1, result.stderr)
+                if ignored:
+                    consumer.required_ignores()
+                else:
+                    with self.assertRaisesRegex(ValueError, name + r'/.gitignore:1:.*negation'):
+                        consumer.required_ignores()
+
+    def test_local_excludes_do_not_hide_repository_ignores(self):
+        starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
+        for source in ('info/exclude', 'core.excludesFile'):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as scratch:
+                base = Path(scratch)
+                root = base / 'repo'
+                root.mkdir()
+                subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
+                               check=True, capture_output=True)
+                (root / '.gitignore').write_text(starter)
+                (root / 'sub').mkdir()
+                (root / 'sub/.gitignore').write_text('!.env\n')
+                if source == 'info/exclude':
+                    (root / '.git/info').mkdir(exist_ok=True)
+                    (root / '.git/info/exclude').write_text('sub/\n')
+                else:
+                    excludes = base / 'excludes'
+                    excludes.write_text('sub/\n')
+                    subprocess.run(['git', 'config', '--local', 'core.excludesFile', str(excludes)],
+                                   cwd=root, check=True, capture_output=True)
+                result = subprocess.run(['git', 'check-ignore', '-q', '--', './sub'],
+                                        cwd=root, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                with patch.object(consumer, 'ROOT', root), \
+                        self.assertRaisesRegex(ValueError, r'sub/.gitignore:1:.*negation'):
+                    consumer.required_ignores()
+
+    def test_nested_git_repositories_are_not_descended(self):
+        starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
+        for separate in (False, True):
+            with self.subTest(separate_git_dir=separate), tempfile.TemporaryDirectory() as scratch:
+                base = Path(scratch)
+                root = base / 'repo'
+                root.mkdir()
+                subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
+                               check=True, capture_output=True)
+                (root / '.gitignore').write_text(starter)
+                vendor = root / 'vendor'
+                vendor.mkdir()
+                args = ['git', 'init', '-b', 'vendor-task']
+                if separate:
+                    args.append('--separate-git-dir=' + str(base / 'vendor-git'))
+                subprocess.run(args, cwd=vendor, check=True, capture_output=True)
+                (vendor / '.gitignore').write_text('!.env\n')
+                iterdir = Path.iterdir
+
+                def outer_only(path):
+                    self.assertNotEqual(path, vendor, 'descended into a nested Git repository')
+                    return iterdir(path)
+
+                with patch.object(consumer, 'ROOT', root), patch.object(Path, 'iterdir', outer_only):
+                    consumer.required_ignores()
+
+    def test_invalid_git_markers_do_not_hide_repository_ignores(self):
+        starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
+        for directory in (False, True):
+            with self.subTest(directory=directory), tempfile.TemporaryDirectory() as scratch, \
+                    patch.object(consumer, 'ROOT', Path(scratch)):
+                root = Path(scratch)
+                subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
+                               check=True, capture_output=True)
+                (root / '.gitignore').write_text(starter)
+                (root / 'sub').mkdir()
+                marker = root / 'sub/.git'
+                if directory:
+                    marker.mkdir()
+                else:
+                    marker.write_text('not a Git directory\n')
+                (root / 'sub/.gitignore').write_text('!.env\n')
+                with self.assertRaisesRegex(ValueError, r'sub/.gitignore:1:.*negation'):
+                    consumer.required_ignores()
+
+    def test_check_ignore_errors_fail_closed(self):
+        run = subprocess.run
+
+        def fail_probe(args, **kwargs):
+            if 'check-ignore' in args:
+                return subprocess.CompletedProcess(args, 128, b'', b'synthetic Git failure')
+            return run(args, **kwargs)
+
+        with patch.object(consumer.subprocess, 'run', side_effect=fail_probe), \
+                self.assertRaisesRegex(ValueError, 'cannot determine ignored directories with Git'):
+            self.check('\n'.join(consumer.REQUIRED_IGNORES) + '\n', {'sub/.gitignore': ''})
+
+    def test_double_hyphen_brackets_do_not_warn(self):
+        starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
+        for pattern, error in (('![--.]env', 'negation can re-include required line: .env'),
+                               ('![a--z]env', 'invalid pattern in ignore negation')):
+            with self.subTest(pattern=pattern), warnings.catch_warnings():
+                warnings.simplefilter('error', FutureWarning)
+                consumer.re.purge()
+                with self.assertRaisesRegex(ValueError, error):
+                    self.check(starter + pattern + '\n')
 
     def test_nul_in_any_checked_ignore_file_is_named(self):
         starter = '\n'.join(consumer.REQUIRED_IGNORES) + '\n'
@@ -249,6 +373,7 @@ class RequiredIgnoreTests(unittest.TestCase):
                     self.check(body, nested)
                 self.assertIn(name, str(caught.exception))
                 self.assertIn('NUL byte', str(caught.exception))
+                self.assertEqual(str(caught.exception).splitlines(), [name + ': NUL byte in ignore file'])
 
     def test_ineffective_parent_exception_remains_conservative(self):
         with self.assertRaisesRegex(ValueError, 'negation'):
