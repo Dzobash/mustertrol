@@ -6,8 +6,10 @@ Prevent invalid inputs from damaging working state.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** For each write boundary, state validation and the safe behavior when validation fails.
 - **Later readiness:** 2: prove invalid input causes no write and preserves the running version. 3: test recovery under partial failure.

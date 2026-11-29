@@ -1,8 +1,16 @@
 # Security
 
-Do not disclose vulnerabilities in public issues. No reporting contact has
-been authorized yet; ask the repository owner through an existing private
-channel. A public release is blocked until a contact is chosen.
+Do not open public issues for security problems. Report them privately through
+GitHub private vulnerability reporting:
+
+<https://github.com/Dzobash/mustertrol/security/advisories/new>
+
+You will get an answer within a week, on a best-effort basis. Only the latest
+release receives fixes.
+
+Private reporting must be turned on in the GitHub settings when the repository
+is created. Nothing is published yet. Publication still needs the owner's
+authorization.
 
 Never send secrets, personal-pattern files or private repository content to an
 unapproved provider. Only the scanner reads the external tier-2 pattern file.

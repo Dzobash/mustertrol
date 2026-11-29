@@ -1,4 +1,4 @@
-"""PRIV-001/002: only this process reads external literal personal patterns."""
+"""PRIV-001/002: only the privacy tools read external personal rules."""
 import ipaddress
 import json
 import os
@@ -9,12 +9,16 @@ import sys
 from pathlib import Path
 
 from files import source_files
+from privacy_rules import parse_rules, render_rules
+from scanner import scan_files
 
 ROOT = Path(__file__).resolve().parents[1]
+BLANK_WARNING = ('WARNING: Personal data is not checked: the rules file is blank. '
+                 'Run make privacy-init to add values.')
 
 
 def pattern_path():
-    configured = os.environ.get("MUSTERTROL_PRIVACY_FILE")
+    configured = os.environ.get("PROJECT_PRIVACY_FILE") or os.environ.get("MUSTERTROL_PRIVACY_FILE")
     return Path(configured).expanduser() if configured else Path.home() / ".config/mustertrol/personal-patterns.txt"
 
 
@@ -36,18 +40,6 @@ def validate_external(path, root):
     if probe.returncode == 0:
         raise ValueError("privacy pattern file must be outside every repository")
     return resolved
-
-
-def initialize(path, root):
-    path = validate_external(path, root)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-    except FileExistsError:
-        print("Privacy pattern file already exists; left unchanged and unread.")
-        return
-    os.close(fd)
-    print("Created empty external privacy file. WARNING: add patterns yourself; empty catches nothing.")
 
 
 def site_values(text):
@@ -77,20 +69,44 @@ def site_values(text):
     return False
 
 
-def scan(root, path, files, config):
-    if config.get("visibility") not in {"public", "private"}:
-        raise ValueError("visibility must be public or private; refusing to weaken privacy")
+def load_rules(path, root):
     path = validate_external(path, root)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         raise ValueError("tier 2 NOT RUN: external pattern file missing; run make privacy-init") from None
-    with os.fdopen(fd) as stream:
+    with os.fdopen(fd, encoding='utf-8') as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("privacy pattern file must be regular")
-        patterns = [line.strip() for line in stream if line.strip() and not line.startswith("#")]
-    if not patterns:
-        print("WARNING: tier-2 file is empty; no personal identifiers can be detected.")
+        if os.fstat(stream.fileno()).st_mode & 0o077:
+            raise ValueError("tier 2 NOT RUN: personal rules must have owner-only permissions")
+        try:
+            rules = parse_rules(stream.read())
+        except UnicodeError:
+            raise ValueError('tier 2 NOT RUN: personal rules must be UTF-8') from None
+    if not rules:
+        print(BLANK_WARNING)
+    return render_rules(rules)
+
+
+def scan(root, path, files, config):
+    if config.get("visibility") not in {"public", "private"}:
+        raise ValueError("visibility must be public or private; refusing to weaken privacy")
+    personal_config = load_rules(path, root)
+    failures = []
+    # Preflight first, then upstream secrets and isolated personal rules, in order.
+    for rules in (None, personal_config):
+        try:
+            scan_files(root, files, personal_config=rules)
+        except ValueError as error:
+            failures.append(str(error))
+    tier3(root, files, config)
+    if failures:
+        raise ValueError('; '.join(failures))
+    print("PASS: privacy tiers 1, 2 and 3 (heuristic coverage; not proof of absence)")
+
+
+def tier3(root, files, config):
     designated = config.get("tier3_files", [])
     if designated:
         adr = config.get("tier3_adr")
@@ -109,10 +125,6 @@ def scan(root, path, files, config):
     for path in files:
         data = path.read_bytes()
         name = path.relative_to(root).as_posix()
-        # Byte scanning includes binary assets; never print the matching value.
-        if any(p.encode() in data for p in patterns):
-            print(f"FAIL tier 2: {name} (value redacted)")
-            failures += 1
         text = data.decode("utf-8", errors="ignore")
         if name not in designated and site_values(text):
             public = config["visibility"] == "public"
@@ -120,15 +132,14 @@ def scan(root, path, files, config):
             failures += int(public)
     if failures:
         raise ValueError(f"privacy gate failed: {failures} finding(s)")
-    print("PASS: privacy tiers 2 and 3 (heuristic coverage; not proof of absence)")
+    print("PASS: privacy tier 3 (heuristic coverage; not proof of absence)")
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["init"]:
-            initialize(pattern_path(), ROOT)
-        else:
-            scan(ROOT, pattern_path(), source_files(ROOT), json.loads((ROOT / "project.json").read_text()))
+        if sys.argv[1:]:
+            raise ValueError('use make privacy-init for the user-run helper')
+        scan(ROOT, pattern_path(), source_files(ROOT), json.loads((ROOT / "project.json").read_text()))
     except (ValueError, OSError) as error:
         # Do not print exception paths/values from a pattern-file read failure.
         print(str(error) if isinstance(error, ValueError) else "FAIL: privacy file unavailable or unreadable")

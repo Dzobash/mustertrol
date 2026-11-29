@@ -6,8 +6,10 @@ Keep known problems and delivered changes visible.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Track bug/backlog/upstream issue types, known issues and an Unreleased changelog; separate core logic from I/O. Upstream workarounds need a tested ADR exception with owner and removal condition.
 - **Later readiness:** 2: apply SemVer to released software/modules; infrastructure changelog describes system changes. 3: maintain support/EOL policy.

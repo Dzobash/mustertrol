@@ -6,8 +6,10 @@ Keep secret, personal and site data within explicit boundaries.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **active**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Enforce secret scanning and external personal-pattern scanning; missing fails, empty warns; real site values outside ADR paths block public/warn private.
 - **Later readiness:** 2: review completeness and encrypted inventory flows. 3: test sync/recovery of private pattern storage without exposing it.
@@ -18,7 +20,7 @@ All profiles include docs, config and binary assets in the privacy surface.
 
 ## How checked
 
-Gitleaks plus redacted literal/tier-3 checks and regression tests; human review for heuristic gaps.
+Pinned secret scanner plus isolated personal rules and tier-3 heuristics; regression tests and human review for coverage gaps.
 
 Human evidence is explicit; a document existing does not prove an operational
 control. See [actual check coverage](../docs/reference/checks.md). Inactive higher

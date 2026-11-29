@@ -1,0 +1,4 @@
+#!/bin/sh
+# CONT-001, ADR 0026: clear the session before starting an interpreter.
+exec /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 -I \
+    "$(/usr/bin/dirname -- "$0")/container_runner.py" "${1:-}" "${AGENT:-unspecified}"

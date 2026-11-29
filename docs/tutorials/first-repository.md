@@ -1,17 +1,16 @@
 # First repository walkthrough
 
-Imagine a small public documentation site. Its audience needs a running website,
-so the profile is **software**, with the optional static-site stack. A repository
-that only stores Markdown would use **docs**. Neither choice decides hosting.
+For a small documentation project, identify whether the output is plain text
+or a running website. Propose the appropriate profile and 2–3 tooling choices
+with monetary/operator and exit cost. The user chooses; no fixed stack ships.
 
-Compare a static build deployed by a forge job, a container promoted by digest,
-and a manually hosted build. State operator time, monetary cost and what moving
-away would cost. Ask the owner to choose; record the decision in an ADR.
+Ask where it lives (including no forge), public/private independently, and
+which AI tools and receiving providers are permitted. Never infer permission
+from a tool name. Follow [kickoff](../../KICKOFF.md) to show the complete record,
+copy fixed files exactly and tailor the project documents and checks.
 
-Choose GitHub, Forgejo or Gitea independently from public/private visibility.
-Choose allowed AI recipients separately from the CLI tools. Leave an undecided
-domain or cluster as Proposed; use `example.com` only as an illustration.
-
-Follow [bootstrap](../how-to/bootstrap.md), then the
-[first-hour checklist](../how-to/first-hour.md). A successful first gate is local
-evidence; it does not prove a real deployment, runner or tested restore.
+Use [bootstrap](../how-to/bootstrap.md) and the
+[first-hour checklist](../how-to/first-hour.md). A local passing check does not
+prove live CI, deployment or a restore. See the [integer-total example](../../examples/integer-total/README.md) for
+concrete files. Neither this walkthrough nor that example claims a measured
+real-project kickoff trial.

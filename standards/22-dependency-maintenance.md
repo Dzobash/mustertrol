@@ -6,8 +6,10 @@ Keep pins current without surprise changes.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Choose a forge-appropriate update bot and group changes for review; track EOL of languages, infra and the updater.
 - **Later readiness:** 2: verify bot scheduling and restricted credentials. 3: define response times for security/EOL updates.

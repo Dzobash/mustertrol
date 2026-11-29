@@ -6,8 +6,10 @@ Detect when deployed reality diverges from reviewed intent.
 
 ## Levels
 
-Activation level: **2**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **2**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Identify external state and the owner of drift checks, or record non-applicability.
 - **Later readiness:** 2: schedule safe read-only comparisons and route findings. 3: test drift detection and avoid automatic destructive reconciliation.

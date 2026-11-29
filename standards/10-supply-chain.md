@@ -6,8 +6,10 @@ Know what code and assets are shipped.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Pin tools and dependencies; document licences/provenance and the path for updates. No unaudited host Python bootstrap.
 - **Later readiness:** 2: block known vulnerabilities by an ADR-reviewed policy; produce checksums, SBOM and signed provenance. 3: verify promoted artifact evidence.

@@ -1,19 +1,26 @@
 # Contributing
 
-Read [AGENTS.md](AGENTS.md) and the [ADRs](docs/adr/README.md). The licence is
-undecided: get the owner's decision before accepting outside contributions
-or redistributing this work.
+Read [AGENTS.md](AGENTS.md) and the [ADRs](docs/adr/README.md). The code and
+docs are [MIT licensed](LICENSE), per [ADR 0015](docs/adr/0015-licence.md).
+Get the owner's explicit authorization before accepting outside contributions
+or publishing or redistributing this work.
 
 Use branches such as `feat/short-purpose` or `fix/short-purpose`. Keep one
 coherent change per Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`,
 `chore:`); use a scope when useful. Link stable requirement IDs. Use draft,
 small PRs and squash on merge once a forge exists.
 
-Run `make check` before a commit. A pre-commit framework configuration calls
-the same command, without changing files. Install the framework only through
-a reviewed tool container or another explicitly approved mechanism; host
-Python package installs are not the default. Hook installation is not yet
-automated. Commit-message checking also runs in `make check` against history.
+Run `make check` before a commit. Failed or unavailable gates block readiness
+and must be reported; never weaken the gate to make it pass.
+Consumer plain hooks and make setup live only in template/files/. This
+development checkout has no make setup target; report installed-hook status.
+Never bypass an installed hook. If a fresh clone has none, report that gap.
+The current gate uses the pinned upstream Betterleaks release, with its
+accepted detection limit documented in the checks and known-issues pages.
+
+Use only the [audited rootless runner](docs/how-to/containers.md) for container
+work. While bootstrap is open, every pull, build and run needs owner approval.
+Every AI commit names its model in a Co-Authored-By trailer.
 
 Before **every** push, get an independent local review on the exact commit.
 Use a new session for one tool or a different allowed provider with several.
@@ -22,4 +29,5 @@ Publication requires owner authorization. No remote exists for this build.
 
 Documentation follows [Diátaxis](docs/explanation/architecture.md). New rules
 have one home; decisions change through superseding ADRs. Improvements learned
-in consumers become template proposals and travel through `copier update`.
+in consumers become template proposals and later reviewed branch changes.
+No automated update route is shipped.

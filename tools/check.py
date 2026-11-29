@@ -12,8 +12,182 @@ from instructions import check as instruction_check
 from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
+from scanner import scan_files
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+# These six starter rules remain mandatory in a project's tailored .gitignore.
+REQUIRED_IGNORES = ('__pycache__/', '*.pyc', '.cache/', '.env', '.tmp/', '.tools/')
+
+
+def _glob_tokens(pattern):
+    """Tokenize the final path component, keeping bracketed slashes intact."""
+    classes = dict(alnum='A-Za-z0-9', alpha='A-Za-z', blank=r' \t',
+                   cntrl=r'\x00-\x1f\x7f', digit='0-9', graph=r'\x21-\x7e',
+                   lower='a-z', print=r'\x20-\x7e',
+                   punct=r'\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e',
+                   space=r' \t\r\n\v\f', upper='A-Z', xdigit='A-Fa-f0-9')
+    tokens = []
+    i = 0
+    while i < len(pattern):
+        char = pattern[i]
+        if char == '\\' and i + 1 < len(pattern):
+            i += 1
+            if pattern[i] == '/':
+                tokens = []
+            else:
+                tokens.append(re.compile(re.escape(pattern[i])))
+        elif char == '*':
+            tokens.append(None)
+        elif char == '/':
+            tokens = []
+        elif char == '[':
+            end = i + 1
+            negate = end < len(pattern) and pattern[end] in '!^'
+            if negate:
+                end += 1
+            parts = []
+            if end < len(pattern) and pattern[end] == ']':
+                parts.append(r'\]')
+                end += 1
+            while end < len(pattern) and pattern[end] != ']':
+                if pattern[end] == '\\' and end + 1 < len(pattern):
+                    parts.append(re.escape(pattern[end + 1]))
+                    end += 2
+                elif pattern.startswith('[:', end) and pattern.find(':]', end + 2) != -1:
+                    close = pattern.find(':]', end + 2)
+                    kind = pattern[end + 2:close]
+                    if kind not in classes:
+                        raise ValueError('unsupported character class')
+                    parts.append(classes[kind])
+                    end = close + 2
+                else:
+                    # Unescaped hyphens retain their range meaning.
+                    parts.append('-' if pattern[end] == '-' else re.escape(pattern[end]))
+                    end += 1
+            if end == len(pattern) or pattern[end] != ']':
+                tokens.append(re.compile(r'\['))
+            else:
+                tokens.append(re.compile('[' + ('^' if negate else '') + ''.join(parts) + ']'))
+                i = end
+        elif char == '?':
+            tokens.append(re.compile(r'[\s\S]'))
+        else:
+            tokens.append(re.compile(re.escape(char)))
+        i += 1
+    return tokens
+
+
+def _glob_matches(tokens, suffix, arbitrary_prefix=False):
+    """NFA matching, optionally allowing any filename prefix before suffix."""
+    def closure(states):
+        states = set(states)
+        for i, token in enumerate(tokens):
+            if i in states and token is None:
+                states.add(i + 1)
+        return states
+
+    states = closure({0})
+    if arbitrary_prefix:
+        # Every nonempty character token can consume a prefix character.
+        for i, token in enumerate(tokens):
+            if i in states and (token is None or '(?!)' not in token.pattern):
+                states.add(i + 1)
+        states = closure(states)
+    for char in suffix:
+        states = closure({i if tokens[i] is None else i + 1 for i in states
+                          if i < len(tokens) and
+                          (tokens[i] is None or tokens[i].fullmatch(char))})
+    return len(tokens) in states
+
+
+def _ignore_lines(path):
+    # Git splits on LF only, accepts a leading BOM and removes one terminal CR.
+    data = path.read_bytes()
+    if b'\0' in data:
+        raise ValueError('NUL byte in ignore file')
+    lines = data.decode('utf-8-sig').split('\n')
+    for number, line in enumerate(lines, 1):
+        line = line.removesuffix('\r')
+        while line.endswith(' '):
+            before = line[:-1]
+            if (len(before) - len(before.rstrip('\\'))) % 2:
+                break
+            line = before
+        yield number, line
+
+
+def _ignore_files():
+    """Find files Git reads, even ignored files; prune Git-ignored parents."""
+    directories = [ROOT]
+    while directories:
+        children = {}
+        for directory in directories:
+            path = directory / '.gitignore'
+            if not path.is_symlink() and path.is_file():
+                yield path
+            for child in directory.iterdir():
+                if child.name != '.git' and not child.is_symlink() and child.is_dir():
+                    children[child.relative_to(ROOT).as_posix()] = child
+        if not children:
+            break
+        # No trailing slash: that can make Git apply a directory's own rules
+        # to the probe (e.g. sub/.gitignore containing '*'), hiding that file.
+        result = subprocess.run(['git', 'check-ignore', '--no-index', '-z', '--stdin'],
+                                cwd=ROOT, input=('\0'.join(children) + '\0').encode(),
+                                capture_output=True)
+        if result.returncode not in (0, 1):
+            raise ValueError('cannot determine ignored directories with Git')
+        ignored = set(result.stdout.decode().split('\0'))
+        directories = [path for name, path in children.items() if name not in ignored]
+
+
+def required_ignores(files):
+    root_ignore = ROOT / '.gitignore'
+    errors = []
+    root_lines = []
+    negations = []
+    for path in sorted(_ignore_files()):
+        name = path.relative_to(ROOT).as_posix()
+        try:
+            lines = list(_ignore_lines(path))
+        except UnicodeError:
+            errors.append(f'{name}:1: invalid UTF-8 ignore file')
+            continue
+        except ValueError as error:
+            errors.append(f'{name}: {error}')
+            continue
+        if path == root_ignore:
+            root_lines = lines
+        for number, line in lines:
+            if not line.startswith('!'):
+                continue
+            # T2-5: conservatively check protected final path components even
+            # when an ignored parent would prevent Git reopening the child.
+            try:
+                tokens = _glob_tokens(line[1:].rstrip('/'))
+            except (ValueError, re.error):
+                errors.append(f'{name}:{number}: invalid pattern in ignore negation')
+                continue
+            negations.append((path, name, number, tokens))
+    for required in REQUIRED_IGNORES:
+        positions = [number for number, line in root_lines
+                     if line in (required, '**/' + required)]
+        if not positions:
+            errors.append('.gitignore: missing required line: ' + required)
+            continue
+        for path, name, number, tokens in negations:
+            if path == root_ignore and number <= max(positions):
+                continue
+            matches = (_glob_matches(tokens, '.pyc', arbitrary_prefix=True)
+                       if required == '*.pyc' else
+                       _glob_matches(tokens, required.rstrip('/')))
+            if matches:
+                errors.append(f'{name}:{number}: negation can re-include required line: ' + required)
+    if errors:
+        raise ValueError('\n'.join(errors))
+    print('PASS: required .gitignore lines and negations')
 
 
 def structure(files):
@@ -51,23 +225,7 @@ def structure(files):
 
 
 def secrets(files):
-    tool = shutil.which("gitleaks")
-    if not tool:
-        raise ValueError("tier 1 NOT RUN: gitleaks unavailable; install the mise pin")
-    expected = __import__("tomllib").loads((ROOT / "mise.toml").read_text())["tools"]["gitleaks"]
-    version = subprocess.run([tool, "version"], capture_output=True, text=True, check=True).stdout.strip()
-    if version != expected:
-        raise ValueError("tier 1 NOT RUN: gitleaks version differs from mise.toml")
-    with tempfile.TemporaryDirectory(prefix="mustertrol-scan-") as directory:
-        root = Path(directory)
-        for path in files:
-            dest = root / path.relative_to(ROOT)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, dest)
-        result = subprocess.run([tool, "dir", str(root), "--config", str(ROOT / ".gitleaks.toml"), "--redact=100", "--no-banner", "--log-level", "error"], capture_output=True)
-        if result.returncode:
-            raise ValueError("tier 1 FAIL: secret scanner reported findings or an execution error (diagnostics withheld)")
-    print("PASS: gitleaks on distributable worktree files (history scan is a release check)")
+    scan_files(ROOT, files)
 
 
 def history():
@@ -86,13 +244,14 @@ def main():
     config = json.loads((ROOT / "project.json").read_text())
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
+    required_ignores(files)
     structure(files)
     instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)
-    secrets(files)
     history()
     if (ROOT / "standards.json").exists():
         subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "tools/template_samples.py"], cwd=ROOT, check=True)
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], cwd=ROOT, check=True)
     print("PASS: make check at maturity 1; levels 2/3 inactive")
 

@@ -1,6 +1,6 @@
 # 0011: Review template updates as changes
 
-Status: Accepted
+Status: Superseded in stated scope by 0028 (update mechanism); other decisions retained
 
 ## Context
 

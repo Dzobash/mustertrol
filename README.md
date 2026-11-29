@@ -1,57 +1,67 @@
 # mustertrol
 
-An AI-guided Copier template for one repository at a time: software,
-infrastructure or documentation. Standards say what must be true; patterns offer
-options; the owner records choices as ADRs.
+Start a repository with an AI interview and a small set of tested files.
+Tell your AI to follow [KICKOFF.md](KICKOFF.md), then answer four questions:
+what you are making, where it lives, who can see it, and which AI tools you use.
+You get one check command, secret and personal-data checks, decision records,
+independent review and dependency-maintenance rules, and reports of missing checks.
+Programs also start with structured logs that can be read as JSON.
+Seven standards ship; the rest stay in the template until you choose to add them.
+The AI copies tested files exactly and writes the parts specific to your project.
+Creating files needs Git and file access; running checks also needs Python and make.
+The scanner is obtained separately by your chosen route, with no silent download.
+For a repository made from an older template, follow the
+[update guide](UPDATING.md). It uses Git and file access to propose reviewed
+changes on a new task branch.
 
-**Round 2 is under construction.** The foundation and interview materials are
-usable. Repository generation is not yet shipped. There is no release tag,
-published image, remote URL or granted redistribution licence yet.
+For example:
 
-With an AI tool, say: **"use mustertrol to start a new repository"**. The tool
-must interview you and get decisions before generating anything. Without AI,
-follow the same [bootstrap how-to](docs/how-to/bootstrap.md).
+> **You:** Use mustertrol for a small command that totals integers.
+>
+> **AI:** Where should it live: a hosted Git service or only a local folder?
+>
+> **You:** Local and private, with no AI tools in the new repository.
+>
+> **AI:** I recommend Python's standard library for this size of command.
+> **Your answers:** open question first: use `make scanner` or a user-managed
+> install? I recommend `make scanner` on supported Linux systems; you choose.
+> Local and private, no AI tools (you); normal autonomy and user-approved
+> branch merges (my recommendations). Here are all remaining answers and
+> the file list, marked the same way.
+>
+> **Comes with the template:** seven standards, including flat logs and short
+> decision records; make, Git hooks, the pin file and Betterleaks. Each gets
+> one plain-language line explaining its role here. You can change one later
+> with a decision record.
+>
+> **What the AI would pick itself:** Python 3.14 and standard-library logging,
+> unittest, JSON and argparse; Markdown docs; a root command with tests/ and
+> docs/. A compiled CLI adds a build step; extra libraries and a publishing
+> tool add upkeep. These picks cost no service fees and are easy to replace
+> for a small command. Here is each choice with alternatives and costs.
+>
+> Reply OK, or name the lines to change. I will create nothing until you answer.
 
-## Bootstrap
+See the [working integer-total example](examples/integer-total/README.md),
+including its program, log contract, tests and tailored decisions.
+It demonstrates the files, not a completed real-user kickoff.
 
-1. Install Git and rootless Podman (or Docker) through your operating system's
-   package manager. For the generated repository, install GNU Make and
-   [mise](https://mise.jdx.dev/getting-started.html), then run `mise install`
-   against its reviewed tool pins. Do not install Python packages on the host.
-2. Obtain a local mustertrol clone from the owner. Read the licence status and
-   [kickoff guide](KICKOFF.md).
-3. Build the locked Copier image locally with `./mustertrol image-build`.
-   The wrapper records the image's immutable local ID outside the repository;
-   it never pulls a mutable runtime tag.
-4. After a template release exists, generate from a local clone:
-
-   ```sh
-   ./mustertrol new ../my-project --vcs-ref v0.1.0
-   ```
-
-   This wraps `copier copy --vcs-ref v0.1.0 <template-path> <target>`.
-   General Copier syntax is `copier copy <template-url-or-path> <target>`;
-   pin a reviewed tag with `--vcs-ref`. Prefer a local clone so the container
-   needs no network. `v0.1.0` is an example, not an existing release.
-5. Questions select the product profile, optional stacks, forge and independent
-   visibility, maturity, AI tools **and receiving providers/endpoints**, pipeline
-   location and visual identity timing. Never put secrets or personal data in
-   answers. [Question reference](docs/reference/questions.md).
-6. In the new directory, run `make check`. It must initially fail if your
-   external privacy pattern file is absent. Run `make privacy-init`, populate
-   that file yourself, rerun `make check`, and follow the
-   [first-hour checklist](docs/how-to/first-hour.md).
-
-For later updates, start from a clean committed branch and run
-`/path/to/mustertrol/mustertrol update --vcs-ref <reviewed-tag>` from the generated
-repository. This wraps `copier update`. Review conflicts and all changes, run
-`make check`, obtain an exact-commit local review, then publish only when
-authorized. See [updates and file ownership](docs/how-to/template-updates.md).
+Tested on Linux only. macOS is untested; Windows is unsupported in version 1.
+There is no release. The licence is [MIT](LICENSE). Publication still needs
+the owner's authorization: do not publish or redistribute this checkout until
+the owner allows it. Kickoff trial 1 is recorded in
+[known issues](docs/reference/known-issues.md#kickoff-trial-1-k1k5-fixed); it used
+blank synthetic personal rules. A real-user trial with `make privacy-init`
+and a real update trial remain NOT RUN. Full dependency scans and hosted CI
+remain unverified. Scanner verification covers synthetic scratch fixtures
+only. Betterleaks has an accepted
+[detection limit](docs/reference/known-issues.md); a passing scan is no guarantee.
+The example's exact runtime check also needs the recorded Python version.
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) ·
-[Security](SECURITY.md) · [Decisions](docs/adr/README.md)
+[Security](SECURITY.md) · [Decisions](docs/adr/README.md) ·
+[Licence](LICENSE) (MIT)
 
-## Origins
-
-mustertrol generalises practices developed in apptrol. apptrol link: **owner to
-supply**.
+mustertrol generalises practices developed in apptrol; its owner will supply
+the source link. Development rules and the container runner belong to this
+template's development checkout and are not copied into new repositories.

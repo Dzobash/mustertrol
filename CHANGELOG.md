@@ -1,11 +1,41 @@
 # Changelog
 
-Changes follow Keep a Changelog. Releases will use SemVer after a licence and
-release process are approved.
+Changes follow Keep a Changelog. The code and docs are [MIT licensed](LICENSE).
+Releases will use SemVer after the release process is approved. Publication
+still needs the owner's explicit authorization.
 
 ## Unreleased
 
+### Changed
+
+- Scan personal history directly, reject only personal-rule ignore entries,
+  remove mirror/unused adapter paths, and preserve hook NOT RUN results (ADR 0037).
+- Refuse C0, DEL and C1 controls before local offers or rule storage; helper tests
+  inject synthetic providers and never invoke the real local-value source.
+
+- Preserve secret ignore-file behavior while personal scans isolate that metadata;
+  use local mirrors for personal history (ADR 0035).
+- Show privacy-helper input and offers in a private real terminal, retain count-only
+  summaries, and report precise refusals and history failures (ADR 0036).
+
+- Show template defaults, recorded answers and implicit AI choices before creation.
+- Pin Betterleaks v1.10.1; use isolated personal rules and metadata-only output,
+  with a user-run helper and first-branch-push history scanning (ADR 0034).
+
+- Add a fixed rootless Podman runner candidate with limited build scopes,
+  host-read runtime proof, shared worktree budget and audit ledger.
+- Withdraw the generator wrapper, image, lock and obsolete creation/update docs
+  under ADRs 0027–0029; use AI interview plus fixed manifest files instead.
+  One bootstrap invocation passed on `404cc62`; peer review of `34d7c32`
+  reported findings. Round-2d fixes passed one approved self-test on `7791522`;
+  review of `4699606` leaves G1 open, explicitly deferred in round 2e. See the
+  [current approval gate](AGENTS.md#container-boundary-round-2c) and ADR 0026's
+  dated evidence; the gate remains open.
+
 ### Added
+
+- A separate fixed consumer tree, seven active starter standards, answer-based
+  policy, commented privacy starter and stdlib sample assembly checks.
 
 - Round 2 foundation, owner decisions as ADRs and human bootstrap documentation.
 - A local quality gate and fail-closed privacy scanner.

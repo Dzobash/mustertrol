@@ -6,8 +6,10 @@ State the trust boundaries before relying on them.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Keep a lightweight asset/threat/mitigation/residual-risk table. Update decisions through ADRs.
 - **Later readiness:** 2: verify critical credential and data boundaries. 3: review model after incidents and major trust changes.

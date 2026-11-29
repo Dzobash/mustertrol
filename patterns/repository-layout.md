@@ -6,7 +6,7 @@ A single product has one lifecycle.
 
 ## Approach
 
-Use core + one output-based profile + optional stacks. Link related repositories; keep operational docs next to relevant changes.
+Select a profile from the output. In v1 the AI tailors language checks; fixed stacks are deferred. Link related repositories; keep operational docs next to relevant changes.
 
 ## When not to use
 

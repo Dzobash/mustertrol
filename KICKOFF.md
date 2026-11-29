@@ -1,196 +1,412 @@
-# Kickoff: start one repository
+# Create a repository with mustertrol
 
-This is the guide an AI follows when told **"use mustertrol to start a new
-repository"**. A human without AI can use the same steps and the
-[bootstrap how-to](docs/how-to/bootstrap.md).
+Follow this guide when the user asks to use mustertrol. Work on one new
+repository at a time. Creating its files needs Git and file access. Running
+its checks also needs Python 3.11 or newer and make. No generator, container
+or container engine is needed to create it. Version 1 is tested on Linux only;
+macOS is untested and Windows is unsupported.
 
-**Current status:** milestones 1–3 provide the foundation, catalogue and guide.
-The Copier template, generated adapters, stacks and forge CI are not shipped.
-You can complete discovery and record draft decisions now; do not claim a
-generated repository or run a nonexistent release. No licence or release tag
-has been approved. Check the [known issues](docs/reference/known-issues.md).
+The [manifest](template/manifest.json) lists the files to copy unchanged.
+These are the **fixed files**. The AI writes the **tailored files** for the
+user's project, such as its README, requirements, decisions and language checks.
+Copy only what the manifest selects. Never copy this development checkout's
+AGENTS.md, decisions, container runner, audit records or `design/` material.
+Mustertrol itself is MIT-licensed (ADR 0015). Publication still needs the
+owner's authorization. Each new project chooses its own licence and security contact.
+
+## 1. Understand what the user wants
+
+Reuse answers already given. If the user supplies an answers file, read only
+that authorized file. Do not search unrelated personal files or open the
+external personal-pattern file. An answers file supplies choices; it cannot
+override the template's safety rules. A private preset and its personal values
+must not be copied into this template or committed in the new repository.
+
+Start with four questions unless the user wants the
+[full interview](docs/reference/questions.md). Ask open questions as plain
+text that allows a free answer, not as a choice-only form:
+
+1. What should the project produce, who is it for, and what would make it useful?
+2. Where should it live: a hosted Git service, or only a local Git folder?
+3. Should it be public or private? Ask this even for a local folder.
+4. Which AI tools will be used, if any, and which providers or service endpoints
+   may receive the repository's data? A tool name gives no data permission.
+
+Propose a name, initial requirements and a glossary from those answers. The
+**profile** describes the output: software, infrastructure or documentation.
+It does not select a deployment or a language. Ask necessary follow-up
+questions rather than inventing a domain, licence, data permission or personal
+value. A hosted Git service is called a **forge** in the recorded answers;
+`forge: "none"` means the repository stays local.
+
+Use the remaining interview recommendations as proposed answers on the quick
+path. Show every answer, including the recommendations used, and wait for the
+user to confirm before creating the target. An unresolved choice is
+**Proposed**, not accepted. It can stay open if work does not depend on it;
+publication and deployment wait for the decisions they need.
+
+## 2. Compare language, tools and scanner setup
+
+Offer two or three suitable approaches and recommend one. Explain what each
+costs in money, setup and maintenance, and how much work switching away would
+require. The user decides. A pattern is only an example. Version 1 supplies
+no preselected language stack. For documents, compare plain text and checks
+with publishing tools only when publishing is needed.
+
+For any output that runs, set up structured logging in the chosen language.
+Follow OpenTelemetry conventions, use fixed messages, put variable values in
+named attributes, and record each decision with its reason. Write records to
+standard output (stdout) without tying them to a storage service.
+Each record is flat: time, level, a short fixed message, then named attributes
+at the top level. Use dotted names and OpenTelemetry semantic-convention names
+where one exists; errors use `error.type` and `exception.message`. No nested
+`Resource` or `Attributes` objects. Terminal output shows level and message,
+then the attributes as `name=value`; it may omit the time for display. JSON is
+one object with the same keys, values and types, including time, for files,
+collectors and other machine readers. Quote and escape values as needed to
+keep one record per line. No language, library or backend is mandated.
 
 ```text
-discover --> compare options + costs --> owner decides --> ADRs
-                                                          |
-                      show exact Copier answers <---------+
-                                 |
-                  owner confirms --> hardened Copier copy
-                                 |
-             first make check --> privacy-init --> green gate
-                                 |
-               first-hour setup --> commit --> exact-SHA local review
+terminal   INFO muted component=mixer control=slider2 app.id=browser
+JSON       {"time":"2026-09-30T13:45:56.412+02:00","level":"info","msg":"muted","component":"mixer","control":"slider2","app.id":"browser"}
 ```
 
-## 1. Discover
+Document the attributes and test emitted records in the tailored check. No
+collector, backend or logging library is required. If nothing runs,
+record logging as not applicable, for any profile. A generated website may
+run even when its sources are Markdown. Show `produces_runtime` and
+`logging_applicability` in the answers. Logging is one of the seven standards
+that apply from the start, not an optional stack.
 
-Ask a few connected questions at a time. Reuse answers already given; do not
-turn the interview into a form dump. Ask permission before reading unrelated
-private files. Never read the external personal-pattern file.
+Before recommending, pinning or approving a third-party dependency or tool,
+read its own project page and releases. Record the latest release and date;
+quote notices of deprecation, end of life, archive, feature completeness or
+successors. Record open OSV/CVE security findings and responses, the security
+contact, release verification method and visible maintainers. Reject archived
+or deprecated projects. Discuss other flags with the user and record their
+decision. Age alone does not decide. Repeat this check on updates and the
+chosen scan schedule; scan transitive dependency lockfiles too. Missing scans
+are NOT RUN. Project-local installs need the user's OK. Agents never run
+`sudo`, `apt` or global installs; offer those only as user-run commands after
+the maintenance check. Never use, run or offer STD-32's never-list routes, including
+`curl | sh` or unpinned `latest`, to anyone.
 
-1. What does this repository produce, who uses it, and what means **done**?
-   What is explicitly out of scope? Capture stable initial requirement IDs and
-   a short glossary. Is this one repository or a boundary in a larger system?
-   Record related repositories as links only; bootstrap each separately.
-2. What constraints matter: operating systems, existing systems, budget and
-   operator time, skills to learn, portability, recovery and exit needs?
-   Which decisions are already made, and by whom?
-3. Which profile follows the **output**: software, infrastructure or docs?
-   A website shipping a running image is software plus static-site, not docs.
-   Which optional stacks are actually needed: Hugo/static-site, OpenTofu,
-   Kubernetes? None is a valid answer. A stack does not select a deployment.
-4. Which forge and actual installed version? GitHub, Forgejo or Gitea in v1;
-   ask public/private **separately**. Public Forgejo is valid. Gitea is smoke
-   depth only. Another forge remains Proposed, not a GitHub impersonation.
-5. What may receive this repository's data? List **providers/endpoints** and
-   then map AI CLI tools to them. An empty AI list means human-only work.
-   Tool names and "private" do not grant data permission. Do not clone into
-   disallowed tools or give them credentials. Files alone cannot prevent that.
-6. Where do pipelines live? The owner-decided default is this repository.
-   Discuss a shared repository after two repos duplicate a pipeline; do not
-   create it implicitly. Choose dependency automation: Renovate, or Dependabot
-   only on GitHub. Self-hosted Renovate needs its own restricted maintenance.
-7. Does it have a public face? Offer visual identity **now / later / never**
-   for any profile. "Now" starts several directions and an owner ADR, not a
-   preset logo. A -trol family is an optional pattern, never an obligation.
-8. What data or writes exist? Identify irreplaceable state, risky entry points,
-   secrets lifecycle, real inventory/vars files and who owns operations.
-   Name exact tier-3 paths in an ADR; possibly encrypt them with SOPS. Ask the
-   owner to initialize personal patterns; agents must not inspect them.
-9. Start at maturity 1. What must be true before first release/deploy (2), and
-   before others rely on it (3)? Identify the smoke set, affected requirements,
-   highest-risk manual tests and what cannot be tested here.
+### Let the user choose how to obtain the scanner
 
-Never request secrets or real personal/infrastructure values just to answer
-the interview. Use RFC 5737 / RFC 3849 documentation addresses, `example.com`,
-`home.arpa` and `/home/you` in examples.
+Version 1 implements stable Betterleaks. Its exact version and the SHA-256
+hashes (file fingerprints) of its two Linux archives are in
+`tools/scanner-pin.json`. Re-read the
+[project's current README](https://github.com/betterleaks/betterleaks) and
+releases at kickoff. Main currently describes v2 development and links to the
+v1 documentation. Use v1's command and configuration documentation for this
+pin; do not copy v2 commands or assume another scanner's flags work.
 
-## 2. Compare 2–3 options
+Offer these two routes and wait for the user's choice:
 
-For every material unresolved architecture or tool choice, present a compact
-comparison. Recommend one with reasons tied to the discovered constraints.
-Include a simpler option when useful. Make cost and reversibility visible:
+- Recommend `make scanner` on Linux x64 or arm64. It downloads the pinned
+  official archive, checks its SHA-256 and stores the executable under the
+  repository's ignored `.tools/` folder. It refuses a different existing file
+  or an unsupported platform. It uses Python's standard library and adds no
+  host package. The user runs it, or gives the AI explicit permission to run
+  it. It does not verify signatures; record signature verification separately.
+  Switching away costs little because only the local copy needs replacing.
+- The user can use the project's own documented installation routes. On
+  2026-11-10, v1's README lists Homebrew's versioned cask, Fedora's package,
+  the v1 container image, Go installation and a source build from v1.x.
+  The cask supplies `betterleaks-v1`; archives and source supply `betterleaks`.
+  Re-read the routes at kickoff rather than relying on this dated list.
+  Package managers add setup and can change versions; source builds add
+  toolchain and dependency work. Switching to the local archive is inexpensive.
+  A moving `:v1`, branch, package-manager default or `@latest` is not an exact
+  pin. The user must obtain the reviewed exact version and verify its origin.
+  Containers also need a digest and the project's single reviewed entry point;
+  agents never type container commands. These routes do not authorize agent
+  host installs, installing a package manager, or silent downloads. Complete
+  dependency checks for build tools before approving a source route.
 
-| Option | Fit and downside | Monetary + operator cost | Exit cost / recovery |
-| --- | --- | --- | --- |
-| A | Explain using the owner's requirements | Include maintenance, upgrades, storage | Explain data/state and migration work |
-| B | Explain the tradeoff | Include credential and backup work | Explain switching and rollback |
-| C, if useful | Explain why it is different | Include complexity as well as money | Explain lock-in and a feasible exit |
+Whichever route is chosen, the scanner's reported version must match the pin.
+The check tries `.tools/betterleaks/betterleaks` first, then `betterleaks` or
+`betterleaks-v1` on PATH, the system command search path. A wrong local version
+blocks the check even if PATH has the right one. Missing or mismatched scanners are NOT RUN and failure.
+The check never downloads. A different scanner requires a separately reviewed
+implementation; do not rewrite fixed files during kickoff.
 
-The table is a comparison format, not an architecture. Read
-[patterns](PATTERNS.md) for options with fit, limits and costs. A pattern's
-example, a previous project's choice or the presence of a stack file is never
-an owner decision. Do not preselect a cluster location, domain, log backend,
-GitOps product, secret system, language or hosting vendor.
+Explain the [known scanner limit](template/files/docs/reference/scanner-details.md#scanner-setup-and-accepted-limits):
+the unchanged v1.10.1 filter can miss a secret containing `false`, starting
+with `true` or ending with `null`, regardless of case. There is no local
+correction. The template owner accepted that limit and the three dependency
+alerts assessed as not present in the released binary by inspection (ADR 0025).
+Those decisions and their inspection limits are recorded in
+[ADR 0031](docs/adr/0031-betterleaks-new-maintenance-flag.md). The pin and
+patched Git advisory decision are in
+[ADR 0034](docs/adr/0034-betterleaks-v1-10-1-and-personal-rules.md).
+Personal rules use a separate run without that secret filter. No scan passes
+`--trust-local-git-config`. Re-check on every
+update, a stable release containing fix 415, or v2 becoming stable. A passing
+scan never proves absence of secrets. The new project's user still makes
+their dependency decisions with this evidence in view.
 
-## 3. Wait for decisions and write ADRs
+## 3. Show the full plan and wait for confirmation
 
-The owner decides. Record one choice per ADR using the
-[template](docs/adr/template.md): context, status, choice, rejected alternatives,
-consequences, ongoing cost, exit cost and review/revisit trigger. Distinguish an
-existing owner decision from a new proposal. Do not mark your own recommendation
-Accepted. Only the owner's decision does that.
+An **architecture decision record**, or ADR, records one choice, its context,
+options, money and operating costs, switching costs, user decision and
+consequences. Use the [ADR template](template/files/docs/adr/template.md).
+Only the user's acceptance makes a decision Accepted. Change an accepted
+decision with a new superseding ADR; keep the old body and update the index.
 
-Required choices must be resolved before generation. Nonessential undecided
-choices become **Proposed** ADRs without silently populating answers. A licence,
-security contact, deployment location or domain may stay Proposed, but that
-must block the relevant publication/deployment rather than invent a value.
-Opt-outs name standard ID, scope, reason, owner role, compensating control,
-review date and re-entry condition; owner acceptance is required.
+Put open questions first, then show the plan as three short lists, one line
+per item. Keep maintenance evidence in the ADRs, not in the plan message:
 
-Record draft ADRs in authorized scratch space before generation. Keep the target
-absent for the wrapper. Once generated, copy the approved records into its
-repo-owned `docs/adr/` without replacing the generated index or policy blindly.
-Do not modify mustertrol's own ADRs to record a consumer's decisions.
+- **Your answers.** Show every recorded answer, each marked as given by the
+  user or as a recommendation the AI filled in. Put open questions before
+  confirmed answers. If the user has not chosen the scanner route, show it
+  as an explicit open question: `make scanner` or a user-managed install?
+  The AI never fills in this answer. Include the target folder and the
+  intended file list.
+- **Comes with the template.** Show each of the seven starter standards and
+  each fixed tool, explaining what it means for this project in plain words:
+  - Logging: one line per event, as key-value pairs that can also be written
+    as JSON; not applicable if this project produces nothing that runs.
+  - Decisions: one short record per decision in `docs/adr/`.
+  - One check command: `make check` runs the same gate locally, in hooks and CI.
+  - Privacy: check secrets, personal identifiers and infrastructure details;
+    the helper can leave the personal part blank.
+  - Independent review: someone other than the author reviews an exact commit.
+  - Dependencies: pin tools and check their maintenance before adopting them.
+  - Honest results: an unavailable check is NOT RUN, never passed.
+  - Task runner: make provides the one check command.
+  - Git hooks: plain hooks run the gate and check commit subjects.
+  - Secret scanner: pinned Betterleaks checks with upstream secret rules.
+  The fixed standards and tools are shown, not asked. Project pins and other
+  tailored choices still need confirmation. Tailor `mise.toml` for the project's
+  chosen tool pins; it is outside the fixed list. The fixed scanner pin stays in
+  `tools/scanner-pin.json`. The user can change a standard or tool later with a
+  decision record; explain the consequences first.
+- **What the AI would pick itself.** List every choice the AI would otherwise
+  make without asking: language and release line, every library (logging,
+  tests, formatting, web and any other), documentation form and folder layout.
+  Each line names the pick, alternatives and why, with costs and exit costs.
+  An obvious choice is still listed; using no library is a choice too.
 
-## 4. Show exact Copier answers
+### Choose the new project's licence and private security contact
 
-Build an answer table/data file from the owner's decisions. Show it in full
-before running Copier. No secrets, personal patterns or sensitive endpoints in
-the committed answers. Separate the receiving service's identity from any
-credential used to access it.
+Ask both questions; keep them Proposed until the user chooses. Recommend option 1:
 
-At minimum show project name/description, output profile, stacks, forge,
-visibility, maturity, AI tools, receiving-provider/endpoint allowlist and each
-tool's recipient, review route, pipeline location, dependency automation,
-visual-identity timing, designated tier-3 paths and their ADR. See the
-[question reference](docs/reference/questions.md). Include every skipped/open
-choice and its Proposed ADR. Match the actual questionnaire; do not invent
-unsupported flags or use `--defaults` to guess required choices.
+1. **MIT and a tailored `SECURITY.md`.** Simple reuse terms, no service fee;
+   keeping copyright/licence notices costs little. Later relicensing needs
+   rights to every contribution, so switching can be costly.
+2. **Apache-2.0 and a tailored `SECURITY.md`.** Explicit patent terms with more
+   notice obligations; no service fee. Later relicensing has the same rights
+   cost. Explain whether the project's needs justify the extra text.
+3. **Another licence, or not yet.** Compare the chosen terms, maintenance and
+   exit costs with the user. An undecided licence blocks publication.
 
-Review routing depends on **providers**, not the number of CLIs. One tool gets
-a fresh reviewer session with no prior chat. Several tools require a different
-provider on the data allowlist. If the allowed set cannot provide one, stop
-and record the review gap; do not add a provider or claim independence.
+For each licence choice, propose private security reports, never public issues.
+On GitHub, recommend private vulnerability reporting at
+`https://github.com/<owner>/<repo>/security/advisories/new`; the user must turn
+it on in the repository's settings. An issue form may direct security reports
+there. For another forge, read its current private-reporting documentation;
+with no forge, ask the user to name a private contact. Never invent an address.
+Ask for a reply target; suggest "within a week, best effort". Recommend that
+only the latest release receives fixes. Record these choices and their limits
+in an ADR, then write the selected licence and tailored security page.
+Include licence and security-contact status in **Your answers**, the intended
+file list and the initial ADR list. Mustertrol's own licence does not choose
+one for the new project.
 
-The owner confirms the final answers and target. This is the final approval
-point before generation; do not ask again for routine reversible steps already
-authorized by that confirmation.
+The user answers every open question, then confirms the plan with OK or names
+the lines to change. An OK alone never chooses the scanner route. Nothing is
+created before those answers and confirmation. Do not commit identifying
+host paths or sensitive service addresses. The allowed recipient still has
+to identify the real service safely; if this cannot be recorded safely,
+resolve storage with the user.
 
-## 5. Generate through the container
+Record the confirmed answers in `project.json` with these keys:
 
-Check that the selected release actually contains `copier.yml`, its template
-tree and documented checks. If not, stop with "generation NOT RUN". Check the
-licence before redistribution. Use a reviewed local clone and release tag;
-fetch remote sources with Git separately, inspect them, then run offline.
+- Record `template_version` from the manifest and set `answers_confirmed: true`
+  only after confirmation. Include `purpose`, `profile`, `forge`, `visibility`
+  and `maturity: 1`. Maturity describes evidence depth; only the seven starter
+  standards apply initially. Other standards need a user-accepted ADR.
+- Whenever the template source is a Git checkout, record `template_commit`
+  as its full commit ID (`git rev-parse HEAD`). Verify its manifest and
+  selected fixed files match that commit before copying. With a non-Git
+  source, omit the key and report that updates fall back to
+  [candidate comparison](UPDATING.md#1-establish-the-old-and-new-versions).
+- Record `ai_tools`, `ai_data_allowlist` and `ai_recipients`. The last maps each
+  tool to an explicitly allowed provider or endpoint. An empty tool list is
+  valid for human-only work. Private visibility gives no data permission.
+- Record `autonomy`, `main_workflow`, `review_timing` and `reviewers`. Normal
+  autonomy, a task branch with user-approved merge, review before push and one
+  reviewer are recommendations. Autonomy describes when to ask before acting;
+  it never selects how to merge. Recommend user-approved merge even for full auto.
+- Record `produces_runtime` and `logging_applicability`. The container-engine
+  answer is optional and defaults to `none` in version 1. Record any explicit
+  `container_engine` choice and `container_runner: false`; no runner module ships.
+- Record `tool_memory`, `tier3_files`, `tier3_adr`, the task runner, hook,
+  pin-file and scanner choices, dependency updates, scan schedule, pipeline
+  location, licence status, visual identity timing and open ADRs. Set `pin_file`
+  to `mise.toml`; do not duplicate its pins in `project.json`. Record
+  `security_contact` with the chosen status, private reporting route, reply
+  target and supported-release policy. Keep identifying contact details in
+  the user-approved `SECURITY.md`; never record a private personal address.
 
-```sh
-cd /path/to/mustertrol
-./mustertrol image-build
-./mustertrol new ../my-project --vcs-ref <reviewed-tag>
+The privacy checks have three parts: secrets, personal identifiers, and
+infrastructure details. The latter two are called **tiers 2 and 3** in the
+code. The user chooses an external personal-rules file that only the privacy
+scanner and the user-run helper may read. Record `tier2_path` as
+"external user-managed path", never its real location or contents. The user
+sets `PROJECT_PRIVACY_FILE` in their local environment. Infrastructure exceptions
+name exact `tier3_files` in an accepted `tier3_adr`; no exception is inferred.
+
+With no forge, mark pull requests, CI, native security features, update bots
+and forge scan jobs not applicable, never passed. A local scheduled scan
+remains a choice. More tools need not mean more providers. Review uses a
+different allowed provider when available; otherwise use a fresh session with
+no prior chat and record that weaker route. Independent reviewers must not
+see each other's findings. Keep the selected review timing and count separate.
+
+## 4. Copy the tested files and write the project-specific parts
+
+Validate all answers and paths before writing. Select every manifest entry
+without a `when`, plus entries whose `ai_tools_contains` value appears in
+`ai_tools`. Copy its `source` from `template/` to its `target` in the new
+repository. Preserve every byte and executable mode. Refuse escaping,
+symlinked or duplicate paths and existing target collisions. Never rewrite a
+fixed file to fit an answer. Compare the copied bytes and modes afterwards.
+The sample assembler, `tools/template_samples.py`, demonstrates this selection
+without AI. Do not copy the development root or all catalogue documents.
+
+The selected tool files only import AGENTS.md, the sole home of project rules.
+For another chosen tool, consult current docs and use native AGENTS.md support
+or write an import-only adapter after review. Do not invent enforcement.
+Automatic memory stays off. Opting in needs an accepted ADR and a separately
+reviewed adapter change. Do not edit personal or global tool instructions.
+
+Write these tailored files from the confirmed choices:
+
+- Start `.gitignore` from `template/files/.gitignore`, then add the project's
+  own ignored paths such as `.venv/`, `node_modules/`, `target/` or `dist/`.
+  It is tailored, not a fixed copy. Keep the six required lines; `make check`
+  names every missing line or later negation that can re-include it.
+  They are `__pycache__/`, `*.pyc`, `.cache/`, `.env`, `.tmp/` and `.tools/`
+  ([ADR 0046](docs/adr/0046-tailored-gitignore-and-mise.md)). See the
+  [conservative negation limit](docs/reference/known-issues.md#t2-5-conservative-ignore-negation-check)
+  if an ineffective exception is refused.
+- Write `mise.toml` with the project's chosen tool pins, starting from
+  `template/files/mise.toml`. It is tailored, not a fixed copy. Keep the scanner
+  version and archive hashes in the unchanged `tools/scanner-pin.json`.
+- Write `README.md` with purpose, usage, checks and current limits.
+- Write `project.json` with the version and complete safe, confirmed answers.
+  For a Git template checkout, include `template_commit`, its full commit ID;
+  otherwise omit it and report that updates use UPDATING §1's candidate rule (b).
+- Write `docs/adr/README.md` and initial decisions for kickoff, language/tools,
+  maintenance, privacy paths and review. Leave licence and security contact
+  Proposed until chosen; a Proposed licence blocks publication.
+- Write `LICENSE` and `SECURITY.md` only from the user's chosen licence and
+  private reporting route, reply target and supported-release policy. Otherwise
+  leave the choices Proposed and report the publication block.
+- Write `docs/requirements.md` with stable IDs, initial obligations and a glossary.
+- Write `tools/project_checks.py` to run the selected language's linter and tests,
+  or meaningful content checks. The fixed gate invokes it. Add dependency/lock
+  scanning where applicable, test representative logging, and name manual limits.
+  Missing tools must fail as NOT RUN. Relax this only through an ADR the user
+  accepts; the AI never weakens checks on its own.
+- If a forge was selected, write its CI and security configuration from current
+  official docs. Record the actual version, plan and visibility, enabled and
+  unavailable features and reasons in an ADR. Use available native security
+  tooling and the chosen scan schedule, with least privilege and the same
+  `make check` command. No forge is selected by default. Without one, record
+  these controls as not applicable and write no forge files. Private projects
+  must not write to public transparency logs.
+
+Keep the fixed scanner pin unchanged. Tailored `mise.toml` is authoritative
+for other tool pins; `project.json` only points to it through `pin_file`.
+Keep dependency pins in the relevant native lockfiles. Make the tailored check
+read the tool pins from `mise.toml` and verify them before running tools.
+Changing fixed checks or the scanner pin needs a separate reviewed change.
+Language runtimes are pinned by their release line (or a stated minimum);
+dependencies keep exact pins and lockfiles. No fixed stacks, forge files,
+Copier or consumer container module belong to version 1.
+A recorded engine choice grants no capability. Any future container use needs
+one reviewed entry point; agents never type container commands. Configuration
+files alone do not prove enforcement.
+
+## 5. Run the first check, set up hooks and report
+
+When a dependency or tool is missing, keep the check failing as NOT RUN.
+Explain what is missing, why it is needed, its pinned version and the result
+of its maintenance check. Offer two or three installation routes with exact
+commands, setup/maintenance cost and exit cost; recommend one. Do not invent
+maintenance evidence or relax the check without a user-accepted ADR.
+The AI may run a project-local install only after the user's OK, inside an
+ignored path such as `.venv/` or `node_modules/`. Check the tailored `.gitignore`
+first. Agents never run `sudo`, `apt` or global installs; offer those only as
+user-run commands after the maintenance check. Never use, run or offer STD-32's never-list
+routes, including `curl | sh` or unpinned `latest`, to anyone.
+
+Initialize Git and the chosen task branch in the new repository. Run
+`make check`; a missing external personal-pattern file must stop it. Ask the
+user to choose the external location, set `PROJECT_PRIVACY_FILE` locally and
+run `make privacy-init` themselves. They can add personal values or confirm a
+blank file: going without leaves names and similar identifiers unchecked, while
+passwords, tokens and infrastructure checks remain. It shows typed values and
+offered local Git name/e-mail, login, home and host values. It starts with a notice and waits
+for Enter: run once in private, not during screen sharing or recording or
+where others can see. Both input and output must be real terminals; pipes
+and redirected output are refused. The user can accept, skip or add any
+number of values per category.
+An empty answer ends that category. For existing rules, choose to keep and add
+or start new; replacement waits for the final save confirmation. It can
+explicitly convert a legacy literal file. The closing summary prints only
+categories and counts; nobody needs to write regexes. Agents never run it, open, fill or
+convert the real file. It rejects repository/symlink paths and insecure files,
+validates before writes, confirms saving and uses mode 0600. Every proposed blank
+save repeats the going-without explanation, even after empty category answers. Empty rules warn
+on every check and protect no identifiers. The gate runs upstream secrets,
+then separate personal rules; findings show only tier, rule ID, file and line.
+No scanner report is written to disk.
+Privacy is not relaxed for private projects: personal identifiers block both;
+infrastructure details warn for private and block for public projects outside
+the explicitly accepted files. Replace identifying system values with safe
+examples while keeping their structure. Never request real secrets in the interview.
+
+Run `make setup` in the new repository to set its local `core.hooksPath` to
+`.githooks`. Verify that pre-commit and pre-push call `make check`. Pre-push
+also scans secrets and personal identifiers in every pushed commit scope:
+new refs trigger all local refs plus pushed IDs; updates scan their new commits.
+Both tiers also scan commit and annotated-tag message bodies, including pushed
+nested tags, and embedded mergetag messages in the same commit scopes. Notes refs
+are scanned as patches on manual/creation scans and notes-ref updates; a branch
+update does not add them. Git identity fields and other non-identity headers are
+outside the scan. Checks require Git 2.36 or newer for the message batch reader.
+Message findings show only kind, object ID, rule and line; verified false secret
+findings can use the stable ignore entry in the copied checks guide.
+Use `make history-scan` in the chosen scan schedule too; a shallow clone is
+insufficient. Verify that commit-msg uses the shared Conventional Commit
+subject rule. Run the gate again when the user-managed patterns and reviewed tools are available.
+Use exactly the same command locally, in hooks and in CI. Never commit through
+a failing installed hook or bypass it. Mark each result PASS, FAIL or NOT RUN;
+a missing user action or tool cannot become a pass. Record time and friction
+from the request to the first passing check; the target is under an hour.
+
+Inspect the diff for private data before every commit and push. Use
+Conventional Commit subjects such as `feat: add a command`. Each AI commit's
+`Co-Authored-By:` trailer names the model, not the tool or app. Replace the
+placeholders in this example:
+
+```text
+Co-Authored-By: <model name> <address>
 ```
 
-The wrapper runs `copier copy --vcs-ref <reviewed-tag> /template /target` with
-only those two mounts, the template read-only. The image comes from a
-digest-pinned slim-trixie base, a signed Debian snapshot and the complete Python
-hash lock. It runs non-root, capabilities dropped, network disabled and root
-filesystem read-only. Prefer rootless Podman; select Docker explicitly with
-`MUSTERTROL_ENGINE=docker` if needed. Linux amd64 is the current audited wheel
-closure; do not imply another architecture is verified.
+Review the exact commit with the selected timing and reviewer count. Amending
+is allowed only for a local commit that was neither pushed nor reviewed.
+After a review or a push, a fix is a new commit and needs a new review.
+Follow autonomy for permission to publish and the separate main-workflow
+choice for merging. Local checks do not prove live CI, deployment, restore
+or production behavior.
 
-The wrapper's interactive questionnaire must match the shown answers. Stop on
-a mismatch rather than accepting a new default. No executable template tasks
-or `--trust` bypass. Generation must preserve literal Go/HCL/Helm braces in
-plain files through `_templates_suffix: .jinja`.
-
-## 6. First check and first hour
-
-In the new repository, follow [bootstrap](docs/how-to/bootstrap.md):
-
-```sh
-git init -b main
-make check
-make privacy-init
-# The owner fills the external file; agents never read it.
-make check
-```
-
-The first check must fail if personal patterns are missing. Empty initialization
-passes with a warning **every run**, not a claim of privacy completeness. A
-missing scanner or tool fails as NOT RUN. Do not disable a hook or remove a
-check to make the first run green. Record time to first green gate and friction.
-
-Use [first hour](docs/how-to/first-hour.md) for hooks, protections, labels,
-CODEOWNERS, disclosure, first milestone and manual cases. Test actual installed
-forge behavior; no unsupported OIDC or review-enforcement claim. Use isolated
-disposable test infrastructure, never the owner's homelab or production.
-Untrusted PRs get no secrets. Private repos do not use public signing logs.
-
-Record generated template revision, answers, accepted/Proposed ADRs, check
-results, unrun checks and next milestone. Commit a coherent foundation using
-Conventional Commits. Before **every push, any visibility**, obtain an
-independent local exact-commit review. A fix changes the SHA and needs review
-again. Publication still requires owner authorization.
-
-For later changes, use [Copier updates](docs/how-to/template-updates.md) on a
-clean branch. Protect repo-owned files, resolve conflicts manually, regenerate
-adapters, run the same gate and review the exact result before publication.
-
-## Post-review requirements
-
-Before recommending any dependency, apply the AGENTS.md maintenance check and
-STD-32. Record source evidence and owner decisions in ADRs. Ask which AI tools
-are used from the complete supported list, not just installed tools. Project
-memory defaults off where supported; opt-in needs an ADR. Check the selected
-forge's current security documentation for the actual plan and visibility,
-record enabled/missing controls and reasons, and plan the local scheduled scan.
+Report the template version, answers, commits, behavior, executed and unrun
+checks, open ADRs and risks. The [example](examples/integer-total/README.md)
+shows concrete files but is not a timed real-user trial. For later template
+updates, follow [UPDATING.md](UPDATING.md): propose changes on a new task branch
+and review them like other changes. There is no automated update tool.

@@ -1,0 +1,40 @@
+{
+  "produces_runtime": true,
+  "logging_applicability": "required",
+  "purpose": "Sum integer arguments and explain the decision on stdout",
+  "profile": "software",
+  "maturity": 1,
+  "visibility": "private",
+  "forge": "none",
+  "ai_tools": [],
+  "ai_data_allowlist": [],
+  "ai_recipients": {},
+  "autonomy": "normal",
+  "main_workflow": "branch-owner",
+  "review_timing": "before-push",
+  "reviewers": 1,
+  "container_engine": "none",
+  "container_runner": false,
+  "tool_memory": "off",
+  "tier3_files": [],
+  "tier3_adr": null,
+  "answers_confirmed": true,
+  "task_runner": "make",
+  "hook": "plain-git",
+  "pin_file": "mise.toml",
+  "secret_scanner": "betterleaks-v1",
+  "dependency_updates": "not-applicable",
+  "scheduled_scan": "none",
+  "pipeline_location": "this-repository",
+  "licence": "Proposed",
+  "visual_identity": "later",
+  "tier2_path": "external user-managed path",
+  "open_adrs": [
+    "licence",
+    "security-contact"
+  ],
+  "template_version": "round-2s-v4",
+  "security_contact": {
+    "status": "Proposed"
+  }
+}

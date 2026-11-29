@@ -6,8 +6,10 @@ Make public output usable and lawful to share.
 
 ## Levels
 
-Activation level: **2**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **2**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Record whether there is a public UI and capture content/asset provenance.
 - **Later readiness:** 2: public UI accessibility checks and retention/data-protection inventory. 3: exercise critical flows with users.

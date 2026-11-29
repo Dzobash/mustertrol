@@ -1,14 +1,23 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from privacy import initialize, scan, site_values, validate_external
+import importlib.util
+copied = Path(__file__).resolve().parents[1] / "template/files/tools/privacy.py"
+spec = importlib.util.spec_from_file_location("consumer_privacy", copied)
+consumer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(consumer)
+scan = consumer.scan
+site_values, validate_external = consumer.site_values, consumer.validate_external
 from commitlint import valid
+from unittest.mock import patch
+from privacy_rules import add_value, render_rules
 
 
 class PrivacyTests(unittest.TestCase):
@@ -22,37 +31,59 @@ class PrivacyTests(unittest.TestCase):
         self.patterns = self.base / "personal.txt"
         self.file = self.root / "sample.txt"
         self.file.write_text("safe text\n")
+        self.double = patch.object(consumer, 'scan_files')
+        self.scanner = self.double.start()
+        self.addCleanup(self.double.stop)
         self.config = {"visibility": "public", "tier3_files": []}
 
     def test_missing_fails(self):
-        with self.assertRaisesRegex(ValueError, "NOT RUN"):
+        with self.assertRaises(ValueError) as raised:
             scan(self.root, self.patterns, [self.file], self.config)
+        self.assertEqual(str(raised.exception),
+                         "tier 2 NOT RUN: external pattern file missing; run make privacy-init")
+        self.scanner.assert_not_called()
 
     def test_empty_warns_each_run(self):
-        self.patterns.touch()
+        self.patterns.touch(mode=0o600)
         for _ in range(2):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 scan(self.root, self.patterns, [self.file], self.config)
-            self.assertIn("WARNING: tier-2 file is empty", output.getvalue())
+            self.assertIn("WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.", output.getvalue())
 
-    def test_literals_block_without_leaking_and_include_binary(self):
-        literal = "private" + "-person-" + "marker"
-        self.patterns.write_text(literal + "\n")
-        self.file.write_bytes(b"\x00\xff" + literal.encode())
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+    def test_personal_rules_are_passed_separately_after_upstream(self):
+        rules = []
+        add_value(rules, 'username', 'example-user')
+        self.patterns.write_text(render_rules(rules))
+        self.patterns.chmod(0o600)
+        scan(self.root, self.patterns, [self.file], self.config)
+        self.assertEqual(self.scanner.call_count, 2)
+        self.assertIsNone(self.scanner.call_args_list[0].kwargs['personal_config'])
+        self.assertEqual(self.scanner.call_args_list[1].kwargs['personal_config'], render_rules(rules))
+
+    def test_insecure_or_legacy_rules_fail_before_scanner(self):
+        self.patterns.write_text('example-user\n')
+        self.patterns.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, 'owner-only'):
             scan(self.root, self.patterns, [self.file], self.config)
-        self.assertNotIn(literal, output.getvalue())
-        self.assertIn("value redacted", output.getvalue())
+        self.patterns.chmod(0o600)
+        with self.assertRaisesRegex(ValueError, 'convert legacy'):
+            scan(self.root, self.patterns, [self.file], self.config)
+        self.scanner.assert_not_called()
 
-    def test_init_never_overwrites_or_reads(self):
-        self.patterns.write_text("sentinel\n")
-        initialize(self.patterns, self.root)
-        self.assertEqual(self.patterns.read_text(), "sentinel\n")
-        fresh = self.base / "fresh.txt"
-        initialize(fresh, self.root)
-        self.assertEqual(fresh.stat().st_mode & 0o777, 0o600)
+    def test_starter_is_commented_and_warns_on_every_scan(self):
+        fresh = self.base / "starter.txt"
+        fresh.write_bytes((copied.parent / "privacy-patterns.txt").read_bytes())
+        fresh.chmod(0o600)
+        text = fresh.read_text()
+        self.assertTrue(all(line.startswith("#") for line in text.splitlines()))
+        for category in ("Full name", "Username", "E-mail", "Home path", "Host and device", "Phone", "Employer or client"):
+            self.assertIn(category, text)
+        for _ in range(2):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                scan(self.root, fresh, [self.file], self.config)
+            self.assertIn("WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.", output.getvalue())
 
     def test_patterns_reject_repos_other_repos_and_symlinks(self):
         with self.assertRaises(ValueError):
@@ -62,14 +93,14 @@ class PrivacyTests(unittest.TestCase):
         (other / ".git").write_text("gitdir: elsewhere")
         with self.assertRaises(ValueError):
             validate_external(other / "patterns.txt", self.root)
-        self.patterns.touch()
+        self.patterns.touch(mode=0o600)
         link = self.base / "link"
         link.symlink_to(self.patterns)
         with self.assertRaises(ValueError):
             validate_external(link, self.root)
 
     def test_tier3_public_blocks_private_warns(self):
-        self.patterns.touch()
+        self.patterns.touch(mode=0o600)
         self.file.write_text("address = " + "10." + "23.45.67\n")
         with self.assertRaises(ValueError):
             scan(self.root, self.patterns, [self.file], self.config)
@@ -80,7 +111,7 @@ class PrivacyTests(unittest.TestCase):
         self.assertIn("WARNING tier 3", output.getvalue())
 
     def test_tier3_designation_requires_exact_adr_path(self):
-        self.patterns.touch()
+        self.patterns.touch(mode=0o600)
         self.file.write_text("address = " + "10." + "23.45.67\n")
         self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
         (self.root / "decision.md").write_text("Status: Accepted\nAccept `sample.txt` as inventory.")
@@ -90,7 +121,7 @@ class PrivacyTests(unittest.TestCase):
             scan(self.root, self.patterns, [self.file], self.config)
 
     def test_invalid_visibility_cannot_downgrade_to_private(self):
-        self.patterns.touch()
+        self.patterns.touch(mode=0o600)
         self.config["visibility"] = "typo"
         with self.assertRaisesRegex(ValueError, "visibility"):
             scan(self.root, self.patterns, [self.file], self.config)
@@ -101,7 +132,7 @@ class PrivacyTests(unittest.TestCase):
             scan(self.root, self.patterns, [self.file], self.config)
 
     def test_proposed_adr_cannot_exempt_inventory(self):
-        self.patterns.touch()
+        self.patterns.touch(mode=0o600)
         self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
         (self.root / "decision.md").write_text("Status: Proposed\nAccept `sample.txt`.")
         with self.assertRaisesRegex(ValueError, "accepted"):
@@ -117,6 +148,65 @@ class PrivacyTests(unittest.TestCase):
         self.assertTrue(valid("fix!: remove broken behavior"))
         self.assertFalse(valid("random change"))
         self.assertFalse(valid("feat: "))
+
+    def test_personal_text_is_utf8_under_the_c_locale(self):
+        # Locale text mode rejects a non-ASCII personal value. Tier 2 must read
+        # the rules and hand the scanner the same UTF-8 bytes.
+        probe = r"""
+import contextlib, io, json, locale, os, subprocess, sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import privacy
+import scanner
+assert sys.flags.utf8_mode == 0, sys.flags.utf8_mode
+assert locale.getencoding().lower() in ('ascii', 'ansi_x3.4-1968'), locale.getencoding()
+base = Path(sys.argv[2])
+root = base / 'repo'
+root.mkdir()
+(root / '.git').mkdir()
+from privacy_rules import add_value, render_rules
+rules = []
+add_value(rules, 'username', 'caf\u00e9')
+text = render_rules(rules)
+patterns = base / 'rules.toml'
+patterns.write_bytes(text.encode('utf-8'))
+os.chmod(patterns, 0o600)
+loaded = privacy.load_rules(patterns, root)
+assert loaded == text, 'rules were not read as UTF-8'
+(root / 'tools').mkdir()
+(root / 'tools' / 'scanner-pin.json').write_text(json.dumps(
+    {'version': '1.10.1', 'sha256': {'x64': '0' * 64, 'arm64': '0' * 64}}), encoding='utf-8')
+tool = root / '.tools' / 'betterleaks' / 'betterleaks'
+tool.parent.mkdir(parents=True)
+tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                'if sys.argv[1:] == ["--version"]:\n'
+                '    print("betterleaks version 1.10.1")\n'
+                'sys.exit(0)\n', encoding='utf-8')
+tool.chmod(0o755)
+seen = base / 'seen.bin'
+real_run = subprocess.run
+def execute(args, **kwargs):
+    if args and '--version' in args:
+        return real_run(args, **kwargs)
+    if '--config' in args:
+        seen.write_bytes(Path(args[args.index('--config') + 1]).read_bytes())
+    return subprocess.CompletedProcess(args, 0, b'[]', b'')
+with patch.object(scanner.subprocess, 'run', side_effect=execute), contextlib.redirect_stdout(io.StringIO()):
+    scanner.run_scan(root, root, personal_config=text)
+assert seen.read_bytes() == text.encode('utf-8'), 'scanner config was not exact UTF-8'
+"""
+        env = dict(os.environ, LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0',
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        root = Path(__file__).resolve().parents[1]
+        for label, tools in (('tools', root / 'tools'),
+                             ('template', root / 'template/files/tools')):
+            with self.subTest(copy=label):
+                scratch = self.base / label
+                scratch.mkdir()
+                result = subprocess.run([sys.executable, '-B', '-c', probe, str(tools), str(scratch)],
+                                        env=env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

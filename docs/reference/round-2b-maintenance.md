@@ -1,5 +1,9 @@
 # Round 2b maintenance evidence
 
+Historical evidence only, not a current recommendation or adoption approval.
+The generator route is withdrawn by ADR 0028; its old candidate evaluations
+remain for provenance. No tool or image was rechecked or installed in round 2e.
+
 Checked 2026-11-09 against project pages, releases, policies and advisories.
 These are candidate evaluations, not approved toolchain pins. No new runtime
 version pin was adopted in the repository. The scratch recipe is experimental.

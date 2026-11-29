@@ -6,8 +6,10 @@ Know who must review sensitive changes.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Name ownership roles without inventing people; select the forge-specific CODEOWNERS location/syntax.
 - **Later readiness:** 2: validate ownership coverage on the installed forge. 3: enforce reviews when two or more humans can supply them.

@@ -6,8 +6,10 @@ Match evidence to risk without pretending fakes are reality.
 
 ## Levels
 
-Activation level: **1**. The level-1 note records applicability;
-operational evidence is required only when its level is activated.
+Starter status: **available**.
+
+Activation level: **1**. For available standards, no level-1 duty applies until an owner ADR activates them.
+Active starter standards apply from the first commit; later evidence follows maturity.
 
 - **1 — first commit:** Document unit, integration and manual boundaries; use fakes where reality is unavailable; state unrun checks.
 - **Later readiness:** 2: set justified coverage floors and risk-ordered manual cases with run records. 3: validate realistic failure/recovery.
