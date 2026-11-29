@@ -44,3 +44,52 @@ class EncodingTests(HistoryRepository, unittest.TestCase):
             oid = self.store('commit',encoding)
             with patch.dict(os.environ,self.env):
                 self.assertEqual(messages.message_body(self.repo,'commit',oid), '山田太郎'.encode('ISO-2022-JP'))
+
+    def test_text_file_io_is_explicit_utf8_under_the_c_locale(self):
+        probe = r'''
+import contextlib, io, locale, os, subprocess, sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import history_messages as messages
+assert sys.flags.utf8_mode == 0
+assert locale.getencoding().lower() in ('ascii', 'ansi_x3.4-1968')
+root = Path(sys.argv[2])
+oid = 'a'*40
+name = 'commit-message/'+oid
+index = {name: ('commit', oid, 1)}
+source = root/'.betterleaksignore'
+mode = sys.argv[3]
+if mode in ('read', 'write'):
+    comment = '# caf\u00e9\n' if mode == 'read' else '# synthetic\n'
+    source.write_bytes((comment+name+':github-pat:1\n').encode('utf-8'))
+    fdopen = os.fdopen
+    def opened(*args, **kwargs):
+        stream = fdopen(*args, **kwargs)
+        if mode == 'write' and len(args) > 1 and args[1] == 'w':
+            assert stream.encoding.lower().replace('_', '-') == 'utf-8'
+        return stream
+    with patch.object(messages.os, 'fdopen', side_effect=opened):
+        target = messages.translated_ignores(root, root/'translated.ignore', index)
+    assert target.read_bytes() == (name+':github-pat:2\n').encode('utf-8')
+else:
+    rules = '# caf\u00e9\nrules = []\n'
+    seen = []
+    def execute(args, **kwargs):
+        if '--config' in args:
+            seen.append(Path(args[args.index('--config')+1]).read_bytes())
+        return subprocess.CompletedProcess(args, 0, b'[]', b'')
+    with patch.object(messages, 'GitObjects'), patch.object(messages, 'message_objects', return_value=[]), \
+            patch.object(messages, 'executable', return_value='synthetic-scanner'), \
+            patch.object(messages.subprocess, 'run', side_effect=execute), contextlib.redirect_stdout(io.StringIO()):
+        messages.scan(root, [None], None, rules)
+    assert seen == [rules.encode('utf-8')]
+'''
+        for mode in ('read', 'write', 'config'):
+            with self.subTest(mode=mode):
+                root = self.base/mode; root.mkdir()
+                env = dict(self.env, LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0')
+                result = subprocess.run([sys.executable, '-B', '-c', probe,
+                        str(Path(__file__).resolve().parents[1]/'tools'), str(root), mode],
+                        env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
