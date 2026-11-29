@@ -357,8 +357,9 @@ class SkipRouteTests(unittest.TestCase):
 
     def test_canary_match_and_bad_reports_do_not_hide_a_real_result(self):
         # The planted canary is one exact path and one github-pat hit. A
-        # look-alike name, a second hit, another rule, exit 0, or a failed
-        # process must not become a pass or hide a real finding.
+        # look-alike name, a second hit, another rule, an absolute path
+        # outside the scan copy, exit 0, a failed process, stderr, a non-list
+        # or invalid JSON must not become a pass or hide a real finding.
         if self.PIN_VERSION != '1.10.0':
             self.skipTest('scanner double only')
         not_run = 'tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)'
@@ -415,6 +416,22 @@ class SkipRouteTests(unittest.TestCase):
                     finding(canary, target, line=2, relative='nest/' + canary)]
             return 1, json.dumps(hits).encode(), b''
 
+        def outside(canary, target):
+            alien = (Path('/outside-scan') / canary).as_posix()
+            return 1, json.dumps([dict(RuleID='github-pat', File=alien, StartLine=1)]).encode(), b''
+
+        def exit_two_quiet(canary, target):
+            return 2, b'[]', b''
+
+        def exit_one_stderr(canary, target):
+            return 1, b'[]', b'boom\n'
+
+        def json_object(canary, target):
+            return 1, b'{}', b''
+
+        def not_json(canary, target):
+            return 1, b'not-json', b''
+
         with self.subTest(case='twice'):
             error, output = scripted(twice)
             self.assertEqual(error, not_run, output)
@@ -436,6 +453,30 @@ class SkipRouteTests(unittest.TestCase):
             self.assertIn('finding', error)
             self.assertNotIn(not_run, error or '')
             self.assertRegex(output, r'"nest/scan-canary-[0-9a-f]{24}\.txt":2')
+        with self.subTest(case='outside'):
+            error, output = scripted(outside)
+            self.assertEqual(error, not_run, output)
+            self.assertNotIn('PASS', output)
+        with self.subTest(case='exit-two-quiet'):
+            error, output = scripted(exit_two_quiet)
+            self.assertEqual(error, report_error, output)
+            self.assertNotIn('PASS', output)
+            self.assertNotIn('did not read the scan copy', error or '')
+        with self.subTest(case='exit-one-stderr'):
+            error, output = scripted(exit_one_stderr)
+            self.assertEqual(error, report_error, output)
+            self.assertNotIn('PASS', output)
+            self.assertNotIn('did not read the scan copy', error or '')
+        with self.subTest(case='json-object'):
+            error, output = scripted(json_object)
+            self.assertEqual(error, report_error, output)
+            self.assertNotIn('PASS', output)
+            self.assertNotIn('did not read the scan copy', error or '')
+        with self.subTest(case='not-json'):
+            error, output = scripted(not_json)
+            self.assertEqual(error, report_error, output)
+            self.assertNotIn('PASS', output)
+            self.assertNotIn('did not read the scan copy', error or '')
 
     def test_scanner_that_reports_nothing_is_not_run_not_pass(self):
         if self.PIN_VERSION != '1.10.0':

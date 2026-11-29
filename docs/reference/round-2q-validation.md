@@ -29,25 +29,31 @@ so a red commit would not show a missing behavior.
 `77fbeab` adds ADR 0043, the known limits, the ADR 0042 corrections, the
 round-2p page corrections and `round-2q-v1`. `1b5b753` marks ADR 0043 Proposed:
 the council decided round 2q while the owner was on full auto, and it awaits
-the owner's confirmation. `c0a414f` adds the failing canary-match tests. The
-commit that adds this sentence makes the canary path match exact, leaves a
-report `findings()` must reject unchanged, and corrects the history-name and
-`TMPDIR` wording below.
+the owner's confirmation. `c0a414f` adds the failing canary-match tests.
+`eb953a9` makes the canary path match exact, leaves a report `findings()`
+must reject unchanged, and corrects the history-name and `TMPDIR` wording
+below. This commit adds the outside-path and bad-report subtests, drops the
+stray comma on the checks page, and states which commit each count below
+belongs to.
 
 ## Suite
 
 `python3 -m unittest discover -s tests` from this worktree, with a temporary
-`PROJECT_PRIVACY_FILE` and Git config pointed at `/dev/null`:
+`PROJECT_PRIVACY_FILE` and Git config pointed at `/dev/null`. Each line is
+that commit, without `HISTORY_REAL_SCANNER` and with the reused Betterleaks
+v1.10.1 binary on `PATH` and in `HISTORY_REAL_SCANNER`:
 
-- Without `HISTORY_REAL_SCANNER`: **262 tests, OK, skipped=28**.
-- With the reused Betterleaks v1.10.1 binary on `PATH` and in
-  `HISTORY_REAL_SCANNER`: **262 tests, OK, skipped=3**.
+- `77fbeab` and `1b5b753`: **260 tests, OK** (skipped 27 without the binary,
+  2 with it).
+- `c0a414f`: **262 tests, FAILED (failures=3)** (skipped 28 without the binary,
+  3 with it). Only the new canary-match subtests failed.
+- `eb953a9`: **262 tests, OK** (skipped 28 without the binary, 3 with it).
+- This commit: **262 tests, OK** (skipped 28 without the binary, 3 with it).
+  The new checks are subtests of the existing double-only method, so the run
+  count stays 262.
 
-The three remaining skips are the scanner-double-only canary tests on the real
-class. Twenty-five opt-in tests run only when the binary is set. The same
-pair of runs was repeated on this tree before the canary-match fix commit.
-The earlier documentation tree, `77fbeab` and `1b5b753`, was 260 tests
-(skipped 27 without the binary, 2 with it).
+The three skips with the binary are the scanner-double-only canary tests on
+the real class. Twenty-five opt-in tests run only when the binary is set.
 
 ## Real binary, items 1–3
 

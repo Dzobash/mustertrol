@@ -95,7 +95,7 @@ change Git patch scanning or remove the other detection limits. A pass is not
 proof of complete detection.
 
 History patches of text files named like images, fonts, documents, or
-`.bin` and `.gem` types, are not secret-scanned by tier 1. Those names are
+`.bin` and `.gem` types are not secret-scanned by tier 1. Those names are
 upstream's path allowlist. Archive-named history patches are scanned:
 `notes.zip`, `notes.gz`, `secret.mz` and `notes.tar.md` are found in git mode.
 `make check` still scans the current content of a skipped name.
