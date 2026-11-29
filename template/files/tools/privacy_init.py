@@ -149,8 +149,14 @@ def collect(rules, candidates, ask, value_input):
 TEMPORARY_PREFIX = '.personal-rules-'
 
 
-def remove_leftovers(folder):
-    """Remove save leftovers in the rules folder only; report a count, never names."""
+LEFTOVER_NAME = re.compile(re.escape(TEMPORARY_PREFIX) + r'[a-z0-9_]{8}')
+
+
+def remove_leftovers(folder, keep=None):
+    """Remove save leftovers in the rules folder only; report a count, never names.
+
+    Only the exact name shape that mkstemp gives save() matches, and never the rules file.
+    """
     try:
         directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
@@ -158,7 +164,7 @@ def remove_leftovers(folder):
     removed = 0
     try:
         with os.scandir(directory) as entries:
-            names = [e.name for e in entries if e.name.startswith(TEMPORARY_PREFIX)]
+            names = [e.name for e in entries if e.name != keep and LEFTOVER_NAME.fullmatch(e.name)]
         for name in names:
             try:
                 info = os.lstat(name, dir_fd=directory)
@@ -311,7 +317,7 @@ def interview(path, root, *, ask=None, value_input=None, candidates=None):
     ask = input if ask is None else ask
     value_input = ask if value_input is None else value_input
     path = validate_path(path, root)
-    removed = remove_leftovers(path.parent)
+    removed = remove_leftovers(path.parent, path.name)
     if removed:
         print('Removed ' + str(removed) + ' leftover temporary file' + ('' if removed == 1 else 's') +
               ' from an earlier interrupted save.')
