@@ -146,7 +146,8 @@ for p in sorted(files):
     if skipped(data) or name_skipped(rel):
         continue
     fpath = (target / rel).as_posix()
-    if not personal and re.fullmatch(r'scan-canary-[0-9a-f]{24}\\.txt', rel):
+    if (not personal and re.fullmatch(r'scan-canary-[0-9a-f]{24}\\.txt', rel)
+            and re.fullmatch(rb'ghp_[0-9a-f]{36}\\n', data)):
         reports.append(dict(RuleID='github-pat', File=fpath, StartLine=1))
         continue
     for lineno, line in enumerate(data.split(b'\\n'), 1):

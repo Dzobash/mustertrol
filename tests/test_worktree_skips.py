@@ -351,9 +351,91 @@ class SkipRouteTests(unittest.TestCase):
         self.assertFalse(bodies[0].startswith(b' '))
         self.assertEqual([name for name in listing if name != names[0]], ['notes.txt'])
         self.assertIsNone(ignore)
-        self.assertNotIn(bodies[0].decode(), output)
+        self.assertNotIn(bodies[0].decode().strip(), output)
         self.assertNotIn(names[0], output)
         self.assertNotIn('scan-canary-', output)
+
+    def test_canary_match_and_bad_reports_do_not_hide_a_real_result(self):
+        # The planted canary is one exact path and one github-pat hit. A
+        # look-alike name, a second hit, another rule, exit 0, or a failed
+        # process must not become a pass or hide a real finding.
+        if self.PIN_VERSION != '1.10.0':
+            self.skipTest('scanner double only')
+        not_run = 'tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)'
+        report_error = 'tier 1 FAIL: scanner execution or report error (diagnostics withheld)'
+        other = 'scan-canary-' + ('ab' * 12) + '.txt'
+        lookalike = self.write(other, b'one\n' + self.TIER1 + b'\n')
+        error, output = self.scan([lookalike])
+        self.assertIsNotNone(error, output)
+        self.assertIn('finding', error)
+        self.assertIn(f'"{other}":2', output)
+        self.assertNotIn(not_run, error or '')
+        lookalike.unlink()
+
+        def scripted(make):
+            path = self.write('notes.txt', b'plain\n')
+            real_run = scanner.subprocess.run
+
+            def spy(argv, *args, **kwargs):
+                if argv and '--version' in argv:
+                    return real_run(argv, *args, **kwargs)
+                if len(argv) > 1 and argv[1] == 'dir':
+                    target = Path(argv[2])
+                    names = sorted(p.name for p in target.glob('scan-canary-*.txt'))
+                    self.assertEqual(names, [names[0]] if names else [])
+                    self.assertEqual(len(names), 1)
+                    code, stdout, stderr = make(names[0], target)
+                    return subprocess.CompletedProcess(argv, code, stdout, stderr)
+                return real_run(argv, *args, **kwargs)
+
+            with patch.object(scanner.subprocess, 'run', side_effect=spy):
+                result = self.scan([path])
+            path.unlink()
+            return result
+
+        def finding(canary, target, rule='github-pat', line=1, relative=None):
+            path = target / (canary if relative is None else relative)
+            return dict(RuleID=rule, File=path.as_posix(), StartLine=line)
+
+        def twice(canary, target):
+            hit = finding(canary, target)
+            return 1, json.dumps([hit, hit]).encode(), b''
+
+        def other_rule(canary, target):
+            return 1, json.dumps([finding(canary, target, rule='generic-api-key')]).encode(), b''
+
+        def exit_zero(canary, target):
+            return 0, json.dumps([finding(canary, target)]).encode(), b''
+
+        def exit_two(canary, target):
+            return 2, b'[]', b'boom\n'
+
+        def nested(canary, target):
+            hits = [finding(canary, target),
+                    finding(canary, target, line=2, relative='nest/' + canary)]
+            return 1, json.dumps(hits).encode(), b''
+
+        with self.subTest(case='twice'):
+            error, output = scripted(twice)
+            self.assertEqual(error, not_run, output)
+        with self.subTest(case='other-rule'):
+            error, output = scripted(other_rule)
+            self.assertEqual(error, not_run, output)
+        with self.subTest(case='exit-zero'):
+            error, output = scripted(exit_zero)
+            self.assertEqual(error, report_error, output)
+            self.assertNotIn('PASS', output)
+            self.assertNotIn('did not read the scan copy', error or '')
+        with self.subTest(case='exit-two'):
+            error, output = scripted(exit_two)
+            self.assertEqual(error, report_error, output)
+            self.assertNotIn('did not read the scan copy', error or '')
+        with self.subTest(case='nested'):
+            error, output = scripted(nested)
+            self.assertIsNotNone(error, output)
+            self.assertIn('finding', error)
+            self.assertNotIn(not_run, error or '')
+            self.assertRegex(output, r'"nest/scan-canary-[0-9a-f]{24}\.txt":2')
 
     def test_scanner_that_reports_nothing_is_not_run_not_pass(self):
         if self.PIN_VERSION != '1.10.0':
