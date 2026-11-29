@@ -242,7 +242,8 @@ Record the confirmed answers in `project.json` with these keys:
 - Record `produces_runtime` and `logging_applicability`. The container-engine
   answer is optional and defaults to `none` in version 1. Record any explicit
   `container_engine` choice and `container_runner: false`; no runner module ships.
-- Record `tool_memory`, `tier3_files`, `tier3_adr`, the task runner, hook,
+- Record `tool_memory`, `tier3_files`, `tier3_adr`, `metadata_files`, `metadata_adr`,
+  the task runner, hook,
   pin-file and scanner choices, dependency updates, scan schedule, pipeline
   location, licence status, visual identity timing and open ADRs. Set `pin_file`
   to `mise.toml`; do not duplicate its pins in `project.json`. Record
@@ -257,6 +258,8 @@ scanner and the user-run helper may read. Record `tier2_path` as
 "external user-managed path", never its real location or contents. The user
 sets `PROJECT_PRIVACY_FILE` in their local environment. Infrastructure exceptions
 name exact `tier3_files` in an accepted `tier3_adr`; no exception is inferred.
+Optional metadata exceptions likewise need exact `metadata_files` and an accepted
+`metadata_adr`; otherwise record `[]` and `null`. Cleanup needs the user's OK.
 
 With no forge, mark pull requests, CI, native security features, update bots
 and forge scan jobs not applicable, never passed. A local scheduled scan
@@ -369,6 +372,8 @@ Privacy is not relaxed for private projects: personal identifiers block both;
 infrastructure details warn for private and block for public projects outside
 the explicitly accepted files. Replace identifying system values with safe
 examples while keeping their structure. Never request real secrets in the interview.
+
+For helper steps and interruption recovery, see [personal rules](template/files/docs/reference/personal-rules.md).
 
 Run `make setup` in the new repository to set its local `core.hooksPath` to
 `.githooks`. Verify that pre-commit and pre-push call `make check`. Pre-push

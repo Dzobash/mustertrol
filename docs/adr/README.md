@@ -61,3 +61,4 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0046: Tailor gitignore and mise.toml](0046-tailored-gitignore-and-mise.md) — Accepted; `.gitignore` and `mise.toml` are tailored from `round-2s-v1`
 - [0047: Keep a missing tool as NOT RUN and explain install routes](0047-missing-dependency-install-help.md) — Accepted; a missing tool stays NOT RUN unless the user accepts an ADR
 - [0048: Recommend MIT and private security reporting for new repositories](0048-new-repository-licence.md) — Accepted; the user still chooses the licence and the contact
+- [0049: Fail on photo and document metadata and offer cleanup](0049-photo-and-document-metadata.md) — Accepted; PDF cleanup library remains open

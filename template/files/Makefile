@@ -1,7 +1,10 @@
 override SHELL := /bin/sh
 override .SHELLFLAGS := -eu -c
 
-.PHONY: history-scan scanner check privacy-init setup
+override FILE := $(value FILE)
+export FILE
+
+.PHONY: strip-metadata history-scan scanner check privacy-init setup
 check:
 	python3 tools/check.py
 
@@ -16,3 +19,6 @@ scanner:
 
 history-scan:
 	python3 tools/history_scan.py
+
+strip-metadata:
+	python3 tools/strip_metadata.py -- "$$FILE"

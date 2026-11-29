@@ -121,6 +121,19 @@ wording fix: never use, run or offer a never-list route; agents never run
 global or sudo host installs. The combined tree is `round-2s-v4`. See
 [combined validation](round-2s-validation.md#round-2s-v4-combined-fixes-2026-11-29).
 
+## Round 2t: Metadata coverage limits
+
+[ADR 0049](../adr/0049-photo-and-document-metadata.md) adds photo/document
+metadata checks and approved cleanup, with exact-path ADR exemptions. See
+[validation](round-2t-validation.md) and [user help](../../template/files/docs/reference/checks.md#photo-and-document-metadata).
+Visible PDF/Office text is not compared with personal rules. PDF cleanup
+awaits a maintenance-checked library and an owner decision; export clean
+copies from the application. Video and audio are not checked. Photos already
+in history keep their metadata; removing it needs an owner-approved history
+rewrite. Unsupported photo formats fail with a conversion remedy. T2-5's
+conservative ignore-negation refusals remain open, as does T2-4's volume concern.
+For helper steps and interrupted saves, see [personal rules](../../template/files/docs/reference/personal-rules.md).
+
 ## T2-4: Copied file and documentation volume (open)
 
 The volume remains an open usability concern. Shortening the logging summary

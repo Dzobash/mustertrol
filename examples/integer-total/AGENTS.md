@@ -86,6 +86,7 @@ contains only counts. Choose personal values or confirm a blank file, leaving
 identifiers unchecked while secret and infrastructure checks remain. Existing
 rules can be kept and extended or replaced after final confirmation, with explicit
 legacy conversion. Missing rules fail closed; blank rules warn every run.
+Run metadata cleanup only after the user's OK; originals stay in `.tmp/metadata-backup/`.
 Never pass `--trust-local-git-config`.
 Never relax tiers for private repositories. Tier 3 warns on private and blocks
 on public

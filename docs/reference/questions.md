@@ -170,6 +170,12 @@ review date. Review costs time; replacing identifying values can remove the
 need for an exception. Outside those files, infrastructure details warn for
 private projects and block public ones. Personal-pattern matches block both.
 
+Optionally ask whether any photo or document must keep metadata. Recommend
+no exceptions (`metadata_files: []`, `metadata_adr: null`): no review upkeep.
+An exception needs exact paths in an accepted ADR, adds review work and warns
+each run. Removing it later means cleaning the files; never infer an exception.
+The AI runs `make strip-metadata FILE=path` only after the user's OK.
+
 Ask the user to select the external personal-pattern file, represented by
 `tier2_path` in the answers. There is no default storage choice. Never commit
 the real path or contents; record "external user-managed path" and let the
@@ -178,7 +184,8 @@ Only the privacy scanner and user-run helper read it. The user runs
 `make privacy-init` in a private real terminal. Typed values and local offers
 are visible; the closing summary contains only counts. The user can add values
 or explicitly convert legacy literals. Agents never run
-it. Empty rules warn on every check and prove no personal-data coverage.
+it. See [personal rules](../../template/files/docs/reference/personal-rules.md)
+for help. Empty rules warn on every check and prove no personal-data coverage.
 `make history-scan` checks secrets and personal rules over local history. The
 push hook checks every pushed commit scope; use the manual scan in the chosen
 scan schedule too.

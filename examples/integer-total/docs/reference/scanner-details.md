@@ -309,3 +309,42 @@ archived content have scanner-specific limits; the old raw-byte
 literal check no longer runs. External links, anchors, complete
 dependency scans, forge enforcement and human review need their own
 evidence. Unavailable checks are never passes.
+
+## Photo and document metadata
+
+This separate standard-library check reads every file in the current check
+inventory, including Git-binary files. Detection uses content, with the name
+as a hint. JPEG, PNG, WebP, GIF and SVG support cleanup; EXIF orientation and
+colour data stay. HEIC/HEIF, AVIF, TIFF/DNG and camera RAW fail with a conversion
+remedy. Office OOXML and ODF properties, attached templates and printer settings
+are checked and cleaned. Embedded supported images are checked too, including
+JPEG streams in PDFs; Office/ODF cleanup strips embedded image metadata.
+
+PDF checks include Info, XMP, annotation authors, attachments and earlier
+revisions. Ordinary creation/modification dates and Creator/Producer are warnings;
+identifying paths make Creator/Producer fail. Other supported metadata findings
+fail. Encrypted or unreadable supported files fail closed. PDF rewriting needs
+a library whose maintenance and safety the owner has accepted; export a clean
+copy from the PDF program for now.
+
+`python3 tools/strip_metadata.py FILE…` or `make strip-metadata FILE=path`
+cleans supported photos and Office/ODF files only after the user's OK. It refuses
+external paths, symlinks and non-regular files, validates before writing, keeps
+originals under ignored `.tmp/metadata-backup/`, writes atomically and re-checks.
+Each backup folder contains an `original` file. Keep it private and retain it
+until you have checked the cleaned file. The command prints removed kinds only.
+Document comments and tracked changes remain failures: resolve them in the
+application rather than removing content automatically. Image comment metadata
+is removable. Cleanup never edits history or adds/removes document zip parts.
+
+`metadata_files` in `project.json` lists exact repository paths; `metadata_adr`
+names an accepted `docs/adr/` record that covers each path in backticks. Empty
+exceptions use `[]` and `null`. Invalid fields or an unaccepted record fail;
+valid exceptions warn on every run and exempt only this metadata check.
+
+Visible PDF/Office text is not compared with personal rules. Video/audio,
+metadata in old commits and broader binary/encoded content remain unchecked.
+Removing metadata already in history needs an owner-approved history rewrite.
+The conservative ignore-negation refusal (T2-5) still applies; this check does
+not expand the inventory into ignored directories. For personal rules and
+interruption recovery, see [personal-rules.md](personal-rules.md).

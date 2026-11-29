@@ -52,6 +52,8 @@ Fixes need a check that fails without the fix. Use Conventional Commits.
 `make check` is the local, hook and CI gate; never skip or weaken it.
 Report every unavailable check as NOT RUN, never as passed.
 
+Run metadata cleanup only after the user's OK; originals stay in `.tmp/metadata-backup/`.
+
 No scanner command may pass `--trust-local-git-config`; keep default Git
 configuration isolation enabled.
 

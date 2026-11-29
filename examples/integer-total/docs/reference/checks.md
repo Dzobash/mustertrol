@@ -20,6 +20,21 @@ Run `make history-scan` to run both scans over all reachable history:
 every commit, tag and message reachable from your local refs. The
 pre-push hook scans what you push and then runs `make check`.
 
+## Photo and document metadata
+
+The gate checks current tracked and nonignored untracked files, including binary
+files: JPEG, PNG, WebP, GIF, SVG, Office/ODF documents and PDF metadata.
+It reports kinds and places, never values. Unsupported photo formats fail;
+convert them first. Video, audio and visible PDF/Office text are not checked
+against personal rules. Existing history keeps its metadata; rewriting it
+needs the owner's decision.
+After the user's OK, run `make strip-metadata FILE=path` (quote paths with spaces).
+It backs up the original in `.tmp/metadata-backup/`, then writes and re-checks.
+Resolve document comments and tracked changes in the program. Export PDFs as
+clean copies; PDF cleanup here awaits a reviewed library and owner decision.
+Only exact `metadata_files` paths covered by an accepted `metadata_adr` are
+exempt; they warn each run. See [details](scanner-details.md#photo-and-document-metadata).
+
 ## Results
 
 - PASS: the check ran and found nothing. A pass is not proof that

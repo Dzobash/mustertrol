@@ -13,6 +13,7 @@ from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
 from scanner import scan_files
+from strip_metadata import check as metadata_check
 from policy import validate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -274,6 +275,7 @@ def main():
     structure(files)
     instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)
+    metadata_check(ROOT, files, config)
     history()
     subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
     tailored = ROOT / "tools/project_checks.py"

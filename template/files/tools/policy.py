@@ -1,5 +1,7 @@
 """Validate confirmed answers without inferring authorization or doing I/O."""
 
+from pathlib import Path
+
 
 def validate(config):
     choices = {
@@ -40,3 +42,15 @@ def validate(config):
     expected = "required" if config["produces_runtime"] else "not-applicable"
     if config.get("logging_applicability") != expected:
         raise ValueError("structured logging cannot be disabled for runtime outputs")
+    names, adr = config.get('metadata_files', []), config.get('metadata_adr')
+    if not isinstance(names, list) or any(not isinstance(n, str) for n in names):
+        raise ValueError('metadata_files must be a list of exact paths')
+    for name in names + ([] if adr is None else [adr]):
+        if (not isinstance(name, str) or not name or Path(name).is_absolute()
+                or Path(name).as_posix() != name or '..' in Path(name).parts
+                or name == '.' or any(c in name for c in '*?[\\`\n\r\0')):
+            raise ValueError('metadata paths must be canonical exact repository paths')
+    if len(set(names)) != len(names) or (not names and adr is not None):
+        raise ValueError('metadata exception fields disagree or repeat paths')
+    if names and (adr is None or not adr.startswith('docs/adr/') or not adr.endswith('.md')):
+        raise ValueError('metadata files need metadata_adr in docs/adr/')

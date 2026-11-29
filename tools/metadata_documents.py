@@ -174,7 +174,7 @@ def _suffix(path):
 
 
 def _document_kind(path, data):
-    if b"%PDF-" in data[:1024]:
+    if data.startswith(b"%PDF-") or re.search(br"%PDF-[0-9]\.[0-9][\r\n]", data[:1024]):
         return "pdf"
     if data[:4] != _LOCAL_SIG:
         return None

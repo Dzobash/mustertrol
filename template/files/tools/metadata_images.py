@@ -4,6 +4,7 @@ Values are never returned. JPEG COM, GIF comment extensions and PNG text
 comments are metadata containers and are removed. Colour profiles, JFIF and
 Adobe APP14 stay so the picture still shows the right colours.
 """
+import re
 import zlib
 from urllib.parse import unquote
 
@@ -1103,7 +1104,10 @@ def _magic(data, ext):
             text = sample.decode("utf-8").lower()
         except UnicodeError:
             text = ""
-        if "<svg" in text:
+        # Only an XML root identifies SVG; source/documentation can quote tags.
+        prolog = r'\A[\ufeff\s]*(?:(?:<\?.*?\?>|<!--.*?-->)\s*)*'
+        if (re.match(prolog + r'<(?:[a-z_][\w.-]*:)?svg(?=[\s/>]|$)', text, re.S)
+                or re.match(prolog + r'<!doctype\s+svg\b', text, re.S)):
             return "svg"
     return None
 

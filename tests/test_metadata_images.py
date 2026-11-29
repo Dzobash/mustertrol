@@ -429,6 +429,20 @@ class MetadataImageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             meta.strip("song.wav", b"RIFF" + (4).to_bytes(4, "little") + b"WAVE")
 
+    def test_svg_magic_requires_a_document_root(self):
+        for data in (b"source = '<svg><metadata>Example User</metadata></svg>'\n",
+                     b'# Example\nUse `<svg>` in XML.\n',
+                     b'<html><body><svg/></body></html>'):
+            with self.subTest(data=data):
+                self.assertFalse(meta.handles('notes.txt', data))
+                self.assertEqual(meta.findings('notes.txt', data), [])
+        for data in (b'<svg/>', b'\xef\xbb\xbf  <?xml version="1.0"?>\n<!-- example -->\n<svg/>',
+                     b'<s:svg xmlns:s="http://www.w3.org/2000/svg"/>'):
+            self.assertTrue(meta.handles('renamed.txt', data))
+            self.assertEqual(meta.findings('renamed.txt', data), [])
+        self.assertEqual(meta.findings('broken.svg', b'not XML')[0][1], 'unreadable')
+        self.assertEqual(meta.findings('renamed.txt', b'<!DOCTYPE svg><svg/>')[0][1], 'unreadable')
+
     def test_copies_and_manifest_entry(self):
         paths = (
             ROOT / "tools/metadata_images.py",

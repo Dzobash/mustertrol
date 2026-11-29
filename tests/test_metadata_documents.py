@@ -7,6 +7,9 @@ import unittest
 import zipfile
 import zlib
 from pathlib import Path
+from unittest.mock import patch
+
+from test_metadata_images import png_chunk
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import metadata_documents as md
@@ -91,6 +94,12 @@ def full_docx():
     return zip_bytes(docx_parts())
 
 
+def synthetic_png(metadata=False):
+    return (PNG_MAGIC + png_chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0))
+            + (png_chunk(b'tEXt', b'Author\0Example User') if metadata else b'')
+            + png_chunk(b'IDAT', zlib.compress(b'\0\0\0\0')) + png_chunk(b'IEND', b''))
+
+
 def odt_parts(**overrides):
     parts = {
         "mimetype": b"application/vnd.oasis.opendocument.text",
@@ -114,7 +123,7 @@ def odt_parts(**overrides):
                         '<office:annotation dc:creator="Example User"><dc:date>2026-11-29</dc:date></office:annotation>'
                         "<text:tracked-changes><text:insertion/></text:tracked-changes>"
                         "</office:text></office:body></office:document-content>").encode(),
-        "Pictures/logo.png": PNG_MAGIC + b" synthetic png bytes",
+        "Pictures/logo.png": synthetic_png(),
     }
     parts.update(overrides)
     return {name: blob if isinstance(blob, bytes) else blob.encode() for name, blob in parts.items()}
@@ -128,8 +137,8 @@ def pdf_stream(extra, blob):
     return b"<< /Length " + str(len(blob)).encode() + b" " + extra + b">>\nstream\n" + blob + b"\nendstream"
 
 
-def assemble_pdf(objects, trailer=b"", root=b"1 0 R"):
-    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+def assemble_pdf(objects, trailer=b"", root=b"1 0 R", prefix=b""):
+    out = bytearray(prefix + b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     offsets = {}
     for number, body in objects:
         offsets[number] = len(out)
@@ -274,6 +283,23 @@ class HandlesTests(unittest.TestCase):
                            (docx[:40], "plain.zip"), (b"\xd0\xcf\x11\xe0ole", "legacy.doc")):
             with self.subTest(name=name):
                 self.assertFalse(md.handles(name, data))
+
+    def test_pdf_magic_is_a_header_not_a_source_literal(self):
+        for data in (b"OPENINGS = (b'%PDF-1.7', b'other')\n",
+                     b'# PDF example\nUse `%PDF-1.7` as a header.\n'):
+            with self.subTest(data=data):
+                self.assertFalse(md.handles('notes.py', data))
+                self.assertEqual(md.findings('notes.py', data), [])
+        self.assertEqual(md.findings('renamed.bin', b'%PDF-1.7\nbroken\n'),
+                         [('fail', 'unreadable', 'PDF')])
+
+    def test_prefixed_pdf_headers_still_identify_documents(self):
+        for prefix in (b'\xef\xbb\xbf', b'example preamble\n', b'\0example'):
+            pdf = assemble_pdf([(1, b'<< /Type /Catalog >>'), (2, b'<< /Author (Example User) >>')],
+                               trailer=b'/Info 2 0 R', prefix=prefix)
+            with self.subTest(prefix=prefix):
+                self.assertTrue(md.handles('renamed.bin', pdf))
+                self.assertEqual(md.findings('renamed.bin', pdf), [('fail', 'author', 'PDF Info /Author')])
 
     def test_truncated_document_is_unreadable(self):
         buffer = io.BytesIO()
@@ -703,6 +729,7 @@ class EmbeddedImagesTests(unittest.TestCase):
         self.space = tempfile.TemporaryDirectory()
         self.addCleanup(self.space.cleanup)
         self.previous = md._IMAGES
+        self.previous_module = sys.modules.get("metadata_images")
         self.addCleanup(self._restore)
 
     def _restore(self):
@@ -710,6 +737,8 @@ class EmbeddedImagesTests(unittest.TestCase):
         if entry in sys.path:
             sys.path.remove(entry)
         sys.modules.pop("metadata_images", None)
+        if self.previous_module is not None:
+            sys.modules["metadata_images"] = self.previous_module
         md._IMAGES = self.previous
 
     def _install_stub(self):
@@ -723,6 +752,7 @@ class EmbeddedImagesTests(unittest.TestCase):
             "    return b'cleaned png' if bytes(data) != b'cleaned png' else bytes(data)\n"
         )
         md._IMAGES = None
+        sys.modules.pop("metadata_images", None)
         sys.path.insert(0, self.space.name)
 
     def test_stub_findings_and_strip_for_every_format(self):
@@ -749,9 +779,55 @@ class EmbeddedImagesTests(unittest.TestCase):
         self.assertIn(("fail", "custom", "PDF image /Im1: PNG tEXt"),
                       md.findings("synthetic.pdf", pdf))
 
+    def test_real_embedded_png_findings_and_strip(self):
+        import metadata_images
+        md._IMAGES = metadata_images
+        image = synthetic_png(metadata=True)
+        for name, parts, part, stored in (
+                ('synthetic.docx', docx_parts(**{'word/media/image1.png': image}),
+                 'word/media/image1.png', ()),
+                ('synthetic.odt', odt_parts(**{'Pictures/logo.png': image}),
+                 'Pictures/logo.png', ('mimetype',))):
+            with self.subTest(name=name):
+                original = zip_bytes(parts, stored=stored)
+                self.assertIn(('fail', 'author', part + ': PNG tEXt'), md.findings(name, original))
+                cleaned = md.strip(name, original)
+                self.assertEqual(read_zip(cleaned).read(part), synthetic_png())
+                self.assertFalse(any(row[2].startswith(part) for row in md.findings(name, cleaned)))
+                self.assertEqual(md.strip(name, cleaned), cleaned)
+                before, after = raw_entries(original), raw_entries(cleaned)
+                for entry in (part, '[Content_Types].xml' if name.endswith('docx') else 'mimetype'):
+                    self.assertEqual(read_zip(original).getinfo(entry).compress_type,
+                                     read_zip(cleaned).getinfo(entry).compress_type)
+                for entry in ('word/document.xml', 'word/comments.xml') if name.endswith('docx') else ('content.xml', 'mimetype'):
+                    self.assertEqual(before[entry], after[entry])
+                self.assertEqual(read_zip(original).namelist(), read_zip(cleaned).namelist())
+
+    def test_real_embedded_pdf_image_is_detected(self):
+        import metadata_images
+        md._IMAGES = metadata_images
+        # A PDF DCTDecode stream holds the original JPEG bytes.
+        from test_metadata_images import jpeg_segment, jpeg_image
+        image = b'\xff\xd8' + jpeg_segment(0xFE, b'synthetic-comment') + jpeg_image()
+        pdf = minimal_pdf_pages(
+            page_extra=b'/Resources << /XObject << /Im1 4 0 R >> >>',
+            extra_objects=[(4, pdf_stream(b'/Type /XObject /Subtype /Image /Filter /DCTDecode '
+                                         b'/Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 ', image))])
+        self.assertIn(('fail', 'comment', 'PDF image /Im1: JPEG COM'), md.findings('synthetic.pdf', pdf))
+
+    def test_malformed_embedded_image_fails_closed(self):
+        import metadata_images
+        md._IMAGES = metadata_images
+        original = zip_bytes(odt_parts(**{'Pictures/logo.png': PNG_MAGIC + b' broken'}), stored=('mimetype',))
+        self.assertTrue(any(kind == 'unreadable' for _, kind, _ in md.findings('synthetic.odt', original)))
+        with self.assertRaises(ValueError):
+            md.strip('synthetic.odt', original)
+
     def test_absent_image_module_is_tolerated(self):
         md._IMAGES = None
-        sys.modules.pop("metadata_images", None)
+        absent = patch.dict(sys.modules, {"metadata_images": None})
+        absent.start()
+        self.addCleanup(absent.stop)
         docx = zip_bytes(docx_parts(**{"word/media/image1.png": PNG_MAGIC + b" synthetic"}))
         findings = md.findings("synthetic.docx", docx)
         self.assertFalse(any(": " in row[2] and row[2].startswith("word/media/") for row in findings))

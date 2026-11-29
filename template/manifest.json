@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "template_version": "round-2s-v4",
+  "template_version": "round-2t-v1",
   "platforms": {
     "tested": [
       "linux"
@@ -200,6 +200,10 @@
     {
       "source": "files/tools/metadata_documents.py",
       "target": "tools/metadata_documents.py"
+    },
+    {
+      "source": "files/tools/strip_metadata.py",
+      "target": "tools/strip_metadata.py"
     }
   ],
   "tailored_files": [

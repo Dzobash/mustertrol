@@ -96,3 +96,10 @@ and FIFO regression probes have independent deadlines.
 
 [Round-2s evidence](round-2s-validation.md) records the fixed-file version
 guard, tailored pins and ignore rules, sample logging and current gate results.
+
+[Round-2t evidence](round-2t-validation.md) records metadata wiring, embedded
+image tests, safe cleanup and the refreshed version lock. Both hooks inherit
+metadata checks through `make check`. Current files are covered; historical
+metadata and visible PDF/Office text remain outside the personal-rule check.
+See the [copied guide](../../template/files/docs/reference/checks.md#photo-and-document-metadata)
+and [personal rules](../../template/files/docs/reference/personal-rules.md).
