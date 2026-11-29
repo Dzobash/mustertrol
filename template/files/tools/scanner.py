@@ -44,6 +44,7 @@ TYPE_NAME_SUFFIXES = ('bmp', 'gif', 'jpg', 'jpeg', 'png', 'svg', 'tif', 'tiff',
 ARCHIVE_NAME_SUFFIXES = ('zip', 'gz', 'tgz', 'bz2', 'xz', 'zst', 'lz4', 'lz',
                          'rar', '7z', 'br', 'sz', 's2', 'zz', 'mz')
 NEUTRAL_PREFIX = 'scan-input-'
+CANARY_PREFIX = 'scan-canary-'
 
 
 class SetupRefusal(ValueError):
@@ -393,8 +394,60 @@ def translated_ignore_lines(root, target, padded, scanned, *, renamed=None):
     return lines
 
 
+def _write_scan_canary(target):
+    # One unpadded file at the scan-copy root. It is not one of the copied
+    # inputs, so it stays out of padded, renamed and the ignore translation.
+    while True:
+        name = CANARY_PREFIX + secrets.token_hex(12) + '.txt'
+        path = target / name
+        if not path.exists():
+            break
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+        stream.write('ghp_' + secrets.token_hex(18) + '\n')
+    return name
+
+
+def _finding_is_canary(item, target, canary):
+    if not isinstance(item, dict):
+        return False
+    name = item.get('File')
+    if not isinstance(name, str):
+        return False
+    path = Path(name)
+    if path.is_absolute():
+        try:
+            path = path.relative_to(target)
+        except ValueError:
+            return path.name == canary
+    relative = path.as_posix()
+    return relative == canary or relative.endswith('/' + canary)
+
+
+def _without_canary(result, target, canary):
+    try:
+        report = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        return result
+    if not isinstance(report, list):
+        return result
+    hits = [item for item in report
+            if _finding_is_canary(item, target, canary) and item.get('RuleID') == 'github-pat']
+    if len(hits) != 1:
+        raise ValueError('tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)')
+    kept = [item for item in report if not _finding_is_canary(item, target, canary)]
+    code = result.returncode
+    stderr = result.stderr or b''
+    if not stderr.strip() and code in (0, 1):
+        code = 1 if kept else 0
+    stdout = json.dumps(kept)
+    if isinstance(result.stdout, bytes):
+        stdout = stdout.encode()
+    return subprocess.CompletedProcess(result.args, code, stdout, result.stderr)
+
+
 def run_scan(root, target, *, personal_config=None, history=False, revisions=None, padded=None,
-             ignore_path=None, renamed=None):
+             ignore_path=None, renamed=None, canary=None):
     tier = 2 if personal_config is not None else 1
     if personal_config is not None:
         if ignore_path is not None:
@@ -415,6 +468,8 @@ def run_scan(root, target, *, personal_config=None, history=False, revisions=Non
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
+        if canary is not None:
+            result = _without_canary(result, Path(target), canary)
         findings(result, target, tier, history=history, padded=padded, renamed=renamed)
     scope = 'Git history (' + history_log_options(revisions) + ')' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
@@ -429,17 +484,18 @@ def scan_files(root, files, *, personal_config=None):
         if personal_config is not None:
             run_scan(root, target, personal_config=personal_config, padded=padded, renamed=renamed)
             return
+        canary = _write_scan_canary(target)
         scanned = {path.relative_to(root).as_posix() for path in files}
         lines = translated_ignore_lines(root, target, padded, scanned, renamed=renamed)
         if not lines:
-            run_scan(root, target, padded=padded, renamed=renamed)
+            run_scan(root, target, padded=padded, renamed=renamed, canary=canary)
             return
         with tempfile.TemporaryDirectory(prefix="scanner-ignore-") as ignore_dir:
             generated = Path(ignore_dir) / 'worktree.ignore'
             fd = os.open(generated, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as stream:
                 stream.write('\n'.join(lines) + '\n')
-            run_scan(root, target, padded=padded, ignore_path=generated, renamed=renamed)
+            run_scan(root, target, padded=padded, ignore_path=generated, renamed=renamed, canary=canary)
 
 
 def main(argv=None):

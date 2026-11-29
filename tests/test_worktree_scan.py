@@ -146,6 +146,9 @@ for p in sorted(files):
     if skipped(data) or name_skipped(rel):
         continue
     fpath = (target / rel).as_posix()
+    if not personal and re.fullmatch(r'scan-canary-[0-9a-f]{24}\\.txt', rel):
+        reports.append(dict(RuleID='github-pat', File=fpath, StartLine=1))
+        continue
     for lineno, line in enumerate(data.split(b'\\n'), 1):
         if needle in line and f'{fpath}:{rule}:{lineno}' not in ignored:
             reports.append(dict(RuleID=rule, File=fpath, StartLine=lineno))

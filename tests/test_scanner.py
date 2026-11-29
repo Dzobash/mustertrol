@@ -283,7 +283,7 @@ class ScannerTests(unittest.TestCase):
         tool = scanner.local_path(self.root)
         tool.parent.mkdir(parents=True)
         tool.write_text("""#!/usr/bin/env python3
-import json, pathlib, subprocess, sys
+import json, pathlib, re, subprocess, sys
 if sys.argv[1:] == ['--version']:
     print('betterleaks version 1.10.0'); sys.exit(0)
 mode, target = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -305,6 +305,9 @@ for name, data, commit in entries:
         if b'example-user' in data and f'{name}:{rule}:1' not in ignored:
             reports.append(dict(RuleID=rule, File=name, StartLine=1, Commit=commit,
                                 Line='example-user source must be withheld'))
+        continue
+    if rule == 'github-pat' and re.fullmatch(r'scan-canary-[0-9a-f]{24}\\.txt', name):
+        reports.append(dict(RuleID='github-pat', File=name, StartLine=1, Commit=commit))
         continue
     pad = data.startswith(b' ' * 511 + b'\\n')
     for lineno, line in enumerate(data.split(b'\\n'), 1):

@@ -44,10 +44,23 @@ class AssemblyTests(unittest.TestCase):
             fake = base / 'fake-bin'
             fake.mkdir()
             scanner = fake / 'betterleaks'
-            scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
-                               'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
-                               'elif sys.argv[1] != "dir": sys.exit(9)\n'
-                               'else: print("[]")\n')
+            canary_double = (
+                '#!/usr/bin/env python3\n'
+                'import json, pathlib, re, sys\n'
+                'if sys.argv[1:] == ["--version"]:\n'
+                '    print("betterleaks version 1.10.1"); sys.exit(0)\n'
+                'if len(sys.argv) < 3 or sys.argv[1] != "dir":\n'
+                '    sys.exit(9)\n'
+                'target = pathlib.Path(sys.argv[2])\n'
+                'reports = []\n'
+                'if target.is_dir():\n'
+                '    for path in target.rglob("*"):\n'
+                '        if path.is_file() and re.fullmatch(r"scan-canary-[0-9a-f]{24}\\.txt", path.name):\n'
+                '            reports.append({"RuleID": "github-pat", "File": str(path), "StartLine": 1})\n'
+                'print(json.dumps(reports))\n'
+                'sys.exit(1 if reports else 0)\n'
+            )
+            scanner.write_text(canary_double)
             scanner.chmod(0o755)
             print('TEST DOUBLE ONLY: scanner wiring, not a secret scan')
             for name, answers in samples.samples():
@@ -62,9 +75,7 @@ class AssemblyTests(unittest.TestCase):
                 (root / 'docs/requirements.md').write_text('# Requirements\n\nDOC-001: restored.\n')
                 scanner.write_text('#!/bin/sh\nexit 7\n')
                 self.assertNotEqual(samples.command(root, env, ['make', 'check']).returncode, 0)
-                scanner.write_text('#!/usr/bin/env python3\nimport sys\n'
-                                   'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
-                                   'else: print("[]")\n')
+                scanner.write_text(canary_double)
 
     def test_sample_plan_rule_is_required_for_every_autonomy(self):
         with tempfile.TemporaryDirectory() as directory:

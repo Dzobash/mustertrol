@@ -219,7 +219,10 @@ class SkipRouteTests(unittest.TestCase):
 
         with patch.object(scanner.subprocess, 'run', side_effect=spy):
             self.assert_finding([path], False, 'pack.zip/notes.md', 2)
-        self.assertEqual(listings, [['pack.zip/notes.md']])
+        kept = [[name for name in listing if not name.startswith('scan-canary-')]
+                for listing in listings]
+        self.assertEqual(kept, [['pack.zip/notes.md']])
+        self.assertEqual(sum(name.startswith('scan-canary-') for name in listings[0]), 1)
 
     def test_other_name_rules_keep_upstream_skips(self):
         # Lock files, vendored trees and generated paths are not type claims;
@@ -282,8 +285,10 @@ class SkipRouteTests(unittest.TestCase):
         with patch.object(scanner.subprocess, 'run', side_effect=spy):
             self.assert_passes([path, ignore])
         target, listing, lines = observed[0]
-        scan_names = [name for name in listing if name != '.betterleaksignore']
+        scan_names = [name for name in listing
+                      if name != '.betterleaksignore' and not name.startswith('scan-canary-')]
         self.assertEqual(len(scan_names), 1)
+        self.assertEqual(sum(name.startswith('scan-canary-') for name in listing), 1)
         self.assertNotEqual(scan_names[0], 'data.bin')
         self.assertEqual(lines, [f'{(target / scan_names[0]).as_posix()}:github-pat:3'])
 
@@ -315,7 +320,14 @@ class SkipRouteTests(unittest.TestCase):
                 ignore = None
                 if '--gitleaks-ignore-path' in argv:
                     ignore = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text()
-                observed.append((target, canaries, ignore))
+                # Read now: the scan copy is removed when scan_files returns.
+                observed.append((
+                    [p.parent == target for p in canaries],
+                    [p.name for p in canaries],
+                    [p.read_bytes() for p in canaries],
+                    sorted(p.name for p in target.iterdir()),
+                    ignore,
+                ))
             return real_run(argv, *args, **kwargs)
 
         with patch.object(scanner.subprocess, 'run', side_effect=spy):
@@ -327,19 +339,17 @@ class SkipRouteTests(unittest.TestCase):
             error, output = self.scan([path])
         self.assertIsNone(error, output)
         self.assertIn('PASS', output)
-        target, canaries, ignore = observed[0]
-        self.assertEqual(len(canaries), 1)
-        canary = canaries[0]
-        self.assertEqual(canary.parent, target)
-        self.assertRegex(canary.name, r'^scan-canary-[0-9a-f]{24}\.txt$')
-        body = canary.read_bytes()
-        self.assertRegex(body, rb'^ghp_[0-9a-f]{36}\n$')
-        self.assertFalse(body.startswith(b' '))
-        self.assertEqual(sorted(p.name for p in target.iterdir() if p.name != canary.name),
-                         ['notes.txt'])
+        at_root, names, bodies, listing, ignore = observed[0]
+        self.assertEqual(names, [names[0]] if names else [])
+        self.assertEqual(len(names), 1)
+        self.assertEqual(at_root, [True])
+        self.assertRegex(names[0], r'^scan-canary-[0-9a-f]{24}\.txt$')
+        self.assertRegex(bodies[0], rb'^ghp_[0-9a-f]{36}\n$')
+        self.assertFalse(bodies[0].startswith(b' '))
+        self.assertEqual([name for name in listing if name != names[0]], ['notes.txt'])
         self.assertIsNone(ignore)
-        self.assertNotIn(body.decode(), output)
-        self.assertNotIn(canary.name, output)
+        self.assertNotIn(bodies[0].decode(), output)
+        self.assertNotIn(names[0], output)
         self.assertNotIn('scan-canary-', output)
 
     def test_scanner_that_reports_nothing_is_not_run_not_pass(self):
