@@ -216,9 +216,10 @@ class WorktreeScanTests(unittest.TestCase):
         edge_binary = self.write('edge-bin.dat', b'A' * 7999 + b'\x00tail\n')
         with tempfile.TemporaryDirectory() as scratch:
             dest = Path(scratch)
-            padded = scanner.copy_scan_files(
+            padded, renamed = scanner.copy_scan_files(
                 self.root, [text, binary, edge_text, edge_binary], dest)
             self.assertEqual(padded, {'text.txt', 'edge-text.txt'})
+            self.assertEqual(renamed, {})
             self.assertEqual((dest / 'text.txt').read_bytes(), PADDING + b'hello\n')
             self.assertEqual((dest / 'bin.dat').read_bytes(), b'A\x00B hello\n')
             self.assertTrue((dest / 'edge-text.txt').read_bytes().startswith(PADDING))

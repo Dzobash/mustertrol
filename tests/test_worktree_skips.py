@@ -130,13 +130,51 @@ class SkipRouteTests(unittest.TestCase):
                            .replace(b'CD001', b'CD002'))
         with tempfile.TemporaryDirectory() as scratch:
             dest = Path(scratch)
-            padded = scanner.copy_scan_files(self.root, [iso, plain], dest)
+            padded, renamed = scanner.copy_scan_files(self.root, [iso, plain], dest)
             self.assertEqual(padded, {'iso32k.txt', 'plain32k.txt'})
+            self.assertEqual(renamed, {})
             data = (dest / 'iso32k.txt').read_bytes()
             self.assertTrue(data.startswith(ISO_PADDING))
             self.assertNotEqual(data[32769:32774], b'CD001')
             self.assertTrue((dest / 'plain32k.txt').read_bytes().startswith(PADDING))
         self.assertEqual(iso.read_bytes(), self.iso_file(32257, self.token(False)))
+
+    def test_neutral_names_are_dotless_random_and_collision_free(self):
+        data = self.write('data.bin', b'one\n' + self.token(False) + b'\n')
+        clash = self.write(scanner.NEUTRAL_PREFIX + '0' * 24, b'safe\n')
+        with tempfile.TemporaryDirectory() as scratch:
+            dest = Path(scratch)
+            # The first generated name collides with a real scanned file; the
+            # copy must take the next one instead of overwriting anything.
+            with patch.object(scanner.secrets, 'token_hex', side_effect=['0' * 24, '1' * 24]):
+                padded, renamed = scanner.copy_scan_files(self.root, [data, clash], dest)
+            self.assertEqual(renamed, {scanner.NEUTRAL_PREFIX + '1' * 24: 'data.bin'})
+            self.assertEqual((dest / clash.name).read_bytes(), PADDING + b'safe\n')
+            scan_name = next(iter(renamed))
+            self.assertNotIn('.', scan_name)
+            self.assertNotIn('data', scan_name)
+            self.assertNotIn('bin', scan_name)
+            notes = self.write('notes.zip', b'one\n' + self.token(False) + b'\n')
+            with tempfile.TemporaryDirectory() as other:
+                padded, renamed = scanner.copy_scan_files(self.root, [data, notes], Path(other))
+            self.assertEqual(len(renamed), 2)
+            self.assertEqual(len(set(renamed)), 2)
+            for scan_name in renamed:
+                self.assertTrue(scan_name.startswith(scanner.NEUTRAL_PREFIX))
+                self.assertNotIn('.', scan_name)
+
+    def test_git_binary_inputs_keep_real_paths_and_bytes(self):
+        # Git-binary inputs keep today's handling: their real names and bytes.
+        png = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00' + self.token(False) + b'\n'
+        shot = self.write('shot.png', png)
+        text = self.write('text.txt', b'one\n' + self.token(False) + b'\n')
+        with tempfile.TemporaryDirectory() as scratch:
+            dest = Path(scratch)
+            padded, renamed = scanner.copy_scan_files(self.root, [shot, text], dest)
+            self.assertEqual(padded, {'text.txt'})
+            self.assertEqual(renamed, {})
+            self.assertEqual((dest / 'shot.png').read_bytes(), png)
+            self.assertTrue((dest / 'text.txt').read_bytes().startswith(PADDING))
 
     # Upstream v1.10.1 skips a Git-text file whose NAME claims a binary, media,
     # document or archive type: the default configuration's path prefilter
