@@ -135,7 +135,7 @@ not yet on any remote. Limits:
   owner-approved history rewrite.
 - Old binary Office formats and unsupported photos fail; convert them first.
 - PDF cleanup is not offered; export a clean copy from your PDF program.
-- Non-standard PDF Info keys are dropped by cleanup but not documented in output.
+- Non-standard PDF Info keys (for example `/Company`) are not read by the check.
 - Inline images in PDFs are not checked; scanned-image streams in PDFs give a WARN.
 - T2-4 and T2-5 remain open. For interrupted helper saves, see
   [personal rules](../../template/files/docs/reference/personal-rules.md).
@@ -146,16 +146,28 @@ Low findings from both round-2t reviews and both delta reviews, in one list:
   `document.xml` parts.
 - Clean ASCII PDFs can fail the generic text-formatting check.
 - Document part names and PDF Info-key names can appear in the place field.
-- `#xx` name escapes, comments in PDF dictionaries, the `/T` search window and
-  a `/T(` flood that is slow.
+- Comments in PDF dictionaries; a `/T(` flood that is slow; `#xx` escapes are not decoded in
+  `/Encrypt`, `/Prev`, `/XRef` and `/Filter`, and decoding inside strings can turn a path
+  finding into a WARN.
 - Inflate end-of-stream, predictor and ratio edge cases, including predictor
   object streams; stream keyword boundaries.
 - XMP prefix variants, strict OOXML namespaces, PNG `caBX` (C2PA) chunks.
-- Orientation-only Exif extra bytes; GIF trailing bytes.
-- Only the first `/Creator` is read.
+- GIF trailing bytes; a big-endian orientation-only Exif segment always fails.
 - Backup chmod ordering; the ADR status regex matches any line.
 - Ctrl-C held during a helper save is dropped rather than re-delivered.
 - The `privacy.md` link wording needs a documentation follow-up.
+
+Final-check findings (round 2t, `1d198c8`), not fixed:
+
+- Medium: a clean PDF form whose page and widget share one object stream can fail as
+  "PDF annotation /T" (subtype names are matched across the whole object stream). Workaround:
+  exempt the exact file through an accepted ADR, or save the PDF without object streams.
+- Medium: an external `.rels` path written as `C:/…` (forward slashes, no `file:`) passes.
+- Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
+  `--no-verify`); a new branch trusts commits any remote-tracking ref already has.
+- Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
+  marker; WARN-only pushed files still print a fix line; `TargetMode` is matched
+  case-sensitively; raw U+FEFF characters in two source files.
 
 ## T2-4: Copied file and documentation volume (open)
 

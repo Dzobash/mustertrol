@@ -224,6 +224,12 @@ class MetadataCleanupTests(unittest.TestCase):
 class MetadataGitTests(HistoryRepository, unittest.TestCase):
     def setUp(self):
         super().setUp()
+        # The pre-push hook runs the suite with MUSTERTROL_PRE_PUSH=1; these
+        # tests set the variable themselves where they need it.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop('MUSTERTROL_PRE_PUSH', None)
         self.image = self.repo / 'picture.png'
         self.image.write_bytes(synthetic_png(True))
 

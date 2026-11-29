@@ -1,6 +1,6 @@
 # Round 2t validation: photo and document metadata
 
-Date: 2026-11-29. Version: `round-2t-v2` (first built as `round-2t-v1`). Builder: GPT-6.1-Sol.
+Date: 2026-11-29. Version: `round-2t-v4` (built as `round-2t-v1`, fixed as `-v2` and `-v3`; `-v4` corrects one sentence of the copied checks page). Builder: GPT-6.1-Sol.
 Base: coordinator merge `8fea5f0` of parts A, B1, B2 and D.
 
 ## Scope and regression evidence
@@ -155,3 +155,13 @@ T2-4 volume concern and existing scanner limits remain. See
 No new dependency or policy choice beyond the brief is introduced. Backups
 use private unique folders containing `original`; unchanged cleanup writes
 nothing. Local static results establish no live runner or production result.
+
+## Final checks and follow-up (2026-11-29)
+
+Final checks of `1d198c8` (`round-2t-v3`) by Claude Opus 5.5, Gemini 4 Neon and DeepSeek V4.1
+Flash: all three accept with low follow-ups; every earlier high and medium finding is fixed, no
+new high finding. Their medium and low findings are listed in the known issues. Coordinator
+follow-up: the development test suite clears `MUSTERTROL_PRE_PUSH` so a pre-push `make check`
+in this repository passes (DeepSeek medium); the copied checks page no longer says cleanup drops
+non-standard PDF Info keys (PDFs are never cleaned; the check does not read those keys); the
+known-issues list drops items fixed in round 2t fix 2. Version `round-2t-v4`.

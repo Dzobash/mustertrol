@@ -37,7 +37,7 @@ clean copy from your PDF program. Resolve document comments, tracked
 changes and embedded packages in the application; embedded packages are not stripped.
 Not checked: files inside `.zip` archives; SVG data-URI images; video/audio;
 visible document text; metadata in history already on a remote; PDF Info keys
-that are not standard (cleanup drops them); inline images in PDFs. PDF scanned-image
+that are not standard (not read); inline images in PDFs. PDF scanned-image
 streams (such as JBIG2 or CCITT) cannot be parsed and give a WARN.
 History cleanup needs owner approval. PDF cleanup here awaits a reviewed library.
 Only exact `metadata_files` paths covered by an accepted `metadata_adr` are
