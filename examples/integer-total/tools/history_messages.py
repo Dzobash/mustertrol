@@ -171,7 +171,7 @@ def translated_ignores(root, destination, index):
             fd = os.open(root/basename, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         except FileNotFoundError:
             continue
-        with os.fdopen(fd) as stream:
+        with os.fdopen(fd, encoding='utf-8') as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise ValueError('history messages NOT RUN: ignore file unavailable or not regular')
             try:
@@ -191,7 +191,7 @@ def translated_ignores(root, destination, index):
             for name in aliases[fields[0].replace('\\','/')]:
                 translated.append(':'.join([name,*fields[1:]]))
     fd = os.open(destination, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
-    with os.fdopen(fd,'w') as stream:
+    with os.fdopen(fd,'w', encoding='utf-8') as stream:
         stream.write('\n'.join(translated)+'\n')
     return destination
 
@@ -250,7 +250,7 @@ def scan(root, scopes, updates, personal_config):
                     check_personal_ignores(target)
                     config = scratch/'personal.toml'
                     fd = os.open(config, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
-                    with os.fdopen(fd,'w') as stream:
+                    with os.fdopen(fd,'w', encoding='utf-8') as stream:
                         stream.write(rules)
                 else:
                     config = None
