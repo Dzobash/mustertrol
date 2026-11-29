@@ -10,7 +10,7 @@
 [Architecture decisions](adr/README.md) include open owner decisions.
 
 [Standards playbook](../PLAYBOOK.md) · [Patterns](../PATTERNS.md) ·
-[Known issues](reference/known-issues.md)
+[Known issues](reference/known-issues.md) · [Brand guide](brand.md)
 
 [Round-2s validation](reference/round-2s-validation.md) records the current
 version, changed fixed files and executed/unrun checks.
