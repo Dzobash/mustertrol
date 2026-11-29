@@ -192,6 +192,10 @@
     {
       "source": "files/tools/metadata_images.py",
       "target": "tools/metadata_images.py"
+    },
+    {
+      "source": "files/tools/metadata_documents.py",
+      "target": "tools/metadata_documents.py"
     }
   ],
   "tailored_files": [
