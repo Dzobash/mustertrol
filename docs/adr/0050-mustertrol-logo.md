@@ -14,7 +14,8 @@ has a rounded tile mark, a single accent ring and a Space Grotesk wordmark.
 Use a pattern-grid mark drawn as an old blueprint: Prussian-blue tile with a
 fine grid, solid cells for fixed files, dashed cells for tailored files, and a
 red-pencil ring for the interview. The wordmark is "mustertrol" in Space
-Grotesk weight 600, tracking −2 %, outlined. The lockup follows Apptrol's
+Grotesk weight 600, tracking −2 %, outlined, in Ink on light and Cream on dark
+backgrounds, set at 94.33 px next to the mark (the owner's wordmark method). The lockup follows Apptrol's
 proportions. Details, files and colours are in the [brand guide](../brand.md).
 The ring colour was lightened to `#F27C68` so it reaches 3 : 1 on the tile.
 

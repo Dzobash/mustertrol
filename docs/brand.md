@@ -21,6 +21,7 @@ in its own colours.
 |---|---|
 | `mustertrol-logo.svg` | Logo (mark and wordmark) on light backgrounds |
 | `mustertrol-logo-dark.svg` | Logo on dark backgrounds (light wordmark) |
+| `mustertrol-wordmark.svg` / `-dark.svg` | The name alone (Ink / Cream), 2 units of air around the ink |
 | `mustertrol-mark.svg` | The mark alone: avatar, icon, from 20 px up |
 | `mustertrol-mark-16.svg` | The mark redrawn on a 16 × 16 pixel grid, for 16 px only |
 | `png/mustertrol-{16…512}.png` | Raster mark: 16, 32, 48, 64, 128, 256, 512 px |
@@ -42,26 +43,32 @@ units in (radius 11, stroke 1.2). Blueprint grid lines every 11 units from 15,
 stroke 0.6, clipped to the tile. Cells 16 × 16, radius 2, at columns and rows
 20, 42 and 64; the top-left cell is the ring (centre 28, 28, radius 8, stroke 4)
 with a centre cross. Dashed cells are 13 × 13 outlines (stroke 2.2, dashes 3 and
-2.4). The lockup follows Apptrol's: the wordmark starts 33 units after the tile,
-its x-height is about half the mark and centred on it, baseline 72.92; the whole
-logo is 570.21 × 100. The 16 px mark uses 3 × 3 pixel cells, 1 px outlines and
+2.4). The lockup follows Apptrol's: next to the 100-high mark the name is set at
+94.33 px, so the lowercase letters are 46.6 high (half the mark) and centred on
+its middle (baseline 72.92); the first letter starts 33 units after the tile; the
+whole logo is 582.54 × 100. The 16 px mark uses 3 × 3 pixel cells, 1 px outlines and
 no grid lines.
 
-The wordmark is "mustertrol" in Space Grotesk at weight 600 (the variable font),
-tracking −2 %, converted to outlines with Inkscape. The font is not included; it
+The wordmark is "mustertrol" in Space Grotesk at weight 600 (the variable font
+`SpaceGrotesk[wght].ttf` 2.0.0; weight 600 has no file of its own), tracking −2 %,
+converted to outlines with Inkscape (`--export-text-to-path`). Proof that weight
+600 was used: at 100 px the name is 476.57 wide, strictly between weight 500
+(475.33) and 700 (477.90). The font is not included; it
 is licensed separately under the SIL Open Font License.
 
 ## Colour
 
 | Name | Hex | Role |
 |---|---|---|
-| Prussian | `#1D4C8F` | Tile, social-preview paper, wordmark on light |
-| Blueprint line | `#EAF2FB` | Lines, cells, wordmark on dark |
+| Prussian | `#1D4C8F` | Tile, social-preview paper |
+| Blueprint line | `#EAF2FB` | Lines and cells in the mark |
+| Ink | `#2A2A2E` | Wordmark on light backgrounds |
+| Cream | `#EFE4CE` | Wordmark on dark backgrounds and on Prussian |
 | Grid | `#4E78B5` | Fine grid lines only (decoration) |
 | Red pencil | `#F27C68` | The ring: the single accent |
 
-Contrast (WCAG 2): Blueprint line on Prussian 7.5 : 1; Prussian on white
-8.5 : 1; Red pencil on Prussian 3.2 : 1, which meets the 3 : 1 needed for a
+Contrast (WCAG 2): Ink on white 14.3 : 1; Cream on GitHub's dark background
+15.0 : 1 and on Prussian 6.7 : 1; Blueprint line on Prussian 7.5 : 1; Red pencil on Prussian 3.2 : 1, which meets the 3 : 1 needed for a
 graphic (it was lightened from the first sketch's `#E5574B`, 2.3 : 1). The grid
 lines are decoration and need no contrast.
 
