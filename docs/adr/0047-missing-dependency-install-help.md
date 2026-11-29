@@ -17,7 +17,7 @@ maintenance-check result, then two or three install routes with exact
 commands and one recommendation. After the user says OK, the AI may install
 inside the project folder, for example a `.venv/` or `node_modules/`, which
 `.gitignore` ignores. Agents never run `sudo`, `apt` or global installs.
-Offer these only as user-run commands after the maintenance check. Never offer
+Offer these only as user-run commands after the maintenance check. Never use, run or offer
 STD-32's never-list routes, including `curl | sh` or unpinned `latest`, to anyone.
 
 ## Rejected options

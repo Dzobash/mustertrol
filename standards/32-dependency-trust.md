@@ -29,7 +29,7 @@ verification method and maintainers if visible. Recheck on updates and the chose
 
 ## Never
 
-Never offer `curl | sh`, unpinned `latest`, archived or deprecated projects,
+Never use, run or offer `curl | sh`, unpinned `latest`, archived or deprecated projects,
 npm install scripts enabled by default, or obscure or typosquat-looking packages
 to anyone. Archived or deprecated is automatic rejection. Agents never run
 global or sudo host installs. Offer `sudo`, `apt` or global installs only as

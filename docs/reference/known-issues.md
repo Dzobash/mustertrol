@@ -114,6 +114,13 @@ with it). Real-binary `make check` passes, including 293 tests (3 skipped).
 See [second code-fix validation](round-2s-validation.md#round-2s-v3-code-fixes-2026-11-29).
 T2-4 and T2-5 remain open; independent delta review is pending.
 
+## Round 2s combined fix: round-2s-v4
+
+The coordinator merged the second code fix (`round-2s-v3`) with the STD-32
+wording fix: never use, run or offer a never-list route; agents never run
+global or sudo host installs. The combined tree is `round-2s-v4`. See
+[combined validation](round-2s-validation.md#round-2s-v4-combined-fixes-2026-11-29).
+
 ## T2-4: Copied file and documentation volume (open)
 
 The volume remains an open usability concern. Shortening the logging summary

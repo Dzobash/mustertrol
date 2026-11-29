@@ -1,5 +1,18 @@
 # Round-2s template and documentation validation
 
+## Round-2s-v4 combined fixes (2026-11-29)
+
+Merged by the coordinator (Claude Opus 5.5): Sol's code fixes
+(`feat/round-2s-fixes-2`, recorded as `round-2s-v3` below) and Grok 4.7's
+STD-32 wording fix (`feat/round-2s-fixes-2-wording`). STD-32 again forbids
+using, running or offering any never-list route; agents never run global or
+sudo host installs. The wording changed fixed files, so the combined tree is
+**`round-2s-v4`** with a refreshed lock; `round-2s-v3` stays in the lock
+history and is never reused. Since `b331448`, fixed targets `tools/check.py`,
+`AGENTS.md` and `standards/32-dependency-trust.md` change; no modes change.
+Test counts for the combined tree are in the merge commit and the delta
+reviews.
+
 ## Round-2s-v3 code fixes (2026-11-29)
 
 Builder: GPT-6.1-Sol (OpenAI), branch `feat/round-2s-fixes-2`, base `b331448`.
