@@ -70,6 +70,30 @@ class MessageIgnoreTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 os.fstat(opened[0])
 
+    def test_translator_splits_on_newline_only(self):
+        # Upstream splits ignore text on \\n only. A character Python treats as
+        # a line break must not lift an entry out of a comment. CRLF still does.
+        oid = 'c' * 40
+        name = f'commit-message/{oid}'
+        index = {name: ('commit', oid, 2)}
+        hidden = f'{name}:github-pat:2'
+        for separator in ('\r', '\x0b', '\x0c', '\x1c', '\x85', '\u2028'):
+            with self.subTest(separator=ascii(separator)):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    source = root / '.betterleaksignore'
+                    source.write_bytes(('# synthetic' + separator + hidden + '\n').encode('utf-8'))
+                    target = root / 'translated.ignore'
+                    messages.translated_ignores(root, target, index)
+                    self.assertEqual(target.read_text(encoding='utf-8'), '\n')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / '.betterleaksignore'
+            source.write_bytes((hidden + '\r\n').encode('utf-8'))
+            target = root / 'translated.ignore'
+            messages.translated_ignores(root, target, index)
+            self.assertEqual(target.read_text(encoding='utf-8'), f'{name}:github-pat:3\n')
+
     def test_fifo_refusal_has_its_own_timeout(self):
         import os
         import subprocess
