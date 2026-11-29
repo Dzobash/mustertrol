@@ -37,7 +37,9 @@ the steps. For how the scan works inside, see
    written before you answer `y`.
 8. The helper prints "Saved personal rules by category:" and the
    count for each category. It never prints the values. The file has
-   mode 0600, and a new folder has mode 0700.
+   mode 0600. A newly created final rules folder uses mode 0700 or
+   stricter. Existing folders keep their permissions; intermediate parents
+   are created with the usual permissions under your umask.
 
 ## Running it again
 
@@ -66,8 +68,9 @@ taken back. You can add values at any time by running the helper again.
 - A crash or power cut while saving: the file is either the old one or
   the complete new one. The helper may leave a temporary file named
   `.personal-rules-` followed by random letters in the rules folder.
-  On the next run, before the interview, the helper removes such
-  leftovers in that folder only. It removes only regular files that
+  At the start of the next run, before the interview, the helper removes
+  leftovers with the exact temporary-name shape in that folder only, never
+  the rules file itself. It removes only regular files that
   you own, and never follows links. It prints one line with the count
   and never shows names or contents.
 - After saving, the helper also syncs the folder to the disk. If that

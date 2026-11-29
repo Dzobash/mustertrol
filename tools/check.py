@@ -271,7 +271,7 @@ def main():
     structure(files)
     instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)
-    metadata_check(ROOT, files, config)
+    metadata_check(ROOT, files, config, index=True)
     history()
     if (ROOT / "standards.json").exists():
         subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)

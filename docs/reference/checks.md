@@ -98,8 +98,10 @@ and FIFO regression probes have independent deadlines.
 guard, tailored pins and ignore rules, sample logging and current gate results.
 
 [Round-2t evidence](round-2t-validation.md) records metadata wiring, embedded
-image tests, safe cleanup and the refreshed version lock. Both hooks inherit
-metadata checks through `make check`. Current files are covered; historical
-metadata and visible PDF/Office text remain outside the personal-rule check.
+image tests and safe cleanup. The round-2t-fix gate checks worktree bytes and
+index blobs through `make check`; pre-push also checks changed blobs in its
+history scopes. The original round-2t-v1 hook claim covered worktree bytes
+only and missed dirty staged/pushed versions. Visible document text and
+historical metadata outside the push scopes remain outside this metadata check.
 See the [copied guide](../../template/files/docs/reference/checks.md#photo-and-document-metadata)
 and [personal rules](../../template/files/docs/reference/personal-rules.md).

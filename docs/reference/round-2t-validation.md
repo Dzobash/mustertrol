@@ -9,8 +9,9 @@ Part C wires both metadata modules into the full current-file inventory and
 adds cleanup, exact-path accepted-ADR exemptions, docs and the version lock.
 The cleanup tool is standard-library only; it validates before writes, refuses
 external paths/symlinks/non-regular files, backs up originals, replaces
-atomically, re-checks and reports only removed kinds. Both Git hooks inherit
-the metadata gate from `make check`. No hook is bypassed.
+atomically, re-checks and reports only removed kinds. In round-2t-v1, both
+hooks ran the worktree metadata check through `make check`; staged and pushed
+blobs were not checked. The fix below closes that gap. No hook is bypassed.
 
 The base suite reproduced **354 tests, 2 failures, 2 errors, 28 skipped**.
 One error was the expected stale version lock. The other three were test
@@ -24,8 +25,11 @@ No document/image production interaction bug caused those three failures.
 Wiring the full inventory exposed two separate production detection bugs:
 SVG searched for any quoted tag in source, and PDF searched for any quoted
 header literal. New regressions failed before the fixes. SVG now recognizes
-an XML root (after the prolog); PDF recognizes a starting header or a complete header line, retaining support
-for prefixed PDFs without treating quoted source literals as documents.
+an XML root (after the prolog). Round-2t-v1's PDF heuristic recognized a
+starting header or a complete header line within 1024 bytes. It still
+misclassified Markdown containing a `%PDF-` line; the round-2t-fix document
+work narrows recognition to an actual starting header or a supported filename
+hint, retaining prefixed PDF support for those filenames.
 Content recognition also takes precedence over another module's extension
 hint, so an OOXML document named `.png` is checked as a document. Its
 regression failed before the shared dispatch fix. No inventory is excluded.
@@ -61,6 +65,63 @@ The template and example fixed files retain byte/mode equality. Copied
 file: `tools/strip_metadata.py`; metadata modules and personal-rules help were
 added by the merged parts. No executable modes change in part C.
 
+The 11 changed `template/files/` paths for round-2t-v1 (relative to that
+prefix, compared with the pre-round-2t base `bcb0191`) are:
+
+- `AGENTS.md`
+- `Makefile`
+- `docs/reference/checks.md`
+- `docs/reference/personal-rules.md`
+- `docs/reference/scanner-details.md`
+- `tools/check.py`
+- `tools/metadata_documents.py`
+- `tools/metadata_images.py`
+- `tools/policy.py`
+- `tools/privacy_init.py`
+- `tools/strip_metadata.py`
+
+## Round-2t-fix: builder S, gate and cleanup
+
+Base: `8db07dd`. Section S items 1–5 are implemented. `make check` and
+pre-commit read both worktree files and index blobs, including Git's temporary
+commit index. Pre-push reuses the history scan's pushed-update scopes and
+checks each added/changed blob, including intermediate commits and merge
+resolutions; deletions are skipped. A persistent Git object reader and
+per-path/content deduplication avoid repeated parsing. The gate no longer
+trial-strips files to select a remedy. Cleanup reminds the user to stage the
+cleaned file, and PDF cleanup prints the fixed export remedy.
+
+The pure exemption field validator lives in `policy.py`, shared by policy and
+metadata checks. A byte-equal development copy avoids importing file parsers
+when loading policy alone. Copied checks help is
+116 lines, lists unsupported/unchecked formats, and describes GIF/SVG manual
+cleanup and JPEG post-end-marker removal. All review lows are collected in
+[known issues](known-issues.md#round-2t-metadata-coverage-limits). Personal-rules
+help distinguishes the final folder's mode from intermediate parents and
+places leftover removal at the start of the run.
+
+Builder S executed checks (synthetic data only):
+
+- Offline suite: **385 tests, 0 failures, 1 expected lock error, 28 skipped**.
+- Reused real-scanner suite: **385 tests, 0 failures, 1 expected lock error,
+  3 skipped**.
+- Real-scanner `make check`: **FAIL only at the unchanged version lock**;
+  privacy, worktree/index metadata, formatting/local links, instructions,
+  catalogue and sample checks passed; its suite ran **385 tests, 3 skipped**.
+- Targeted metadata/gate suite: **25 tests, PASS**. Standalone policy suite:
+  **7 tests, PASS**. Bypassing either index or pushed-blob enumeration makes
+  its dirty-blob regression fail as expected.
+- `git diff --check`: **PASS**. All **35 unconditional fixed example files**
+  match template bytes/modes; the three strip/policy copies match.
+- Lines: `strip_metadata.py` **188 -> 281** (new blob gate included), fixed
+  `policy.py` **56 -> 64** plus a byte-equal development copy, development
+  `check.py` **288 -> 288**, copied `checks.md` **117 -> 116**.
+
+Combined round-2t-fix test counts must be filled in **after the merge** by the coordinator,
+who also bumps the template to `round-2t-v2` and refreshes the version lock.
+The unchanged lock is expected to fail while these fixed files differ.
+Independent Opus/Neon delta review follows the merged exact commit.
+
 ## Limits and NOT RUN
 
 Independent review of the final exact commit follows the builder checks.
@@ -71,7 +132,7 @@ validation, real containers, macOS/Windows, deployments, restores and production
 
 Visible PDF/Office text is not compared with personal rules. PDF strip awaits
 a maintenance-checked library and owner decision; video/audio and historical
-metadata are outside this round. The T2-5 conservative ignore-negation class,
+metadata outside the push scopes are outside this check. The T2-5 conservative ignore-negation class,
 T2-4 volume concern and existing scanner limits remain. See
 [known issues](known-issues.md#round-2t-metadata-coverage-limits).
 No new dependency or policy choice beyond the brief is introduced. Backups

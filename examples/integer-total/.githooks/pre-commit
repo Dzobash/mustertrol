@@ -1,3 +1,4 @@
 #!/bin/sh
 set -eu
+# The gate checks worktree bytes and staged blobs.
 exec make check
