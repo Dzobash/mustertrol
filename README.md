@@ -48,9 +48,12 @@ It demonstrates the files, not a completed real-user kickoff.
 
 Tested on Linux only. macOS is untested; Windows is unsupported in version 1.
 There is no release, and the licence has not been chosen: do not publish or
-redistribute this checkout. Full dependency scans, hosted CI and timed
-real-project trials remain unverified. Scanner verification covers synthetic
-scratch fixtures only. Betterleaks has an accepted
+redistribute this checkout. Kickoff trial 1 is recorded in
+[known issues](docs/reference/known-issues.md#kickoff-trial-1-k1k5-fixed); it used
+blank synthetic personal rules. A real-user trial with `make privacy-init`
+and a real update trial remain NOT RUN. Full dependency scans and hosted CI
+remain unverified. Scanner verification covers synthetic scratch fixtures
+only. Betterleaks has an accepted
 [detection limit](docs/reference/known-issues.md); a passing scan is no guarantee.
 The example's exact runtime check also needs the recorded Python version.
 

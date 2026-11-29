@@ -19,5 +19,7 @@ inspect the diff and make the first Conventional Commit with model attribution.
 Follow the chosen review, publication and main-workflow answers.
 
 mustertrol's own [container how-to](containers.md) is development-only. It is
-not part of creating a new repository. Updates are later reviewed branch
-changes; no update guide or automated update mechanism is shipped here.
+not part of creating a new repository. For reviewed branch updates, follow
+[UPDATING.md](../../UPDATING.md);
+[ADR 0044](../adr/0044-reviewed-template-updates.md) remains Proposed.
+No automated update mechanism is shipped here.

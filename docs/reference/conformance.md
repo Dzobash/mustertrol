@@ -14,14 +14,17 @@ Maturity controls evidence depth after activation, not blanket first-commit duti
 | Scanning | Pinned upstream Betterleaks v1.10.1; synthetic real worktree/history probes, known secret-filter limit retained |
 | Dependency trust | Fresh maintenance approval and automated transitive scans remain required; no clean-supply-chain claim |
 | Hooks | Plain consumer hooks installed/tested in samples, no root hook bypass |
-| Creation | Stdlib sample assembly; tailored docs/content checks are synthetic, not real-project trials |
+| Creation | Stdlib sample assembly; coordinator kickoff trial 1 with blank synthetic personal rules; see [known issues](known-issues.md#kickoff-trial-1-k1k5-fixed) |
 | Review | Exact-commit review follows this implementation; author tests are not independent review |
 | Forge | No fixed forge files; hosted sample CI/native security NOT RUN |
 | Containers | Existing development runner unchanged; per-operation approval gate open |
 | Publication | Licence/contact/identity Proposed; no push, remote or forge write authorized |
 
 A test-double pass establishes wiring only. The introductory README and
-[standard-library example](../../examples/integer-total/README.md) ship; an update
-guide and measured real-project kickoffs remain deferred. The example tests
-are separate from the scanner probes; neither establishes runtime patch security.
-See [round-2i validation](round-2i-validation.md) for executed and unrun checks.
+[standard-library example](../../examples/integer-total/README.md) ship, as does
+the [update guide](../../UPDATING.md), whose
+[ADR 0044](../adr/0044-reviewed-template-updates.md) remains Proposed. Kickoff
+trial 1 happened; a real-user trial with `make privacy-init` and a real update
+trial remain NOT RUN. The example tests are separate from the scanner probes;
+neither establishes runtime patch security. See
+[round-2r validation](round-2r-validation.md) for executed and unrun checks.

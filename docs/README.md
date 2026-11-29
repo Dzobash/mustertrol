@@ -15,7 +15,9 @@
 [Kickoff guide](../KICKOFF.md) is the human/AI interview sequence.
 
 [Fixed-file manifest](../template/manifest.json) and
-[conformance boundaries](reference/conformance.md). Updates are deferred.
+[conformance boundaries](reference/conformance.md). The
+[update guide](../UPDATING.md) describes reviewed branch changes;
+[ADR 0044](adr/0044-reviewed-template-updates.md) remains Proposed.
 
 [Audited container bootstrap](how-to/containers.md) and
 [round 2c maintenance evidence](reference/round-2c-maintenance.md).
