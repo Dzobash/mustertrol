@@ -17,7 +17,10 @@
 [Fixed-file manifest](../template/manifest.json) and
 [conformance boundaries](reference/conformance.md). The
 [update guide](../UPDATING.md) describes reviewed branch changes;
-[ADR 0044](adr/0044-reviewed-template-updates.md) remains Proposed.
+[ADR 0044](adr/0044-reviewed-template-updates.md) is accepted.
+
+The development checkout is [MIT licensed](../LICENSE). Publication still
+needs the owner's authorization.
 
 [Audited container bootstrap](how-to/containers.md) and
 [round 2c maintenance evidence](reference/round-2c-maintenance.md).

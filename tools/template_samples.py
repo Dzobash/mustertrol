@@ -125,8 +125,8 @@ def assemble(destination, supplied, manifest=None):
             '"""Synthetic runnable sample: a fixed decision record on stdout."""\n'
             'import json\n'
             'if __name__ == "__main__":\n'
-            '    print(json.dumps(dict(Body="Work skipped", SeverityText="INFO",\n'
-            '        Attributes={"decision": "skip", "reason": "no-work"})))\n')
+            '    print(json.dumps(dict(time="2026-09-30T13:45:56.412+02:00", level="info",\n'
+            '        msg="skipped", decision="skip", reason="no-work")))\n')
         (destination / 'tools/project_checks.py').write_text(
             '"""Exercise runtime logging; no third-party tooling."""\n'
             'import json, subprocess, sys\n'
@@ -136,7 +136,10 @@ def assemble(destination, supplied, manifest=None):
             'result = subprocess.run([sys.executable, str(root / "sample.py")], check=True, capture_output=True, text=True)\n'
             'record = json.loads(result.stdout)\n'
             'assert len(result.stdout.splitlines()) == 1 and not result.stderr\n'
-            'assert record == dict(Body="Work skipped", SeverityText="INFO", Attributes={"decision": "skip", "reason": "no-work"})\n'
+            'assert record == dict(time="2026-09-30T13:45:56.412+02:00", level="info", msg="skipped", decision="skip", reason="no-work")\n'
+            'assert not any(isinstance(value, (dict, list)) for value in record.values())\n'
+            'for name in ("Body", "SeverityText", "Attributes"):\n'
+            '    assert name not in record\n'
             'print("PASS: runtime sample decision log")\n')
     for source, relative in selected:
         target = destination / relative

@@ -6,6 +6,10 @@ Reuse a user-supplied answers file rather than repeating answered questions.
 The [kickoff guide](../../KICKOFF.md) explains the recorded terms and the
 creation process. Use this full interview when the user asks for it.
 
+Ask open questions as plain text that allows a free answer, not as a
+choice-only form. In the plan, put open questions first, with one line per
+item. Keep maintenance evidence in the decision records.
+
 Every recommendation below is a proposal. Show the three lists from kickoff:
 **Comes with the template** (seven standards and fixed tools, explained for
 this project), **Your answers** (user-given or AI recommendation), and
@@ -86,13 +90,29 @@ user-managed route from the project's current README. Read the
 for costs, pinning limits and the accepted v1.10.1 secret-detection limit. The user
 chooses; the AI needs explicit permission to download. Either route must
 provide exactly the version in `tools/scanner-pin.json`. A moving `latest`,
-branch or package default is insufficient. Missing tools fail as NOT RUN.
+branch or package default is insufficient. If the user has not chosen the
+scanner route, leave it as an explicit open question: `make scanner` or a
+user-managed install? The AI never fills this answer in. Confirming the rest
+of the plan does not choose it. Missing tools fail as NOT RUN. The AI relaxes
+that only through an ADR the user accepts, never on its own. Say what is
+missing, why it is needed, the pinned version and the maintenance-check
+result. Offer two or three install routes with exact commands and one
+recommendation. After the user says OK, the AI may install inside the project
+folder, for example a `.venv/` or `node_modules/`, which `.gitignore` ignores.
+The user alone runs system-wide installs (`sudo`, `apt`, global installs,
+`curl | sh`). STD-32's never-list still applies. See
+[ADR 0047](../adr/0047-missing-dependency-install-help.md).
 
-Version 1 supplies one built-in route for `task_runner`, `hook` and `pin_file`:
-make, plain Git hooks through local `core.hooksPath`, and mise.toml. It requires
-little setup. Replacing it later requires rewiring and reviewing the same gate
-locally, in hooks and in CI; do not rewrite fixed files during creation.
-Scanner hashes and version live separately in `tools/scanner-pin.json`.
+Version 1 supplies one built-in route for `task_runner` and `hook`: make, and
+plain Git hooks through local `core.hooksPath`. It requires little setup.
+Replacing it later requires rewiring and reviewing the same gate locally, in
+hooks and in CI; do not rewrite fixed files during creation. `mise.toml` is
+tailored. The AI writes the project's tool pins there. The scanner pin stays
+in `tools/scanner-pin.json`. `.gitignore` is tailored too. Start from the
+template's required lines and add the project's own, such as `.venv/`,
+`node_modules/`, `target/` and `dist/`. `make check` names each required line
+that is missing, and it fails when a later `!` line re-includes one. See
+[ADR 0046](../adr/0046-tailored-gitignore-and-mise.md).
 
 For `dependency_updates`, compare Renovate and, on GitHub, Dependabot after
 checking their current maintenance and forge support. Recommend the route
@@ -114,10 +134,22 @@ and pinning the relevant logic. Without a forge, CI is not applicable.
 
 ## What remains a user decision?
 
-Ask which `licence` to use; there is no default. Leave it Proposed until chosen,
-and do not publish unlicensed work. Relicensing later requires checking rights.
-Choose a security contact before publication as well. The template supplies
-neither a personal contact nor permission to publish.
+Ask which `licence` to use. Leave it Proposed until the user chooses, and
+never choose it silently. Do not publish unlicensed work. Recommend MIT, plus
+a tailored `SECURITY.md`: do not open public issues for security problems;
+report them through the forge's private reporting. On GitHub, that is private
+vulnerability reporting at
+`https://github.com/<owner>/<repo>/security/advisories/new`, which the user
+turns on in the repository settings. On another forge, read that forge's
+current docs. With no forge, use a private contact the user names. Suggest a
+reply within a week, on a best-effort basis; the user chooses the reply time.
+Say that only the latest release receives fixes. Alternatives are Apache-2.0,
+another licence, or not yet. Not yet blocks publication. On GitHub, the issue
+form may link security reports to the private form. Relicensing later requires
+checking rights. This template's own code and docs are MIT
+([ADR 0015](../adr/0015-licence.md)). Publishing this template still needs the
+owner's authorization. The recommendation for new repositories is
+[ADR 0048](../adr/0048-new-repository-licence.md).
 
 For `tool_memory`, offer off or on with an accepted ADR. Recommend off. Turning
 it on needs privacy review and a separately reviewed adapter change; turning

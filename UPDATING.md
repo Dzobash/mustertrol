@@ -17,9 +17,12 @@ plan, decision record or commit.
 
 Use a local template source at the chosen new version. For a Git checkout,
 choose an exact new commit; a non-Git source has no commit ID to record.
-A version string can belong to several commits with different fixed files.
-Use local template Git history to choose the old commit with these rules
-before planning replacements:
+Each change to fixed files or their selection changes `template_version`
+([ADR 0045](docs/adr/0045-template-version-scheme.md)). Git tags mark releases
+once the template is published. A tag is not required to copy a local commit,
+and it does not replace `template_commit`. Older history reused one version
+string across commits with different fixed files. Use local template Git
+history to choose the old commit with these rules before planning replacements:
 
 - **(a)** If `project.json` records `template_commit`, use that full commit ID.
    Check that its manifest has the recorded `template_version`. A missing
@@ -30,18 +33,23 @@ before planning replacements:
 
    ```sh
    git rev-list --all
+   git ls-tree -r COMMIT_ID
    git show COMMIT_ID:template/manifest.json
    ```
 
-   Read each manifest as JSON; retain every commit whose `template_version`
-   equals the recorded value. Ignore commits with no manifest. A search only
-   for changes to the version line is insufficient: later commits can change
-   fixed files without changing that line. Complete local history is needed;
-   if it is incomplete, ask the user to supply it without silently downloading.
-   For each candidate, use its manifest and the repository's recorded answers
-   to select fixed files by the rule in §2. Validate candidate paths as in
-   §2 before reading sources or targets. Compare every selected target's
-   presence, bytes and executable mode with that candidate's source. Use a
+   Compare executable modes with `git ls-tree`, not `git show`. `git ls-tree`
+   prints `100755` for an executable file and `100644` for one that is not.
+   `git show` prints file bytes and omits the mode, so use it only to read
+   those bytes, including the manifest JSON. Read each manifest as JSON;
+   retain every commit whose `template_version` equals the recorded value.
+   Ignore commits with no manifest. A search only for changes to the version
+   line is insufficient: later commits can change fixed files without changing
+   that line. Complete local history is needed; if it is incomplete, ask the
+   user to supply it without silently downloading. For each candidate, use its
+   manifest and the repository's recorded answers to select fixed files by the
+   rule in §2. Validate candidate paths as in §2 before reading sources or
+   targets. Compare every selected target's presence, bytes and executable
+   mode with that candidate's source. Take the mode from `git ls-tree`. Use a
    union of all candidates' fixed targets to check the inventory too: an
    existing fixed target not selected by this candidate is also a difference.
    Use a candidate matching the complete fixed selection. Several exact
@@ -100,18 +108,28 @@ reviewed change to this procedure; do not guess their meaning.
 
 Validate both lists before writing. Refuse escaping, symlinked or duplicate
 source or target paths. Compare each existing old fixed file's bytes and
-executable mode with its source at the chosen old commit. Follow §1's candidate
+executable mode with its source at the chosen old commit. Take the mode from
+`git ls-tree`, not `git show`. Follow §1's candidate
 rules before calling a difference a local edit. Show all differences,
 missing files and mode changes to the user before replacing them. If an old
 source cannot be found, stop; the version alone is not proof of its contents.
 An existing target for a newly selected file is a collision, not permission
 to overwrite a tailored or user-owned file.
 
-Show the planned additions, replacements and mode changes. Separately list
-every fixed target selected before that the new manifest no longer selects,
-including conditional files deselected by changed answers. Remove those files
-only with the user's explicit OK. If the user keeps one, record it as a
-retained local file rather than part of the new fixed selection.
+Show the planned additions, replacements and mode changes. Read modes with
+`git ls-tree`, not `git show`. Separately list every fixed target selected
+before that the new manifest no longer selects, including conditional files
+deselected by changed answers. Remove those files only with the user's
+explicit OK. If the user keeps one, record it as a retained local file rather
+than part of the new fixed selection.
+
+A file that moved from fixed to tailored stays the user's file. Do not
+replace it and do not delete it. In `round-2s-v1`, `mise.toml` and
+`.gitignore` move this way. Propose pin changes in the user's `mise.toml`
+and wait; the scanner pin stays in `tools/scanner-pin.json`. For
+`.gitignore`, keep the user's other lines and add each required line that
+`make check` names as missing. A later `!` line that puts one of those
+required lines back also fails the check.
 
 Never rewrite tailored files silently. Show each proposed change to the
 README, requirements, decisions, language checks or forge configuration and
