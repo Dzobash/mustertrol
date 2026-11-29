@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import stat
 import sys
 import tempfile
@@ -17,6 +18,27 @@ import scanner
 SECRET = b'SYNTHETIC-SECRET-MARKER'
 PERSONAL = b'example-user'
 PADDING = b' ' * 511 + b'\n'
+
+
+@contextlib.contextmanager
+def fifo_probe_timeout(seconds):
+    # The FIFO ignore-file probe gets its own deadline: a removed guard must
+    # fail the suite, never hang it. The signal raises a private exception
+    # type, because an OSError (such as TimeoutError) would be absorbed by the
+    # scanner's own fail-closed handlers and hide the hang.
+    class FifoProbeTimeout(Exception):
+        pass
+
+    def expired(signum, frame):
+        raise FifoProbeTimeout('FIFO ignore-file probe timed out')
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 OPENINGS = {
     'SQLite': b'SQLite header ',
@@ -429,7 +451,7 @@ class WorktreeScanTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertNotIn('--gitleaks-ignore-path', seen[0])
 
-    def test_tier1_ignore_file_refuses_symlink_fifo_unreadable_and_skips_dir(self):
+    def test_tier1_ignore_file_refuses_symlink_unreadable_and_skips_dir(self):
         path = self.write('a.txt', SECRET + b'\n')
         better = self.root / '.betterleaksignore'
         gitleaks = self.write('.gitleaksignore', b'a.txt:github-pat:1\n')
@@ -439,11 +461,9 @@ class WorktreeScanTests(unittest.TestCase):
         gitleaks.unlink()
 
         target_file = self.write('target.txt', b'a.txt:github-pat:1\n')
-        for kind in ('symlink', 'broken-symlink', 'fifo'):
+        for kind in ('symlink', 'broken-symlink'):
             with self.subTest(kind=kind):
-                if kind == 'fifo':
-                    os.mkfifo(better)
-                elif kind == 'symlink':
+                if kind == 'symlink':
                     better.symlink_to(target_file)
                 else:
                     better.symlink_to(self.root / 'absent')
@@ -462,6 +482,21 @@ class WorktreeScanTests(unittest.TestCase):
 
         with patch.object(scanner.os, 'open', side_effect=deny_ignore):
             error, _ = self.scan([path], personal=False)
+        self.assertIsNotNone(error)
+        self.assertIn('tier 1 NOT RUN: ignore file unavailable or not regular (.betterleaksignore)', error)
+
+    def test_tier1_fifo_ignore_file_fails_closed_within_its_own_timeout(self):
+        # A removed nonblocking or regular-file guard would otherwise block the
+        # whole suite on the FIFO open; the probe's own alarm makes that hang a
+        # normal failure while the guard in place stays fast.
+        path = self.write('a.txt', SECRET + b'\n')
+        better = self.root / '.betterleaksignore'
+        os.mkfifo(better)
+        try:
+            with fifo_probe_timeout(10):
+                error, _ = self.scan([path], personal=False)
+        finally:
+            better.unlink()
         self.assertIsNotNone(error)
         self.assertIn('tier 1 NOT RUN: ignore file unavailable or not regular (.betterleaksignore)', error)
         self.assertNotIn('synthetic-private-detail', error)
