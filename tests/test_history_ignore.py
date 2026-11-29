@@ -35,3 +35,62 @@ class MessageIgnoreTests(unittest.TestCase):
                     self.assertEqual(target.read_text(encoding='utf-8').splitlines(), expected)
                     self.assertEqual(target.stat().st_mode & 0o777, 0o600)
                     source.unlink(); target.unlink()
+
+    def test_translator_refuses_symlinks_and_invalid_utf8_without_reading_values(self):
+        for basename in ('.betterleaksignore', '.gitleaksignore'):
+            for kind in ('symlink', 'invalid-utf8'):
+                with self.subTest(basename=basename, kind=kind), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    source = root/basename
+                    if kind == 'symlink':
+                        target = root/'synthetic.ignore'; target.write_bytes(b'# synthetic\n')
+                        source.symlink_to(target)
+                    else:
+                        source.write_bytes(b'# synthetic\xff\n')
+                    with self.assertRaises((ValueError, OSError)):
+                        messages.translated_ignores(root, root/'translated.ignore', {})
+                    self.assertFalse((root/'translated.ignore').exists())
+
+    def test_directory_is_fstatted_and_closed_before_text_reader_creation(self):
+        import os
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'.betterleaksignore').mkdir()
+            opened = []; original = os.open
+            def opening(*args, **kwargs):
+                fd = original(*args, **kwargs); opened.append(fd); return fd
+            with patch.object(messages.os, 'open', side_effect=opening), \
+                    patch.object(messages.os, 'fstat', wraps=os.fstat) as fstat, \
+                    patch.object(messages.os, 'fdopen', wraps=os.fdopen) as fdopen:
+                with self.assertRaisesRegex(ValueError, '^history messages NOT RUN: ignore file unavailable or not regular$'):
+                    messages.translated_ignores(root, root/'translated.ignore', {})
+                fstat.assert_called_once_with(opened[0])
+                fdopen.assert_not_called()
+            with self.assertRaises(OSError):
+                os.fstat(opened[0])
+
+    def test_fifo_refusal_has_its_own_timeout(self):
+        import os
+        import subprocess
+        probe = r'''
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import history_messages as messages
+root = Path(sys.argv[2])
+try:
+    messages.translated_ignores(root, root/'translated.ignore', {})
+except ValueError as error:
+    assert str(error) == 'history messages NOT RUN: ignore file unavailable or not regular'
+else:
+    raise AssertionError('FIFO was accepted')
+'''
+        for basename in ('.betterleaksignore', '.gitleaksignore'):
+            with self.subTest(basename=basename), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                os.mkfifo(root/basename, 0o600)
+                result = subprocess.run([sys.executable, '-B', '-c', probe,
+                        str(Path(__file__).resolve().parents[1]/'tools'), str(root)],
+                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)

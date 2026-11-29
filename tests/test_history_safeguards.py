@@ -55,3 +55,39 @@ class SafeguardTests(padding.PaddingTests):
             messages.scan(self.repo,[None],None,self.patterns.read_text())
         self.assertEqual(len(scratches),2)
         self.assertTrue(all(not p.exists() for p in scratches))
+
+    def test_personal_message_command_never_gets_the_secret_ignore_path(self):
+        self.commit('safe\n', 'test: harmless message')
+        oid = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.repo/'.betterleaksignore').write_text(f'commit-message/{oid}:github-pat:1\n')
+        run = messages.subprocess.run; tiers = []
+        def execute(args, **kwargs):
+            if len(args) > 1 and args[1] == 'dir':
+                personal = '--config' in args
+                tiers.append(personal)
+                if personal:
+                    self.assertNotIn('--gitleaks-ignore-path', args)
+                else:
+                    self.assertIn('--gitleaks-ignore-path', args)
+            return run(args, **kwargs)
+        with patch.dict(os.environ, self.env), patch.object(messages.subprocess, 'run', side_effect=execute), \
+                contextlib.redirect_stdout(io.StringIO()):
+            messages.scan(self.repo, [None], None, self.patterns.read_text())
+        self.assertEqual(tiers, [False, True])
+
+    def test_invalid_utf8_body_is_refused_before_a_byte_accepting_scanner_double(self):
+        import subprocess
+        oid = self.raw_commit(b'test: synthetic invalid body\n\n\xff\n')
+        self.git('update-ref', 'refs/heads/invalid', oid)
+        run = messages.subprocess.run; scans = []
+        def execute(args, **kwargs):
+            if len(args) > 1 and args[1] == 'dir':
+                # Deliberately accept arbitrary bytes: the double cannot enforce UTF-8 for us.
+                scans.append(args)
+                return subprocess.CompletedProcess(args, 0, b'[]', b'')
+            return run(args, **kwargs)
+        with patch.dict(os.environ, self.env), patch.object(messages, 'executable', return_value='synthetic-scanner'), \
+                patch.object(messages.subprocess, 'run', side_effect=execute), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, '^history messages NOT RUN: message is not UTF-8$'):
+                messages.scan(self.repo, [None], None, self.patterns.read_text())
+        self.assertEqual(scans, [])
