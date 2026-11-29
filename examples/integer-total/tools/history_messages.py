@@ -221,7 +221,11 @@ def write_messages(root, scopes, updates, objects, target, index):
                 parent.mkdir(mode=0o700, exist_ok=True)
             fd = os.open(path, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
             with os.fdopen(fd,'wb') as stream:
-                stream.write(PADDING+body)
+                # ISO 9660 is sniffed at a deep offset, without a byte-zero signature.
+                padding = PADDING
+                if body[32769-len(padding):32774-len(padding)] == b'CD001':
+                    padding = b' '+padding
+                stream.write(padding+body)
             index[name] = (message_kind, oid, max(1,body.count(b'\n') + int(not body.endswith(b'\n'))))
 
 
