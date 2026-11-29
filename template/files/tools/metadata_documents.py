@@ -62,6 +62,7 @@ _OOXML_TRACKED = {_q(_WML, "ins"): "w:ins", _q(_WML, "del"): "w:del",
 _ODF_META = {
     _q(_META, "initial-creator"): ("author", "meta.xml meta:initial-creator", True),
     _q(_DC, "creator"): ("author", "meta.xml dc:creator", True),
+    _q(_META, "printed-by"): ("author", "meta.xml meta:printed-by", True),
     _q(_META, "creation-date"): ("date", "meta.xml meta:creation-date", True),
     _q(_DC, "date"): ("date", "meta.xml dc:date", True),
     _q(_META, "print-date"): ("date", "meta.xml meta:print-date", True),
@@ -81,6 +82,7 @@ _ODF_ZIP_SUFFIXES = (".odt", ".ods", ".odp", ".odg", ".odm", ".odi", ".odf",
 _OLD_OFFICE_SUFFIXES = (".doc", ".xls", ".ppt")
 _EMBEDDING_DIRS = ("word/embeddings/", "xl/embeddings/", "ppt/embeddings/")
 _ODF_EMBEDDINGS = re.compile(r"(Object \d+/)")
+_EXTERNAL_PATH = re.compile(r"~[/\\]|[a-z]:\\|/users/|\\users\\|/home/")
 
 _LOCAL_SIG = b"PK\x03\x04"
 _CENTRAL_SIG = b"PK\x01\x02"
@@ -96,6 +98,18 @@ _PDF_VERSION = re.compile(rb"%PDF-[0-9]+\.[0-9]+")
 _PDF_OBJECT = re.compile(rb"(\d+)\s+\d+\s+obj\b")
 _PDF_STREAM = re.compile(rb"stream(?:\r\n|\n)")
 _PDF_PREV = re.compile(rb"/Prev\s+[1-9]")
+_PDF_TRAILER = re.compile(rb"trailer\b")
+_PDF_DICT_START = re.compile(rb"\s*<<")
+_PDF_XREF_TYPE = re.compile(rb"/Type\s*/XRef\b")
+_PDF_T_KEY = re.compile(rb"/T\b")
+_PDF_INDIRECT = re.compile(rb"\d+\s+\d+\s+R\b")
+_PDF_NAME_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
+_PDF_INSPECTED_FILTERS = (b"/FlateDecode", b"/DCTDecode")
+_PDF_SCANNED_FILTERS = (b"/JBIG2Decode", b"/CCITTFaxDecode")
+_PDF_ANNOT_SUBTYPES = re.compile(rb"/(?:Text|FreeText|Line|Square|Circle|Polygon|PolyLine|"
+                                 rb"Highlight|Underline|Squiggly|StrikeOut|Stamp|Caret|Ink|"
+                                 rb"Popup|FileAttachment|Sound|Movie|Screen|PrinterMark|"
+                                 rb"TrapNet|Watermark|RichMedia|Redact)\b")
 _PDF_WS = b" \t\r\n\x0c\x00"
 _PDF_STRING_KEYS = ((b"/Author", ("fail", "author", "PDF Info /Author")),
                     (b"/Keywords", ("fail", "custom", "PDF Info /Keywords")))
@@ -319,13 +333,21 @@ def _is_relationship(element):
     return isinstance(tag, str) and (tag == "Relationship" or tag.endswith("}Relationship"))
 
 
+def _external_path_target(target):
+    """True for file:, drive, UNC and home targets; web links never count."""
+    lowered = target.lower()
+    if lowered.startswith(("http:", "https:", "mailto:")):
+        return False
+    return lowered.startswith(("file:", "\\\\")) or _EXTERNAL_PATH.search(lowered) is not None
+
+
 def _rels_target_finding(name, element):
     target = element.get("Target") or ""
     attached = (element.get("Type") or "").endswith("/attachedTemplate")
     out = []
     if attached and target:
         out.append(("fail", "software-path", name + " attachedTemplate"))
-    if _looks_like_path(target):
+    if (element.get("TargetMode") or "") == "External" and _external_path_target(target):
         out.append(("fail", "software-path", name + " external target"))
     return out
 
@@ -718,19 +740,26 @@ def _pdf_scan(data):
     out = []
     if _pdf_earlier(data, objects):
         out.append(("fail", "earlier-version", "PDF"))
-    out += _pdf_markers(data)
+    out += _pdf_markers(_pdf_decode_names(data))
     images = _images_module()
-    state = {"streams": 0, "inflated": 0}
+    state = {"streams": 0, "inflated": 0, "scanned": False}
     packet = _XMP_PACKET in data
     image_rows = []
     for number, start, end in objects:
+        body = _pdf_decode_names(data[start:end])
         for kind, blob in _pdf_stream_blobs(data, start, end, state):
             if kind == "image":
                 if images is not None:
                     image_rows += _pdf_image_findings(images, number, blob)
             else:
                 packet = packet or _XMP_PACKET in blob
-                out += _pdf_markers(blob)
+                decoded = _pdf_decode_names(blob)
+                out += _pdf_markers(decoded)
+                body += decoded
+        if _pdf_annotation(body):
+            out.append(("fail", "comment", "PDF annotation /T"))
+    if state["scanned"]:
+        out.append(("warn", "unsupported", "scanned image not inspected"))
     if packet and not any(row in _XMP_ROWS for row in out):
         out.append(("warn", "xmp", "PDF XMP"))
     return list(dict.fromkeys(out + image_rows))
@@ -752,26 +781,39 @@ def _pdf_earlier(data, objects):
     # Linearization links one earlier xref section without an earlier file
     # version; only updates beyond that count as real incremental updates.
     first = data[objects[0][1]:objects[0][2]]
-    updates = len(_PDF_PREV.findall(data))
-    return updates > (1 if b"/Linearized" in first else 0)
+    return _pdf_prev_count(data, objects) > (1 if b"/Linearized" in first else 0)
+
+
+def _pdf_prev_count(data, objects):
+    """/Prev in trailer and xref stream dictionaries; outlines never count."""
+    count = 0
+    for match in _PDF_TRAILER.finditer(data):
+        if _PDF_DICT_START.match(data, match.end()) is None:
+            continue
+        stop = data.find(b"startxref", match.end())
+        window = data[match.end():] if stop < 0 else data[match.end():stop]
+        if _PDF_PREV.search(window):
+            count += 1
+    for _number, start, end in objects:
+        head = _PDF_STREAM.search(data, start, end)
+        if head is None:
+            continue
+        dict_bytes = data[start:head.start()]
+        if _PDF_XREF_TYPE.search(dict_bytes) and _PDF_PREV.search(dict_bytes):
+            count += 1
+    return count
 
 
 def _pdf_markers(blob):
     out = []
     for marker, row in _PDF_STRING_KEYS:
-        if _pdf_value_pos(blob, marker) is not None:
+        if _pdf_key(blob, marker):
             out.append(row)
-    for marker in _PDF_PATH_KEYS:
-        value = _pdf_string_value(blob, marker)
-        if value is not None:
-            out.append(("fail" if _looks_like_path(value) else "warn",
-                        "software-path", "PDF Info " + marker.decode("ascii")))
+    out += _pdf_info_paths(blob)
     for marker, row in _PDF_DATE_KEYS:
-        if _pdf_value_pos(blob, marker) is not None:
+        if _pdf_key(blob, marker):
             out.append(row)
-    if _pdf_annotation(blob):
-        out.append(("fail", "comment", "PDF annotation /T"))
-    if b"/EmbeddedFiles" in blob:
+    if _pdf_key(blob, b"/EmbeddedFiles"):
         out.append(("fail", "embedded-file", "PDF /EmbeddedFiles"))
     for marker, row in _XMP_SPECIFIC:
         if marker in blob:
@@ -779,74 +821,50 @@ def _pdf_markers(blob):
     return out
 
 
-def _pdf_value_pos(blob, marker):
-    """Position of the string delimiter of a marker value, or None."""
-    match = re.search(re.escape(marker) + rb"\s*([(<])", blob)
-    if match is None:
-        return None
-    if match.group(1) == b"<" and blob[match.end():match.end() + 1] == b"<":
-        return None  # "/Key <<" holds a dictionary, not a hex string.
-    return match.end() - 1
+def _pdf_key(blob, marker):
+    """Key presence in decoded bytes, whatever the value form."""
+    return re.search(re.escape(marker) + rb"\b", blob) is not None
 
 
-def _pdf_string_value(blob, marker):
-    pos = _pdf_value_pos(blob, marker)
-    if pos is None:
+def _pdf_info_paths(blob):
+    out = []
+    for marker in _PDF_PATH_KEYS:
+        for match in re.finditer(re.escape(marker) + rb"\b\s*", blob):
+            value = _pdf_path_value(blob, match.end())
+            level = "warn" if value is not None and not _looks_like_path(value) else "fail"
+            out.append((level, "software-path", "PDF Info " + marker.decode("ascii")))
+    return out
+
+
+def _pdf_path_value(blob, pos):
+    """A decoded direct string value, or None when it cannot be checked cheaply."""
+    if _PDF_INDIRECT.match(blob, pos):
         return None
     if blob[pos:pos + 1] == b"(":
         value, _pos = _pdf_literal(blob, pos)
-    else:
+    elif blob[pos:pos + 1] == b"<" and blob[pos + 1:pos + 2] != b"<":
         value, _pos = _pdf_hex(blob, pos + 1)
+    else:
+        return None
     if value.startswith(b"\xfe\xff"):
         value = value[2:].decode("utf-16-be", "replace").encode("utf-8", "replace")
     return value
 
 
-def _pdf_annotation(blob):
-    # Annotation titles are strings of /T inside a dictionary that carries
-    # /Subtype; Widget form fields carry /Subtype /Widget and never count.
-    for match in re.finditer(rb"/T\s*[(<]", blob):
-        bounds = _enclosing_dict(blob, match.end())
-        if bounds is None:
-            continue
-        body = blob[bounds[0]:bounds[1]]
-        if b"/Subtype" in body and b"/Widget" not in body:
-            return True
-    return False
+def _pdf_decode_names(blob):
+    """A copy with #xx name escapes decoded, so hidden keys are still found."""
+    if b"#" not in blob:
+        return blob
+    return _PDF_NAME_ESCAPE.sub(lambda match: bytes([int(match.group(1), 16)]), blob)
 
 
-def _enclosing_dict(blob, pos):
-    """Byte range of the innermost PDF dictionary around pos, or None."""
-    start = pos
-    depth = 0
-    floor = max(2, pos - 4096)
-    while start >= floor:
-        pair = blob[start - 2:start]
-        if pair == b"<<":
-            if depth == 0:
-                break
-            depth -= 1
-        elif pair == b">>":
-            depth += 1
-        start -= 1
-    if start < floor or blob[start - 2:start] != b"<<":
-        return None
-    end = pos
-    depth = 0
-    ceiling = min(len(blob), pos + 65536)
-    while end < ceiling:
-        pair = blob[end:end + 2]
-        if pair == b"<<":
-            depth += 1
-            end += 2
-        elif pair == b">>":
-            if depth == 0:
-                return (start - 2, end + 2)
-            depth -= 1
-            end += 2
-        else:
-            end += 1
-    return None
+def _pdf_annotation(body):
+    """True when an object looks like an annotation with a /T title."""
+    if _PDF_T_KEY.search(body) is None:
+        return False
+    if _PDF_ANNOT_SUBTYPES.search(body):
+        return True
+    return b"/Widget" not in body and b"/Annot" in body
 
 
 def _pdf_stream_blobs(data, start, end, state):
@@ -854,23 +872,45 @@ def _pdf_stream_blobs(data, start, end, state):
     if head is None:
         return []
     dict_bytes = data[start:head.start()]
-    flate = b"/FlateDecode" in dict_bytes
-    image = b"/DCTDecode" in dict_bytes
-    if b"/Filter" in dict_bytes and not (flate or image):
-        raise _Unsafe("unsupported stream filter")
-    if not flate and not image:
+    name = _pdf_filter(dict_bytes)
+    if name is None:
         return []
+    if name in _PDF_SCANNED_FILTERS:
+        state["scanned"] = True
+        return []
+    if name not in _PDF_INSPECTED_FILTERS:
+        raise _Unsafe("unsupported stream filter")
     state["streams"] += 1
     if state["streams"] > MAX_PDF_STREAMS:
         raise _Unsafe("too many streams")
     raw = data[head.end():_stream_stop(data, dict_bytes, head.end(), end)]
-    if not flate:
+    if name == b"/DCTDecode":
+        if not raw.startswith(b"\xff\xd8"):
+            raise _Unsafe("DCT stream is not a JPEG")
         return [("image", raw)]
     blob = _inflate(raw)
     state["inflated"] += len(blob)
-    if state["inflated"] > MAX_PDF_INFLATED or len(blob) > len(raw) * MAX_PDF_RATIO:
+    if state["inflated"] > MAX_PDF_INFLATED:
         raise _Unsafe("stream limits")
-    return [("image", blob)] if image else [("flate", blob)]
+    return [("flate", blob)]
+
+
+def _pdf_filter(dict_bytes):
+    """The single filter name of a stream dictionary, or None without one."""
+    match = re.search(rb"/Filter\b\s*", dict_bytes)
+    if match is None:
+        return None
+    rest = dict_bytes[match.end():]
+    if rest.startswith(b"["):
+        stop = rest.find(b"]")
+        names = rest[1:stop].split() if stop >= 0 else []
+        if len(names) != 1:
+            raise _Unsafe("filter chain")
+        return names[0]
+    name = re.match(rb"/[^\s<>{}\[\]/()%#]*", rest)
+    if name is None:
+        raise _Unsafe("filter name")
+    return name.group(0)
 
 
 def _stream_stop(data, dict_bytes, start, obj_end):
@@ -888,15 +928,15 @@ def _inflate(raw):
     pieces = []
     total = 0
     tail = raw
-    while tail:
+    while not engine.eof:
         chunk = engine.decompress(tail, 65536)
         pieces.append(chunk)
         total += len(chunk)
-        if total > MAX_STREAM_BYTES:
-            raise _Unsafe("stream too large")
+        if total > MAX_STREAM_BYTES or total > len(raw) * MAX_PDF_RATIO:
+            raise _Unsafe("stream limits")
         tail = engine.unconsumed_tail
-        if engine.eof or (not chunk and not tail):
-            break
+        if not tail and not engine.eof:
+            raise _Unsafe("truncated stream")
     return b"".join(pieces)
 
 
