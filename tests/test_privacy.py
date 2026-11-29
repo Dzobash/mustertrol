@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -147,6 +148,65 @@ class PrivacyTests(unittest.TestCase):
         self.assertTrue(valid("fix!: remove broken behavior"))
         self.assertFalse(valid("random change"))
         self.assertFalse(valid("feat: "))
+
+    def test_personal_text_is_utf8_under_the_c_locale(self):
+        # Locale text mode rejects a non-ASCII personal value. Tier 2 must read
+        # the rules and hand the scanner the same UTF-8 bytes.
+        probe = r"""
+import contextlib, io, json, locale, os, subprocess, sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import privacy
+import scanner
+assert sys.flags.utf8_mode == 0, sys.flags.utf8_mode
+assert locale.getencoding().lower() in ('ascii', 'ansi_x3.4-1968'), locale.getencoding()
+base = Path(sys.argv[2])
+root = base / 'repo'
+root.mkdir()
+(root / '.git').mkdir()
+from privacy_rules import add_value, render_rules
+rules = []
+add_value(rules, 'username', 'caf\u00e9')
+text = render_rules(rules)
+patterns = base / 'rules.toml'
+patterns.write_bytes(text.encode('utf-8'))
+os.chmod(patterns, 0o600)
+loaded = privacy.load_rules(patterns, root)
+assert loaded == text, 'rules were not read as UTF-8'
+(root / 'tools').mkdir()
+(root / 'tools' / 'scanner-pin.json').write_text(json.dumps(
+    {'version': '1.10.1', 'sha256': {'x64': '0' * 64, 'arm64': '0' * 64}}), encoding='utf-8')
+tool = root / '.tools' / 'betterleaks' / 'betterleaks'
+tool.parent.mkdir(parents=True)
+tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                'if sys.argv[1:] == ["--version"]:\n'
+                '    print("betterleaks version 1.10.1")\n'
+                'sys.exit(0)\n', encoding='utf-8')
+tool.chmod(0o755)
+seen = base / 'seen.bin'
+real_run = subprocess.run
+def execute(args, **kwargs):
+    if args and '--version' in args:
+        return real_run(args, **kwargs)
+    if '--config' in args:
+        seen.write_bytes(Path(args[args.index('--config') + 1]).read_bytes())
+    return subprocess.CompletedProcess(args, 0, b'[]', b'')
+with patch.object(scanner.subprocess, 'run', side_effect=execute), contextlib.redirect_stdout(io.StringIO()):
+    scanner.run_scan(root, root, personal_config=text)
+assert seen.read_bytes() == text.encode('utf-8'), 'scanner config was not exact UTF-8'
+"""
+        env = dict(os.environ, LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0',
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        root = Path(__file__).resolve().parents[1]
+        for label, tools in (('tools', root / 'tools'),
+                             ('template', root / 'template/files/tools')):
+            with self.subTest(copy=label):
+                scratch = self.base / label
+                scratch.mkdir()
+                result = subprocess.run([sys.executable, '-B', '-c', probe, str(tools), str(scratch)],
+                                        env=env, capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":
