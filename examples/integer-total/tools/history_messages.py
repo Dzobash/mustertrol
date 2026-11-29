@@ -171,9 +171,13 @@ def translated_ignores(root, destination, index):
             fd = os.open(root/basename, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         except FileNotFoundError:
             continue
-        with os.fdopen(fd, encoding='utf-8') as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ValueError('history messages NOT RUN: ignore file unavailable or not regular')
+        except (OSError, ValueError):
+            os.close(fd)
+            raise
+        with os.fdopen(fd, encoding='utf-8') as stream:
             try:
                 content = stream.read()
             except UnicodeError:
