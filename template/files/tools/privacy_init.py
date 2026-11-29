@@ -3,6 +3,7 @@ import errno
 import getpass
 import os
 import re
+import signal
 import socket
 import stat
 import subprocess
@@ -145,7 +146,72 @@ def collect(rules, candidates, ask, value_input):
     return rules
 
 
+TEMPORARY_PREFIX = '.personal-rules-'
+
+
+def remove_leftovers(folder):
+    """Remove save leftovers in the rules folder only; report a count, never names."""
+    try:
+        directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return 0
+    removed = 0
+    try:
+        with os.scandir(directory) as entries:
+            names = [e.name for e in entries if e.name.startswith(TEMPORARY_PREFIX)]
+        for name in names:
+            try:
+                info = os.lstat(name, dir_fd=directory)
+                if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid():
+                    os.unlink(name, dir_fd=directory)
+                    removed += 1
+            except OSError:
+                continue
+    except OSError:
+        pass
+    finally:
+        os.close(directory)
+    return removed
+
+
+def sync_folder(folder):
+    """Make the new directory entry durable; return False if that cannot be confirmed."""
+    try:
+        directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    except OSError:
+        return False
+    return True
+
+
+class DeferInterrupts:
+    """Hold Ctrl-C while a save runs, so the user is never told a finished save was cancelled."""
+    def __enter__(self):
+        self.pending = False
+        try:
+            self.previous = signal.signal(signal.SIGINT, self.hold)
+        except ValueError:  # Not the main thread: nothing to defer.
+            self.previous = None
+        return self
+
+    def hold(self, signum, frame):
+        self.pending = True
+
+    def __exit__(self, *exc):
+        if self.previous is not None:
+            signal.signal(signal.SIGINT, self.previous)
+        return False
+
+
 def save(path, root, original, rules):
+    with DeferInterrupts():
+        write_rules(path, root, original, rules)
+
+
+def write_rules(path, root, original, rules):
     # Validate the complete output and destination before creating any directory.
     try:
         content = (ROOT / 'tools/privacy-patterns.txt').read_text() + render_rules(rules)
@@ -156,7 +222,7 @@ def save(path, root, original, rules):
     if read_private(path) != original:
         raise InitRefusal('changed')
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix='.personal-rules-', dir=path.parent)
+    fd, name = tempfile.mkstemp(prefix=TEMPORARY_PREFIX, dir=path.parent)
     temporary = Path(name)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
@@ -174,10 +240,13 @@ def save(path, root, original, rules):
         raise InitRefusal('changed') from None
     finally:
         temporary.unlink(missing_ok=True)
+    durable = sync_folder(path.parent)
     print('Saved personal rules by category:')
     show_counts(rules)
     if not rules:
         print(BLANK_WARNING)
+    if not durable:
+        print('The file is saved, but the disk could not confirm it. Check it by running again.')
 
 
 def show_counts(rules):
@@ -242,6 +311,10 @@ def interview(path, root, *, ask=None, value_input=None, candidates=None):
     ask = input if ask is None else ask
     value_input = ask if value_input is None else value_input
     path = validate_path(path, root)
+    removed = remove_leftovers(path.parent)
+    if removed:
+        print('Removed ' + str(removed) + ' leftover temporary file' + ('' if removed == 1 else 's') +
+              ' from an earlier interrupted save.')
     original = read_private(path)
     rules, legacy = existing_rules(original)
     if legacy and ask('Convert the legacy literal file to rules? [y/N] ').strip().lower() != 'y':
