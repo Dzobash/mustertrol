@@ -19,6 +19,15 @@ from zlib import error as ZlibError
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ARCHIVE = 64 * 1024 * 1024
 PADDING_LINE = b" " * 511 + b"\n"
+# h2non/filetype v1.1.3 (matchers/archive.go, Iso) reads buf[32769:32774] with
+# len(buf) > 32773, and Betterleaks v1.10.1 skips a whole input whose type is
+# application/x-iso9660-image: the only application matcher reaching past a
+# 512-byte padding line. A padding line one space longer still removes exactly
+# one line number, and moves a signature on the window one byte further on.
+ISO_SIGNATURE = b"CD001"
+ISO_WINDOW = 32769
+ISO_PADDING_LINE = b" " * 512 + b"\n"
+ISO_PROBE = ISO_WINDOW + len(ISO_SIGNATURE) - len(PADDING_LINE)
 
 
 class SetupRefusal(ValueError):
@@ -251,10 +260,11 @@ def copy_scan_files(source, files, destination):
         dest = destination / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         with path.open('rb') as src, dest.open('wb') as out:
-            head = src.read(8000)
-            if 0 not in head:
+            head = src.read(ISO_PROBE)
+            if 0 not in head[:8000]:
                 padded.add(rel.as_posix())
-                out.write(PADDING_LINE)
+                window = head[ISO_WINDOW - len(PADDING_LINE):ISO_WINDOW - len(PADDING_LINE) + len(ISO_SIGNATURE)]
+                out.write(ISO_PADDING_LINE if window == ISO_SIGNATURE else PADDING_LINE)
             out.write(head)
             shutil.copyfileobj(src, out)
     return padded
