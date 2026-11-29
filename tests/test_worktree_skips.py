@@ -138,6 +138,125 @@ class SkipRouteTests(unittest.TestCase):
             self.assertTrue((dest / 'plain32k.txt').read_bytes().startswith(PADDING))
         self.assertEqual(iso.read_bytes(), self.iso_file(32257, self.token(False)))
 
+    # Upstream v1.10.1 skips a Git-text file whose NAME claims a binary, media,
+    # document or archive type: the default configuration's path prefilter
+    # (config/betterleaks.toml) and the archive route that names archives by
+    # base name only (sources/file.go with mholt/archives).
+
+    CLASS_A_NAMES = ('data.bin', 'icon.svg', 'notes.zip', 'notes.gz',
+                     'notes.tar.md', 'photo.png')
+
+    def test_type_names_are_scanned_in_both_tiers_at_real_paths(self):
+        for name in self.CLASS_A_NAMES:
+            for personal in (False, True):
+                with self.subTest(name=name, personal=personal):
+                    path = self.write(name, b'one\n' + self.token(personal) + b'\n')
+                    self.assert_finding([path], personal, name, 2)
+                    path.unlink()
+
+    def test_type_named_directories_do_not_skip_their_text(self):
+        # The prefilter prunes a whole directory whose name ends in a type
+        # extension, so the scan copy cannot keep that component either.
+        for personal in (False, True):
+            with self.subTest(personal=personal):
+                path = self.write('images.png/notes.md', b'one\n' + self.token(personal) + b'\n')
+                self.assert_finding([path], personal, 'images.png/notes.md', 2)
+                path.unlink()
+
+    def test_archive_named_directories_were_never_skipped(self):
+        # A directory named like an archive matches neither route: the
+        # prefilter has no archive extensions and the archive route reads only
+        # the base name. Such files keep their real scan-copy names.
+        path = self.write('pack.zip/notes.md', b'one\n' + self.token(False) + b'\n')
+        listings = []
+        real_run = scanner.subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if len(argv) > 1 and argv[1] == 'dir':
+                target = Path(argv[2])
+                listings.append(sorted(p.relative_to(target).as_posix()
+                                       for p in target.rglob('*') if p.is_file()))
+            return real_run(argv, *args, **kwargs)
+
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            self.assert_finding([path], False, 'pack.zip/notes.md', 2)
+        self.assertEqual(listings, [['pack.zip/notes.md']])
+
+    def test_other_name_rules_keep_upstream_skips(self):
+        # Lock files, vendored trees and generated paths are not type claims;
+        # upstream's skips stay unchanged for them.
+        for name in ('package-lock.json', 'go.sum', 'yarn.lock',
+                     'node_modules/lib.js', 'vendor/github.com/x/y.js'):
+            with self.subTest(name=name):
+                path = self.write(name, b'one\n' + self.token(False) + b'\n')
+                self.assert_passes([path])
+                path.unlink()
+
+    def test_git_binary_inputs_keep_upstream_name_and_content_handling(self):
+        # Git-binary files keep today's handling: their real names and bytes,
+        # and upstream's skips. A .png name skips even binary content; the
+        # same bytes under a neutral name were always scanned.
+        png = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00' + self.token(False) + b'\n'
+        shot = self.write('shot.png', png)
+        self.assert_passes([shot])
+        plain = self.write('plain.dat', png)
+        self.assert_finding([plain], False, 'plain.dat', 3)
+        plain.unlink()
+        shot.unlink()
+
+    def test_real_zip_members_keep_upstream_handling(self):
+        # A real archive keeps its real name; upstream routes it to the
+        # archive path and scans members, never the container bytes.
+        import zipfile
+        with zipfile.ZipFile(self.root / 'bundle.zip', 'w') as archive:
+            archive.comment = self.token(False)
+        self.assert_passes([self.root / 'bundle.zip'])
+
+    def test_worktree_entries_dismiss_secret_not_personal_findings(self):
+        # Entries keep naming the real path and line; they dismiss only the
+        # secret tier finding on the renamed scan copy.
+        path = self.write('data.bin', b'one\n' + self.token(False) + b' ' + self.token(True) + b'\n')
+        ignore = self.write('.betterleaksignore', b'data.bin:github-pat:2\n')
+        self.assert_passes([path, ignore], personal=False)
+        self.assert_finding([path, ignore], True, 'data.bin', 2)
+        for entry in (b'data.bin:github-pat:3\n', b'data.bin:other-rule:2\n'):
+            ignore.write_bytes(entry)
+            self.assert_finding([path, ignore], False, 'data.bin', 2)
+
+    def test_worktree_entries_map_onto_neutral_scan_names(self):
+        path = self.write('data.bin', b'one\n' + self.token(False) + b'\n')
+        ignore = self.write('.betterleaksignore', b'data.bin:github-pat:2\n')
+        observed = []
+        real_run = scanner.subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if len(argv) > 1 and argv[1] == 'dir' and '--gitleaks-ignore-path' in argv:
+                target = Path(argv[2])
+                listing = sorted(p.relative_to(target).as_posix()
+                                 for p in target.rglob('*') if p.is_file())
+                lines = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text().splitlines()
+                observed.append((target, listing, lines))
+            return real_run(argv, *args, **kwargs)
+
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            self.assert_passes([path, ignore])
+        target, listing, lines = observed[0]
+        scan_names = [name for name in listing if name != '.betterleaksignore']
+        self.assertEqual(len(scan_names), 1)
+        self.assertNotEqual(scan_names[0], 'data.bin')
+        self.assertEqual(lines, [f'{(target / scan_names[0]).as_posix()}:github-pat:3'])
+
+    def test_shared_renamed_directories_scan_every_file(self):
+        # Two files under one type-named directory must both be copied without
+        # their scan paths colliding.
+        first = self.write('images.png/a.txt', b'one\n' + self.token(False) + b'\n')
+        second = self.write('images.png/b.txt', b'one\n' + self.token(False) + b'\n')
+        for path in (first, second):
+            self.assert_finding([path], False, path.relative_to(self.root).as_posix(), 2)
+        error, output = self.scan([first, second], False)
+        self.assertIn('"images.png/a.txt":2', output)
+        self.assertIn('"images.png/b.txt":2', output)
+
 
 @unittest.skipUnless(os.environ.get('HISTORY_REAL_SCANNER'), 'real scanner probe is opt-in')
 class RealSkipRouteTests(SkipRouteTests):

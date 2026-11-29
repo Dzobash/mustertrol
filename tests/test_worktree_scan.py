@@ -34,7 +34,7 @@ OPENINGS = {
 def scanner_double(tool):
     tool.parent.mkdir(parents=True)
     tool.write_text("""#!/usr/bin/env python3
-import json, pathlib, sys
+import json, pathlib, re, sys
 if sys.argv[1:] == ['--version']:
     print('betterleaks version 1.10.0'); sys.exit(0)
 mode, target = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -47,6 +47,45 @@ def skipped(data):
     # h2non/filetype v1.1.3 Iso: buf[32769:32774] == b'CD001' with len(buf) > 32773;
     # Betterleaks v1.10.1 skips the whole file for the application/x-iso9660-image type.
     return len(data) > 32773 and data[32769:32774] == b'CD001'
+# Betterleaks v1.10.1 name routes: the default configuration's path prefilter
+# (config/betterleaks.toml) applies to every walked path and directory prefix,
+# and the mholt/archives name route (sources/file.go) to the base name only.
+PREFILTER = [
+    r'gitleaks\\.toml',
+    r'(?i)\\.(?:bmp|gif|jpe?g|png|svg|tiff?)$',
+    r'(?i)\\.(?:eot|[ot]tf|woff2?)$',
+    r'(?i)\\.(?:docx?|xlsx?|pdf|bin|socket|vsidx|v2|suo|wsuo|dll|pdb|exe|gltf)$',
+    r'go\\.(?:mod|sum|work(?:\\.sum)?)$',
+    r'(?:^|/)vendor/modules\\.txt$',
+    r'(?:^|/)vendor/(?:github\\.com|golang\\.org/x|google\\.golang\\.org|gopkg\\.in|istio\\.io|k8s\\.io|sigs\\.k8s\\.io)(?:/.*)?$',
+    r'(?:^|/)gradlew(?:\\.bat)?$',
+    r'(?:^|/)gradle\\.lockfile$',
+    r'(?:^|/)mvnw(?:\\.cmd)?$',
+    r'(?:^|/)\\.mvn/wrapper/MavenWrapperDownloader\\.java$',
+    r'(?:^|/)node_modules(?:/.*)?$',
+    r'(?:^|/)(?:bun\\.lockb?|deno\\.lock|npm-shrinkwrap\\.json|package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock)$',
+    r'(?:^|/)bower_components(?:/.*)?$',
+    r'(?:^|/)(?:angular|bootstrap|jquery(?:-?ui)?|plotly|swagger-?ui)[a-zA-Z0-9.-]*(?:\\.min)?\\.js(?:\\.map)?$',
+    r'(?:^|/)javascript\\.json$',
+    r'(?:^|/)(?:Pipfile|poetry)\\.lock$',
+    r'(?i)(?:^|/)(?:v?env|virtualenv)/lib(?:64)?(?:/.*)?$',
+    r'(?i)(?:^|/)lib(?:64)?/python[23](?:\\.\\d{1,2})+(?:/.*)?$',
+    r'(?i)(?:^|/)python/[23](?:\\.\\d{1,2})+/lib(?:64)?(?:/.*)?$',
+    r'(?i)(?:^|/)[a-z0-9_.]+-[0-9.]+\\.dist-info(?:/.+)?$',
+    r'(?:^|/)vendor/(?:bundle|ruby)(?:/.*?)?$',
+    r'\\.gem$',
+    r'verification-metadata\\.xml',
+    r'Database.refactorlog',
+    r'(?:^|/)\\.git$',
+]
+ARCHIVE_EXT = ('zip', 'gz', 'tgz', 'bz2', 'xz', 'zst', 'lz4', 'lz', 'rar', '7z', 'br', 'sz', 's2', 'zz', 'mz')
+def name_skipped(rel):
+    parts = rel.split('/')
+    for depth in range(1, len(parts) + 1):
+        if any(re.search(rule, '/'.join(parts[:depth])) for rule in PREFILTER):
+            return True
+    base = parts[-1].lower()
+    return any(base.endswith('.' + ext) for ext in ARCHIVE_EXT) or 'tar' in base.split('.')[1:]
 def load_file(p):
     out = set()
     for raw in p.read_text(errors='surrogateescape').split('\\n'):
@@ -80,10 +119,10 @@ needle = b'example-user' if personal else b'SYNTHETIC-SECRET-MARKER'
 reports = []
 files = [p for p in target.rglob('*') if p.is_file()] if target.is_dir() else []
 for p in sorted(files):
-    data = p.read_bytes()
-    if skipped(data):
-        continue
     rel = p.relative_to(target).as_posix()
+    data = p.read_bytes()
+    if skipped(data) or name_skipped(rel):
+        continue
     fpath = (target / rel).as_posix()
     for lineno, line in enumerate(data.split(b'\\n'), 1):
         if needle in line and f'{fpath}:{rule}:{lineno}' not in ignored:
