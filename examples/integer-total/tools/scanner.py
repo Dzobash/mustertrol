@@ -459,7 +459,7 @@ def run_scan(root, target, *, personal_config=None, history=False, revisions=Non
         if personal_config is not None:
             config = Path(scratch) / 'personal.toml'
             fd = os.open(config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd, 'w') as stream:
+            with os.fdopen(fd, 'w', encoding='utf-8') as stream:
                 stream.write(personal_config)
             check_personal_ignores(Path(scratch))  # Default ignore-path is the process cwd.
         try:

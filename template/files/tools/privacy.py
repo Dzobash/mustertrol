@@ -75,7 +75,7 @@ def load_rules(path, root):
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         raise ValueError("tier 2 NOT RUN: external pattern file missing; run make privacy-init") from None
-    with os.fdopen(fd) as stream:
+    with os.fdopen(fd, encoding='utf-8') as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("privacy pattern file must be regular")
         if os.fstat(stream.fileno()).st_mode & 0o077:
