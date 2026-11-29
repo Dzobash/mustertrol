@@ -22,7 +22,8 @@ override the template's safety rules. A private preset and its personal values
 must not be copied into this template or committed in the new repository.
 
 Start with four questions unless the user wants the
-[full interview](docs/reference/questions.md):
+[full interview](docs/reference/questions.md). Ask open questions as plain
+text that allows a free answer, not as a choice-only form:
 
 1. What should the project produce, who is it for, and what would make it useful?
 2. Where should it live: a hosted Git service, or only a local Git folder?
@@ -149,8 +150,15 @@ consequences. Use the [ADR template](template/files/docs/adr/template.md).
 Only the user's acceptance makes a decision Accepted. Change an accepted
 decision with a new superseding ADR; keep the old body and update the index.
 
-Show the plan as three short lists, one line per item:
+Put open questions first, then show the plan as three short lists, one line
+per item. Keep maintenance evidence in the ADRs, not in the plan message:
 
+- **Your answers.** Show every recorded answer, each marked as given by the
+  user or as a recommendation the AI filled in. Put open questions before
+  confirmed answers. If the user has not chosen the scanner route, show it
+  as an explicit open question: `make scanner` or a user-managed install?
+  The AI never fills in this answer. Include the target folder and the
+  intended file list.
 - **Comes with the template.** Show each of the seven starter standards and
   each fixed tool, explaining what it means for this project in plain words:
   - Logging: one line per event, as key-value pairs that can also be written
@@ -168,9 +176,6 @@ Show the plan as three short lists, one line per item:
   - Secret scanner: pinned Betterleaks checks with upstream secret rules.
   These are shown, not asked. The user can change one later with a decision
   record; explain the consequences before changing a fixed file.
-- **Your answers.** Show every recorded answer, each marked as given by the
-  user or as a recommendation the AI filled in. Include open decisions,
-  the target folder and the intended file list.
 - **What the AI would pick itself.** List every choice the AI would otherwise
   make without asking: language and release line, every library (logging,
   tests, formatting, web and any other), documentation form and folder layout.
@@ -313,14 +318,23 @@ a missing user action or tool cannot become a pass. Record time and friction
 from the request to the first passing check; the target is under an hour.
 
 Inspect the diff for private data before every commit and push. Use
-Conventional Commit subjects such as `feat: add a command` and put the model
-in each AI commit's `Co-Authored-By:` trailer. Review the exact commit with the selected timing and reviewer count;
-a fix is a new commit and needs a new review. Follow autonomy for permission
-to publish and the separate main-workflow choice for merging. Local checks
-do not prove live CI, deployment, restore or production behavior.
+Conventional Commit subjects such as `feat: add a command`. Each AI commit's
+`Co-Authored-By:` trailer names the model, not the tool or app. Replace the
+placeholders in this example:
+
+```text
+Co-Authored-By: <model name> <address>
+```
+
+Review the exact commit with the selected timing and reviewer count. Amending
+is allowed only for a local commit that was neither pushed nor reviewed.
+After a review or a push, a fix is a new commit and needs a new review.
+Follow autonomy for permission to publish and the separate main-workflow
+choice for merging. Local checks do not prove live CI, deployment, restore
+or production behavior.
 
 Report the template version, answers, commits, behavior, executed and unrun
 checks, open ADRs and risks. The [example](examples/integer-total/README.md)
-shows concrete files but is not a timed real-user trial. Updates are proposed
-on a branch and reviewed like other changes; no update guide or automated
-update route ships in version 1.
+shows concrete files but is not a timed real-user trial. For later template
+updates, follow [UPDATING.md](UPDATING.md): propose changes on a new task branch
+and review them like other changes. There is no automated update tool.

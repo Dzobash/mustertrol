@@ -10,6 +10,9 @@ Seven standards ship; the rest stay in the template until you choose to add them
 The AI copies tested files exactly and writes the parts specific to your project.
 Creating files needs Git and file access; running checks also needs Python and make.
 The scanner is obtained separately by your chosen route, with no silent download.
+For a repository made from an older template, follow the
+[update guide](UPDATING.md). It uses Git and file access to propose reviewed
+changes on a new task branch.
 
 For example:
 
@@ -20,14 +23,16 @@ For example:
 > **You:** Local and private, with no AI tools in the new repository.
 >
 > **AI:** I recommend Python's standard library for this size of command.
+> **Your answers:** open question first: use `make scanner` or a user-managed
+> install? I recommend `make scanner` on supported Linux systems; you choose.
+> Local and private, no AI tools (you); normal autonomy and user-approved
+> branch merges (my recommendations). Here are all remaining answers and
+> the file list, marked the same way.
+>
 > **Comes with the template:** seven standards, including flat logs and short
 > decision records; make, Git hooks, the pin file and Betterleaks. Each gets
 > one plain-language line explaining its role here. You can change one later
 > with a decision record.
->
-> **Your answers:** local and private, no AI tools (you); normal autonomy and
-> user-approved branch merges (my recommendations). Here are all remaining
-> answers and the file list, marked the same way.
 >
 > **What the AI would pick itself:** Python 3.14 and standard-library logging,
 > unittest, JSON and argparse; Markdown docs; a root command with tests/ and
