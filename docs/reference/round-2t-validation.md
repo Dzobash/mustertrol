@@ -137,7 +137,7 @@ shown only when the worktree copy is still dirty. Fix lines follow a small table
 (GIF: remove the comment in your editor; SVG: export as plain SVG; Markdown/text never
 get a strip line). `history_scan.py` is unchanged.
 
-Counts from the combined tree: to be filled in after the merge (not yet measured).
+Combined tree (coordinator merge of S `88d75f2`, G `3205f4f`, N `5a9d78b`, plus the coordinator's pre-commit hardening: the hook clears `MUSTERTROL_PRE_PUSH` so a leftover setting cannot skip the staged check, with a test that fails without it): template version **`round-2t-v3`**, lock refreshed. 421 tests OK, 28 skipped; with the real scanner 421 OK, 3 skipped; real-binary `make check` PASS. Sizes: `metadata_images.py` 638, `metadata_documents.py` 1,021, `strip_metadata.py` 333 lines.
 
 ## Limits and NOT RUN
 

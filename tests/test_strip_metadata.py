@@ -382,6 +382,19 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             hook = (ROOT / prefix / '.githooks/pre-push').read_text()
             self.assertIn('MUSTERTROL_PRE_PUSH=1 make check', hook)
 
+    def test_pre_commit_hook_never_inherits_the_pre_push_setting(self):
+        # A pre-push setting left in the user's environment must not reach the
+        # pre-commit gate, or a staged dirty file would pass unchecked.
+        probe = "sh -c 'test -z \"${MUSTERTROL_PRE_PUSH:-}\"'"
+        env = dict(os.environ, MUSTERTROL_PRE_PUSH='1')
+        for prefix in ('template/files/', 'examples/integer-total/'):
+            text = (ROOT / prefix / '.githooks/pre-commit').read_text()
+            self.assertIn('exec env -u MUSTERTROL_PRE_PUSH make check', text)
+            hooked = text.replace('make check', probe)
+            self.assertEqual(subprocess.run(['sh', '-c', hooked], env=env).returncode, 0)
+            bare = text.replace('env -u MUSTERTROL_PRE_PUSH make check', probe)
+            self.assertNotEqual(subprocess.run(['sh', '-c', bare], env=env).returncode, 0)
+
     def test_merge_resolution_added_blob_is_checked(self):
         self.image.unlink()
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
