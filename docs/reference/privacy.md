@@ -73,3 +73,11 @@ wiring and selected detection behavior, never that the owner's data is safe.
 [ADR 0040](../adr/0040-scoped-history-message-bodies.md) covers message-only
 private temporary files, output without text, nested tags and stable secret
 ignore fingerprints. Personal messages cannot be dismissed.
+
+[ADR 0042](../adr/0042-close-text-scan-skip-paths.md) amends the padding and
+name routes: Git-text scan copies use ISO-safe padding and neutral type names,
+with original reported paths/lines. Real archive members, Git-binary files and
+matching class (b) names retain upstream limits. A worktree secret ignore entry
+also matches the same file/rule/line across history patches; use a commit-qualified
+fingerprint when dismissing only one reviewed commit. See
+[round-2p validation](round-2p-validation.md) for executed and unrun checks.

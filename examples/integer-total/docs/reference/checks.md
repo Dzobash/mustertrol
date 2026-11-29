@@ -66,18 +66,29 @@ public blocks and private warns outside the exact accepted ADR paths.
 
 ### Text padding and worktree secret dismissals
 
-The pinned scanner can skip a whole directory-scan input when its opening bytes
-look like an application file type, even if the content is text. The adapter adds
-511 ASCII spaces and a newline (512 bytes) before each commit, tag and embedded
-mergetag message, and before each worktree file that Git would treat as text
-(no NUL byte in the first 8,000 bytes). Only private scan copies are changed.
-Both tiers use the padding. Reports subtract its one line; a finding on the
-padding line itself fails closed as a scanner report error.
+The pinned scanner can skip a whole directory-scan input by file type or name,
+even if its content is text. Both tiers add a line of 511 ASCII spaces and a
+newline (512 bytes) before each commit, tag and embedded mergetag message, and
+before each worktree file that Git would treat as text (no NUL in its first
+8,000 bytes). If that would place `CD001` at ISO 9660's fixed byte offset 32769,
+the padding has one extra space (513 bytes). Only private copies are changed.
+Reports subtract the one padding line; findings on it fail closed.
 
-Worktree files with a NUL in that prefix are copied unchanged. They retain
-upstream's binary/type handling, including possible skips, and unshifted lines.
-Padding does not remove the scanner's other detection limits or change Git patch
-scanning. A passing result is not proof of complete detection.
+Git-text worktree files named like binary, media, document or archive types
+(for example `data.bin`, `icon.svg`, `photo.png`, `notes.zip`, `notes.gz` and
+`notes.tar.md`) receive neutral scan-copy names. Type-named directories such as
+`images.png/` are handled too; archive-named directories such as `pack.zip/`
+keep their names because the archive route checks only a file's base name.
+Findings and secret dismissals still use the original repository path and line.
+
+Other upstream name rules remain active, including matching lock files,
+vendored/generated trees, Go module files and Python environment/library trees.
+Files with a NUL in the first 8,000 bytes keep their original names, bytes and
+upstream binary/type handling, including possible skips and unshifted lines.
+Members of real archives are scanned unpadded by upstream, for example
+`real.zip!inner.txt`, and can still be skipped by type. Upstream skips empty files;
+empty messages are valid input. Padding does not change Git patch scanning or
+remove the other detection limits. A pass is not proof of complete detection.
 
 For a verified false secret finding in the worktree, use a language-appropriate
 inline `gitleaks:allow` / `betterleaks:allow` comment, or a repository ignore entry:
@@ -93,6 +104,13 @@ into a private generated ignore file (0600 under a 0700 directory) and passes it
 to tier 1 through `--gitleaks-ignore-path`. The original repository is not changed.
 Wrong file, rule or line does not dismiss the finding. Unpadded binary files keep
 their original line numbers in entries too.
+
+A worktree entry is also upstream's global history-patch fingerprint: it dismisses
+the same file, secret rule and line across commits, including a later value there.
+For example, `notes.md:github-pat:2` also dismisses that location in history
+patches. To dismiss only one reviewed history finding, use its commit-qualified
+fingerprint, `<full-commit-ID>:notes.md:github-pat:2`, instead. Review the scope
+before adding an entry; suppressing a finding does not erase the value.
 
 Upstream loads ignores additively from the flag path (default: the working
 directory) and the scan target, preferring `.betterleaksignore` within each
@@ -186,6 +204,10 @@ mergetag-message/<full-commit-ID>:<secret-rule-ID>:<embedded-message-line>
 
 The adapter translates these original-line entries into a private generated
 ignore file and supplies it through `--gitleaks-ignore-path` for the secret tier.
+Only these documented aliases are translated; other entries are dropped from
+the message ignore copy. Use positive decimal lines without leading zeros.
+Unsafe or invalid-UTF-8 message ignore inputs fail closed; directories are checked
+with `fstat` before a text reader is created.
 For example, `commit-message/0123456789abcdef0123456789abcdef01234567:github-pat:3`
 dismisses only that secret rule/object/line. A mergetag dismissal applies to
 matching rule/line findings across all embedded messages of that commit. Personal

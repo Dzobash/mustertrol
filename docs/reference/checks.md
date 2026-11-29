@@ -74,3 +74,19 @@ amends ADR 0040; Git 2.36 is now required by the message batch reader. Notes ref
 are scanned as patches on manual/creation scans and notes-ref updates, not added
 by branch-only updates. Other non-identity headers remain out of scope. Worktree
 files with a NUL in their first 8,000 bytes retain upstream's handling and skips.
+
+[Round-2p evidence](round-2p-validation.md) supersedes round 2o's fixed-prefix
+claim. [ADR 0042](../adr/0042-close-text-scan-skip-paths.md) records the shared
+512/513-byte ISO-safe padding choice, class (a) type/archive names neutralized in
+Git-text scan copies and class (b) name rules left unchanged. Reports and secret
+ignores retain real paths and original lines. Real archive members remain
+unpadded upstream, Git-binary files retain upstream handling, empty files are
+skipped, and matching class (b) names still skip inputs.
+
+A worktree `<file>:<secret-rule-ID>:<line>` ignore also dismisses the same rule
+and line of that file in history patches, across commits, through upstream's
+global fingerprint. Use a commit-qualified history fingerprint when only one
+reviewed commit should be dismissed. The copied guide gives an example. Message
+ignores now drop undocumented entries and leading-zero lines; text I/O is
+explicit UTF-8. Directory ignore inputs are checked with `fstat` before reading,
+and FIFO regression probes have independent deadlines.

@@ -121,3 +121,12 @@ The existing personal-rule isolation, accepted upstream secret-filter limit and
 container approval boundary remain. Local synthetic checks do not establish real
 owner-data, hosted enforcement, deployment or restore results. No download,
 install, engine operation, forge write or publication is authorized by this ADR.
+
+## Dated correction, 2026-11-29
+
+The 262-byte prefix claim above was false. ISO 9660 uses a deeper fixed-offset
+check, and type/archive names provide separate skip routes. [ADR 0042](0042-close-text-scan-skip-paths.md)
+amends the padding choice, scan-copy names and message ignore translation,
+records the global worktree/history fingerprint effect and states the remaining
+archive-member, Git-binary, empty-file and class (b) name limits. The earlier
+wording is retained as the historical decision, not the current coverage claim.

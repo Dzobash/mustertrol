@@ -151,3 +151,11 @@ CI, real remote enforcement, live containers, deployment and restore; external
 link availability/anchors and comprehensive Python style lint. Independent
 reviews of the final exact commit follow this builder's checks. No local result
 closes the container approval gate or authorizes publication.
+
+## Dated correction, 2026-11-29
+
+The opening-signature probes above did not cover ISO's deep fixed-offset check
+or type/archive name skips. They are historical results, not evidence that all
+Git-text inputs were scanned. [ADR 0042](../adr/0042-close-text-scan-skip-paths.md)
+and [round-2p validation](round-2p-validation.md) correct the coverage claim,
+record the fixes and retain archive-member, Git-binary and class (b) name limits.

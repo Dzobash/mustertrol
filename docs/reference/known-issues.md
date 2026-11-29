@@ -32,10 +32,10 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Fixed files, answer policy and stdlib assembly tests exist; actual language
   setup, structured-logging instrumentation and real-project kickoff trials
   still need user-specific choices and execution. Logging is not applicable when nothing runs, for any profile.
-- Round 2i's development-gate NOT RUN result is historical. Round 2o runs the
+- Round 2i's development-gate NOT RUN result is historical. Round 2p runs the
   gate with the reused real binary and blank synthetic personal rules; fixture
   probes use synthetic values. Blank rules check no real identity. See
-  [round-2o validation](round-2o-validation.md); no owner's rules or data were used.
+  [round-2p validation](round-2p-validation.md); no owner's rules or data were used.
 - Tier-3 detection is heuristic; URLs, single-label hosts and encoded data need
   human review. Unfilled external starter patterns warn and protect no real identity.
 - Full dependency vulnerability/licence scans, real-owner history, external links,
@@ -102,7 +102,12 @@ without leading zeros. Private generated ignores map these entries to scan-copy
 paths and shifted lines. The repository ignore file is never rewritten. Wrong
 file/rule/line entries do not dismiss findings. The preferred basename remains
 `.betterleaksignore`, then `.gitleaksignore`. Personal findings cannot be dismissed.
-See the [copied checks page](../../template/files/docs/reference/checks.md).
+A worktree entry also dismisses the same file/rule/line in history patches across
+commits, including later values at that location: upstream checks this global
+fingerprint before the commit-qualified fingerprint. Use the latter when only
+one reviewed commit should be dismissed. Neutral scan-copy names in round 2p do
+not change this history behavior. See the
+[copied checks page](../../template/files/docs/reference/checks.md).
 
 ## S2: Git identities and remaining message limits
 
@@ -126,17 +131,27 @@ creation scans and notes-ref updates. A branch-only update does not add notes.
 Unreachable objects not explicitly pushed and reflogs remain outside scope.
 See [ADR 0041](../adr/0041-pad-scanner-text-inputs.md), which amends ADR 0040.
 
-## S3: File-type skips and the binary boundary
+## S3: Type, name, archive and binary boundaries
 
-The v1.10.1 directory scanner can skip a whole input whose opening bytes look
-like an application type. Round 2o pads message text and Git-text worktree copies
-with 511 ASCII spaces and a newline, in both tiers. Findings and secret ignore
-entries keep original lines; a padding-line finding fails closed. This addresses
-the reproduced text skip, including `ustar` at byte 257, without changing the
-upstream secret rules or executable.
+[ADR 0042](../adr/0042-close-text-scan-skip-paths.md) corrects ADR 0041's false
+262-byte signature-prefix claim. Both tiers now use one shared padding choice:
+511 spaces plus a newline, with one extra space only when the normal copy would
+put `CD001` at ISO 9660's fixed offset 32769. Either form adds exactly one line;
+reports and translated secret ignores retain original lines. A padding-line
+finding fails closed. This corrects the reproduced ISO skip.
 
-Worktree files with a NUL byte in the first 8,000 bytes are copied unchanged and
-retain upstream's binary handling, including possible skips. Padding does not
-establish coverage of all encoded/archive/binary content, remove the accepted
-secret-filter limitation or prove absence of sensitive data. Historical round-2n
-coverage claims must be read with this correction and the round-2o evidence.
+Git-text worktree files with class (a) binary/media/document/archive names receive
+neutral private names, including type-named directory components. Reports and
+ignores map back to real paths. Archive-named directories such as `pack.zip/`
+trigger neither route and retain their names. Class (b) rules such as matching
+lock files, vendored/generated trees and environment/library paths retain
+upstream skips; ADR 0042 lists the source rules and their precise scope.
+
+Worktree files with a NUL in the first 8,000 bytes keep their original names and
+bytes and retain upstream binary handling, including possible skips. Members
+of real archives are scanned unpadded upstream (`real.zip!inner.txt`) and can
+still hit type skips. Upstream skips empty files; empty messages are valid input.
+None of these checks establishes coverage of all encoded/archive/binary content,
+removes the accepted secret-filter limit or proves absence of sensitive data.
+Historical round-2n/2o coverage claims must be read with this correction and the
+[round-2p evidence](round-2p-validation.md).
