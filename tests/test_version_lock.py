@@ -117,6 +117,23 @@ class VersionLockTests(unittest.TestCase):
         for version in ('round-2r-v1', 'round-2s-v1'):
             self.assertIn(version, locked['history'])
 
+    def test_check_refuses_invalid_history_without_rewriting_lock(self):
+        for history in (None, 'v1', [1, 'v1'], ['v1', 'v1'], [], ['v2']):
+            with self.subTest(history=history), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.fixture(root)
+                path = root / 'template/version-lock.json'
+                locked = json.loads(path.read_text())
+                if history is None:
+                    del locked['history']
+                else:
+                    locked['history'] = history
+                path.write_text(json.dumps(locked))
+                before = path.read_bytes()
+                with self.assertRaisesRegex(ValueError, 'template version history missing or invalid'):
+                    version_lock.check(root)
+                self.assertEqual(path.read_bytes(), before)
+
     def test_symlinked_checkout_parent_is_allowed(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

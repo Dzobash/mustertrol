@@ -98,7 +98,21 @@ update, licence and pin-source wording is aligned. The suite passes 290 tests
 (28 skipped without the real scanner; 3 skipped with it). The real-scanner
 `make check` also passes 290 tests (3 skipped).
 See [fix validation](round-2s-validation.md#round-2s-v2-fixes-2026-11-29).
-T2-4 and T2-5 remain open; delta review is pending.
+T2-4 and T2-5 remain open. Delta review found the follow-ups below.
+
+## Round 2s second code fix: round-2s-v3
+
+The second code fix covers every `.gitignore` Git reads, even ignored files
+in visible directories, while skipping ignored directories. It corrects
+bracketed slash and unclosed POSIX-class parsing, refuses NUL bytes with the
+file name, and tests invalid version history directly through `check()`.
+Since `b331448`, only fixed target `tools/check.py` changes; no modes change.
+The STD-32 wording follow-up is assigned to a separate builder; the combined
+tree needs a refreshed version lock and review.
+The suite passes 293 tests (28 skipped without real-scanner opt-in; 3 skipped
+with it). Real-binary `make check` passes, including 293 tests (3 skipped).
+See [second code-fix validation](round-2s-validation.md#round-2s-v3-code-fixes-2026-11-29).
+T2-4 and T2-5 remain open; independent delta review is pending.
 
 ## T2-4: Copied file and documentation volume (open)
 

@@ -1,10 +1,63 @@
 # Round-2s template and documentation validation
 
+## Round-2s-v3 code fixes (2026-11-29)
+
+Builder: GPT-6.1-Sol (OpenAI), branch `feat/round-2s-fixes-2`, base `b331448`.
+This branch addresses second-fix items 1, 3, 4 and 5. The coordinator split
+item 2 (STD-32 wording) into another builder's branch. The template version
+here is **`round-2s-v3`**; the lock describes this branch's fixed files. The
+coordinator must refresh the lock for the combined tree after that wording
+change. Earlier evidence below is historical.
+
+Since `b331448`, only fixed target `tools/check.py` changes. Its example copy
+is byte-equal; the shared required-ignore logic in the development tool is
+byte-equal too. No executable modes, tailored starters, tool pins or
+dependencies change. The example records the new template version.
+
+The check now asks Git which parent directories are ignored. It visits every
+other directory and checks its `.gitignore`, even when that file is ignored
+or tracked. It never descends into ignored directories, including `.venv/`
+and `node_modules/`. Real-Git regressions cover tracked and untracked files,
+`*` followed by `!.env`, root-ignored and self-ignored ignore files, and
+tracked ignore files beneath ignored parents. The directory test refuses
+any attempted descent. It replaces the misleading scanned-inventory test.
+
+Real-Git comparisons cover `![/.]env`, `![.-/]env`, `!sub/[.-/]env`,
+`![[:.]env` and `![.[:foo]env`. Each exposes `.env` in Git and is refused by
+the gate. Escaped slashes outside brackets remain path separators; escaped
+slashes inside brackets remain class members. Both have real-Git fixtures.
+NUL bytes in comments or patterns are named failures, including
+in ignored nested ignore files. Assembled-gate cases require named failures
+with no traceback. Six invalid-history fixtures exercise `check()` itself
+and keep the lock unchanged. Deleting its history validation is caught by
+all six. The new ignore regressions also reject the previous implementation.
+
+Validation passes: **293 tests, OK (28 skipped)** without real-scanner opt-in;
+**293 tests, OK (3 skipped)** with the supplied binary first on PATH and set
+in `HISTORY_REAL_SCANNER`; real-binary **make check PASS**, including
+**293 tests, OK (3 skipped)**. The version lock, diff checks and example
+fixed-byte/mode comparisons pass. No `version_lock.py` production change is
+needed for item 5. Four ignore regression tests reject `b331448`; deleting
+the history validation is independently caught by the new history test.
+
+All runs use one temporary folder, `TMPDIR`, synthetic `rules = []` at mode
+0600 and isolated global/system Git config. The real binary is reused
+unchanged; no scanner command disables its Git configuration isolation.
+Negative fixtures print refusals; fake engines remain simulations.
+No real personal rules are read. Independent delta review is pending.
+T2-4, T2-5, G1 and the container approval gate stay open.
+
+NOT RUN: repeat kickoff or real consumer update; real-owner privacy or helper
+use; manual development history scan; signature re-verification; dependency
+maintenance/vulnerability scans; external links; hosted CI/security;
+case-insensitive filesystems and other platforms; containers, deployment,
+restore and publication. No dependency or product choice is added.
+
 ## Round-2s-v2 fixes (2026-11-29)
 
 Builder: GPT-6.1-Sol (OpenAI), branch `feat/round-2s-fixes`, base `5020f22`.
-The current template version is **`round-2s-v2`**. All twelve fix-brief items
-are addressed. The v1 evidence below is historical.
+The template version at this checkpoint was **`round-2s-v2`**. All twelve
+first-fix brief items were addressed. The v1 evidence below is historical.
 
 Since `5020f22`, four fixed targets change: `AGENTS.md`,
 `docs/reference/checks.md`, `standards/32-dependency-trust.md` and

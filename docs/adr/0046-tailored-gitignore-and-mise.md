@@ -49,3 +49,12 @@ starting defaults, not additional required lines. The safe example exception
 passes the negation check. The check covers every scanned `.gitignore`,
 including nested ones, and accepts `**/<name>` for a required `<name>` line.
 It remains conservative about exceptions beneath ignored parents (T2-5).
+
+## Clarification (2026-11-29, second round 2s fix)
+
+Version `round-2s-v3` checks every `.gitignore` whose parent directory Git
+does not ignore. The file may be tracked, untracked or ignored itself. Git
+decides which parent directories are ignored; the check does not descend
+into them. This replaces the scanned-file inventory boundary above. A NUL
+byte in a checked ignore file fails with its file name. Bracketed slashes
+stay inside a pattern's final path component. T2-5 remains open.

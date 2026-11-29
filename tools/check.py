@@ -22,7 +22,7 @@ REQUIRED_IGNORES = ('__pycache__/', '*.pyc', '.cache/', '.env', '.tmp/', '.tools
 
 
 def _glob_tokens(pattern):
-    """Split a Git filename glob into character matchers and star transitions."""
+    """Tokenize the final path component, keeping bracketed slashes intact."""
     classes = dict(alnum='A-Za-z0-9', alpha='A-Za-z', blank=r' \t',
                    cntrl=r'\x00-\x1f\x7f', digit='0-9', graph=r'\x21-\x7e',
                    lower='a-z', print=r'\x20-\x7e',
@@ -34,9 +34,14 @@ def _glob_tokens(pattern):
         char = pattern[i]
         if char == '\\' and i + 1 < len(pattern):
             i += 1
-            tokens.append(re.compile(re.escape(pattern[i])))
+            if pattern[i] == '/':
+                tokens = []
+            else:
+                tokens.append(re.compile(re.escape(pattern[i])))
         elif char == '*':
             tokens.append(None)
+        elif char == '/':
+            tokens = []
         elif char == '[':
             end = i + 1
             negate = end < len(pattern) and pattern[end] in '!^'
@@ -50,10 +55,8 @@ def _glob_tokens(pattern):
                 if pattern[end] == '\\' and end + 1 < len(pattern):
                     parts.append(re.escape(pattern[end + 1]))
                     end += 2
-                elif pattern.startswith('[:', end):
+                elif pattern.startswith('[:', end) and pattern.find(':]', end + 2) != -1:
                     close = pattern.find(':]', end + 2)
-                    if close == -1:
-                        break
                     kind = pattern[end + 2:close]
                     if kind not in classes:
                         raise ValueError('unsupported character class')
@@ -101,7 +104,10 @@ def _glob_matches(tokens, suffix, arbitrary_prefix=False):
 
 def _ignore_lines(path):
     # Git splits on LF only, accepts a leading BOM and removes one terminal CR.
-    lines = path.read_bytes().decode('utf-8-sig').split('\n')
+    data = path.read_bytes()
+    if b'\0' in data:
+        raise ValueError('NUL byte in ignore file')
+    lines = data.decode('utf-8-sig').split('\n')
     for number, line in enumerate(lines, 1):
         line = line.removesuffix('\r')
         while line.endswith(' '):
@@ -112,20 +118,45 @@ def _ignore_lines(path):
         yield number, line
 
 
+def _ignore_files():
+    """Find files Git reads, even ignored files; prune Git-ignored parents."""
+    directories = [ROOT]
+    while directories:
+        children = {}
+        for directory in directories:
+            path = directory / '.gitignore'
+            if not path.is_symlink() and path.is_file():
+                yield path
+            for child in directory.iterdir():
+                if child.name != '.git' and not child.is_symlink() and child.is_dir():
+                    children[child.relative_to(ROOT).as_posix()] = child
+        if not children:
+            break
+        # No trailing slash: that can make Git apply a directory's own rules
+        # to the probe (e.g. sub/.gitignore containing '*'), hiding that file.
+        result = subprocess.run(['git', 'check-ignore', '--no-index', '-z', '--stdin'],
+                                cwd=ROOT, input=('\0'.join(children) + '\0').encode(),
+                                capture_output=True)
+        if result.returncode not in (0, 1):
+            raise ValueError('cannot determine ignored directories with Git')
+        ignored = set(result.stdout.decode().split('\0'))
+        directories = [path for name, path in children.items() if name not in ignored]
+
+
 def required_ignores(files):
     root_ignore = ROOT / '.gitignore'
-    paths = sorted({p for p in files if p.name == '.gitignore'} | {root_ignore})
     errors = []
     root_lines = []
     negations = []
-    for path in paths:
-        if not path.is_file():
-            continue
+    for path in sorted(_ignore_files()):
         name = path.relative_to(ROOT).as_posix()
         try:
             lines = list(_ignore_lines(path))
         except UnicodeError:
             errors.append(f'{name}:1: invalid UTF-8 ignore file')
+            continue
+        except ValueError as error:
+            errors.append(f'{name}: {error}')
             continue
         if path == root_ignore:
             root_lines = lines
@@ -134,9 +165,8 @@ def required_ignores(files):
                 continue
             # T2-5: conservatively check protected final path components even
             # when an ignored parent would prevent Git reopening the child.
-            component = line[1:].rstrip('/').rsplit('/', 1)[-1]
             try:
-                tokens = _glob_tokens(component)
+                tokens = _glob_tokens(line[1:].rstrip('/'))
             except (ValueError, re.error):
                 errors.append(f'{name}:{number}: invalid pattern in ignore negation')
                 continue

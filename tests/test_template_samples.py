@@ -81,11 +81,18 @@ class AssemblyTests(unittest.TestCase):
                 nested = root / 'sub/.gitignore'
                 nested.parent.mkdir()
                 for pattern, expected in (('!.env', 'negation'),
+                                          ('*\n!.env', 'negation'),
+                                          ('.gitignore\n!.env', 'negation'),
+                                          ('![/.]env', 'negation'),
+                                          ('![.-/]env', 'negation'),
+                                          ('![[:.]env', 'negation'),
+                                          ('![.[:foo]env', 'negation'),
+                                          ('!.env\0x', 'NUL byte'),
                                           ('![[:digit:]z-a]env', 'invalid pattern')):
                     nested.write_text(pattern + '\n')
                     refused = samples.command(root, env, ['make', 'check'])
                     self.assertNotEqual(refused.returncode, 0)
-                    self.assertIn('FAIL: sub/.gitignore:1:', refused.stdout)
+                    self.assertIn('FAIL: sub/.gitignore:', refused.stdout)
                     self.assertIn(expected, refused.stdout)
                     self.assertNotIn('Traceback', refused.stdout + refused.stderr)
                 nested.unlink()
