@@ -33,7 +33,7 @@ boundary. No genuine patterns belong in fixtures or logs. Every real run in
 round 2i is confined to the single authorized scratch download and synthetic
 fixtures. No real-owner personal file is accessed.
 
-The [copied checks page](../../template/files/docs/reference/checks.md) explains
+The [copied scanner details](../../template/files/docs/reference/scanner-details.md) explain
 helper use, history scope, scanner setup and limitations. Both tiers keep
 Git configuration isolation enabled; commands never include
 `--trust-local-git-config`. A report is sent to stdout and captured, never a

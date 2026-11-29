@@ -182,10 +182,12 @@ per item. Keep maintenance evidence in the ADRs, not in the plan message:
   Each line names the pick, alternatives and why, with costs and exit costs.
   An obvious choice is still listed; using no library is a choice too.
 
-The user answers once: OK, or names the lines to change. Nothing is created
-before that answer. Do not commit identifying host paths or sensitive service
-addresses. The allowed recipient still has to identify the real service
-safely; if this cannot be recorded safely, resolve storage with the user.
+The user answers every open question, then confirms the plan with OK or names
+the lines to change. An OK alone never chooses the scanner route. Nothing is
+created before those answers and confirmation. Do not commit identifying
+host paths or sensitive service addresses. The allowed recipient still has
+to identify the real service safely; if this cannot be recorded safely,
+resolve storage with the user.
 
 Record the confirmed answers in `project.json` with these keys:
 
@@ -193,6 +195,11 @@ Record the confirmed answers in `project.json` with these keys:
   only after confirmation. Include `purpose`, `profile`, `forge`, `visibility`
   and `maturity: 1`. Maturity describes evidence depth; only the seven starter
   standards apply initially. Other standards need a user-accepted ADR.
+- Whenever the template source is a Git checkout, record `template_commit`
+  as its full commit ID (`git rev-parse HEAD`). Verify its manifest and
+  selected fixed files match that commit before copying. With a non-Git
+  source, omit the key and report that updates fall back to
+  [candidate comparison](UPDATING.md#1-establish-the-old-and-new-versions).
 - Record `ai_tools`, `ai_data_allowlist` and `ai_recipients`. The last maps each
   tool to an explicitly allowed provider or endpoint. An empty tool list is
   valid for human-only work. Private visibility gives no data permission.
@@ -243,6 +250,8 @@ Write these tailored files from the confirmed choices:
 
 - Write `README.md` with purpose, usage, checks and current limits.
 - Write `project.json` with the version and complete safe, confirmed answers.
+  For a Git template checkout, include `template_commit`, its full commit ID;
+  otherwise omit it and report that updates use UPDATING §1's candidate rule (b).
 - Write `docs/adr/README.md` and initial decisions for kickoff, language/tools,
   maintenance, privacy paths and review. Leave licence and security contact
   Proposed until chosen; a Proposed licence blocks publication.

@@ -24,7 +24,8 @@ pre-push hook scans what you push and then runs `make check`.
 - FAIL: the check ran and found a problem. Fix the problem and run the
   check again.
 - NOT RUN: the check did not run; never read it as a pass. The message
-  says what is missing: install the pinned scanner, point
+  says what is missing: obtain the pinned scanner with `make scanner`
+  or your chosen route, point
   `PROJECT_PRIVACY_FILE` at your rules file, or point `TMPDIR` at an
   ordinary temporary directory (see the details page), then run the
   check again.
@@ -75,15 +76,20 @@ value instead.
 ## Known limits
 
 - The pinned secret filter can miss values containing `false`, starting
-  with `true` or ending with `null`. Review every finding yourself and
-  re-check the limit on updates.
-- Archives are not unpacked, so a secret only inside a member is
-  missed; unpack and check the members, or review them by hand.
+  with `true` or ending with `null`. A passing scan never proves absence;
+  review diffs before pushing and re-check the limit on updates.
+- Small archives Git treats as text are not unpacked, so a secret only
+  inside a member is missed; unpack and check the members, or review
+  them by hand. Archives Git treats as binary retain upstream handling.
 - History patches of files named like images, fonts, documents, `.bin`
   or `.gem` are not secret-scanned. Review `git log -p --all -- <file>`
   by hand and treat any secret found there as leaked.
 - Paths matching `gitleaks.toml`, `verification-metadata.xml` or
-  `Database.refactorlog` are skipped; rename or review them by hand.
+  `Database.refactorlog` anywhere in the path are skipped by tier 1;
+  rename or review them by hand.
+- Upstream name skips include matching lock files, vendored trees and
+  environment folders. Review skipped files by hand; see
+  [the details](scanner-details.md#text-padding-and-neutral-names).
 - Git author, committer and tagger identities are not scanned; review
   them separately.
 - Empty personal rules protect no identity; run `make privacy-init`.

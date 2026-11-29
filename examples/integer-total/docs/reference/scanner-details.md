@@ -130,8 +130,7 @@ character. A path that matches is not scanned by tier 1. Rename the
 path, or review that file by hand, before you treat the check as
 covering it.
 
-If tier 1 stops with `tier 1 NOT RUN: scanner did not read the scan
-copy (check TMPDIR)`, the scanner did not read the temporary copy, so
+If tier 1 stops with `tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)`, the scanner did not read the temporary copy, so
 the check did not run. This happens when `TMPDIR` sits under a
 dependency or virtual-environment folder, such as `node_modules/` or
 `venv/lib/`. It also happens when that path contains `gitleaks.toml`,

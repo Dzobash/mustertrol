@@ -51,9 +51,13 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Fixed imports cover the existing Claude/Gemini adapters only. Other tools and
   memory opt-in need current documentation and separately reviewed adapters;
   tool files alone never enforce data permissions or command boundaries.
-- No Git tags identify template versions yet. Finding an old template commit
-  means searching Git history and checking its manifest, not resolving a
-  version tag. No real update trial has tested the guide. Licence remains
+- Template versions have been reused across commits with different fixed
+  files; the version alone cannot identify the source. No Git tags identify
+  template versions yet. New Git-based copies record `template_commit`;
+  older or non-Git copies need UPDATING §1's candidate comparisons before a
+  file can be called locally edited. Proposed for the owner, not decided:
+  bump the version on every change under `template/files/`, or tag released
+  versions. No real update trial has tested the guide. Licence remains
   Proposed, and G1 and its container approval gate remain open.
 
 Fixes need reproducing checks. Upstream workarounds require a tested ADR

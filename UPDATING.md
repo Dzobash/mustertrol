@@ -15,12 +15,54 @@ guess a missing version or answer. Ask the user to resolve missing records.
 Never read the external personal-pattern file or put personal values in a
 plan, decision record or commit.
 
-Use a local template checkout at an exact new commit. Find the exact old
-template commit whose manifest matches the recorded version. Use Git to read
-the manifests and fixed files at both commits. Record both commit IDs and
-versions in the update plan. If either revision is unavailable locally, stop
-and ask the user to supply it; do not silently download it or use a moving
-branch in place of the chosen commit.
+Use a local template source at the chosen new version. For a Git checkout,
+choose an exact new commit; a non-Git source has no commit ID to record.
+A version string can belong to several commits with different fixed files.
+Use local template Git history to choose the old commit with these rules
+before planning replacements:
+
+- **(a)** If `project.json` records `template_commit`, use that full commit ID.
+   Check that its manifest has the recorded `template_version`. A missing
+   commit or inconsistent record needs the user's help, not a guessed substitute.
+- **(b)** Otherwise, list every locally reachable commit with the recorded version.
+   Run these commands in the template checkout, replacing `COMMIT_ID` with
+   each full ID from the first command:
+
+   ```sh
+   git rev-list --all
+   git show COMMIT_ID:template/manifest.json
+   ```
+
+   Read each manifest as JSON; retain every commit whose `template_version`
+   equals the recorded value. Ignore commits with no manifest. A search only
+   for changes to the version line is insufficient: later commits can change
+   fixed files without changing that line. Complete local history is needed;
+   if it is incomplete, ask the user to supply it without silently downloading.
+   For each candidate, use its manifest and the repository's recorded answers
+   to select fixed files by the rule in §2. Validate candidate paths as in
+   §2 before reading sources or targets. Compare every selected target's
+   presence, bytes and executable mode with that candidate's source. Use a
+   union of all candidates' fixed targets to check the inventory too: an
+   existing fixed target not selected by this candidate is also a difference.
+   Use a candidate matching the complete fixed selection. Several exact
+   matches are equivalent; record which one you use.
+- **(c)** Never call a file locally edited if its bytes and executable mode match
+   the same target path in any candidate. Report it as matching that candidate,
+   even if a different candidate is chosen as the overall baseline.
+- **(d)** If no candidate matches every selected fixed file, show the user the
+   closest candidate and all differing files, including missing files and
+   mode changes, and wait. Use the fewest differing fixed targets to find
+   the closest; show ties too. Explain which differences match other
+   candidates. Do not infer local edits or choose a baseline from the version
+   alone. Continue only after the user resolves the baseline and differences.
+
+Use Git to read the old manifest and fixed files at the chosen old commit,
+and the new commit when one exists. Otherwise read the provided non-Git
+source's new manifest and files. Record the chosen old full commit ID, the
+new full commit ID when available, both versions and any missing provenance
+in the update plan. If a needed revision or source is unavailable locally,
+stop and ask the user to supply it; do not silently download it or substitute
+a moving branch.
 
 Read the new version's validation page for the list of changed fixed files
 per version and its validation limits. The existing pages are
@@ -58,7 +100,8 @@ reviewed change to this procedure; do not guess their meaning.
 
 Validate both lists before writing. Refuse escaping, symlinked or duplicate
 source or target paths. Compare each existing old fixed file's bytes and
-executable mode with its source at the old template commit. Show local edits,
+executable mode with its source at the chosen old commit. Follow §1's candidate
+rules before calling a difference a local edit. Show all differences,
 missing files and mode changes to the user before replacing them. If an old
 source cannot be found, stop; the version alone is not proof of its contents.
 An existing target for a newly selected file is a collision, not permission
@@ -72,15 +115,21 @@ retained local file rather than part of the new fixed selection.
 
 Never rewrite tailored files silently. Show each proposed change to the
 README, requirements, decisions, language checks or forge configuration and
-explain why it is needed. Show proposed `project.json` changes too. Wait for
-the user's answer before changing tailored files, replacing locally changed
+explain why it is needed. To find needed changes, compare the example's
+tailored files between the old and new template commits. With a non-Git new
+source, compare its example with the old commit's example. Search the target's
+tailored files for links to fixed files that moved or whose sections changed;
+for example, scanner setup moved from checks.md to scanner-details.md.
+These are prompts for review, not permission to copy the example's answers.
+Show proposed `project.json` changes too. Wait for the user's answer before
+changing tailored files, replacing locally changed
 fixed files or removing old files. Resolve collisions with the user first.
 
 ## 3. Copy fixed files and apply agreed changes
 
 Copy every selected new manifest entry's `source` from `template/` at the
-chosen new commit to its `target` in the target repository, byte for byte,
-preserving its executable mode. Do not copy the development root, this guide,
+chosen new commit (or provided non-Git source) to its `target` in the target
+repository, byte for byte, preserving its executable mode. Do not copy the development root, this guide,
 design material or files outside the selection. Do not tailor a fixed file.
 If the user declines a required replacement, stop the update and report it
 as incomplete; do not record the new template version as installed.
@@ -91,9 +140,14 @@ listed as changed in a validation page. Apply only the agreed removals and
 tailored changes. Preserve other project files and user decisions.
 
 Update `project.json`'s `template_version` to the new manifest's value only
-after the selected files match. Record confirmed new answers and any accepted
-decision changes. Do not treat the template owner's decisions as decisions
-for this repository.
+after the selected files match. Whenever the template source is a Git
+checkout, also record `template_commit`: the full commit ID of that checkout
+used for the copy (`git rev-parse HEAD`), matching the chosen new commit.
+Verify the manifest and selected fixed sources match that commit before
+copying. With a non-Git source, omit `template_commit` and report that the
+next update falls back to §1 rule (b), the candidate comparison.
+Record confirmed new answers and any accepted decision changes. Do not treat
+the template owner's decisions as decisions for this repository.
 
 ## 4. Check, commit and review
 
