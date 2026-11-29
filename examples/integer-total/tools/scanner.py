@@ -301,6 +301,12 @@ def _scan_copy_rel(rel, taken):
     return '/'.join(scan_parts)
 
 
+def padding_line(head):
+    """Choose one padding line without exposing the fixed-offset ISO signature."""
+    start = ISO_WINDOW - len(PADDING_LINE)
+    return ISO_PADDING_LINE if head[start:start + len(ISO_SIGNATURE)] == ISO_SIGNATURE else PADDING_LINE
+
+
 def copy_scan_files(source, files, destination):
     padded = set()
     renamed = {}
@@ -320,8 +326,7 @@ def copy_scan_files(source, files, destination):
             with dest.open('wb') as out:
                 if text:
                     padded.add(rel.as_posix())
-                    window = head[ISO_WINDOW - len(PADDING_LINE):ISO_WINDOW - len(PADDING_LINE) + len(ISO_SIGNATURE)]
-                    out.write(ISO_PADDING_LINE if window == ISO_SIGNATURE else PADDING_LINE)
+                    out.write(padding_line(head))
                 out.write(head)
                 shutil.copyfileobj(src, out)
         if scan_rel != rel.as_posix():
