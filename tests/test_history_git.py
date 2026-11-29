@@ -65,7 +65,7 @@ if sys.argv[1] == 'dir':
         if path.stat().st_mode & 0o077: sys.exit(2)
         name = path.as_posix()
         data = path.read_bytes()
-        if data.startswith((b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24', b'PK')) or data[257:262] == b'ustar': continue
+        if data.startswith((b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24', b'PK')) or data[257:262] == b'ustar' or data[32769:32774] == b'CD001': continue
         for number,line in enumerate(path.read_text().splitlines(),1):
             if enabled and 'truenas-example' in line and f'{name}:{rule}:{number}' not in ignored and ('gitleaks:allow' not in line or '--ignore-gitleaks-allow' in sys.argv):
                 reports.append(dict(RuleID=rule,File=name,StartLine=number))
