@@ -1,6 +1,7 @@
 """PRIV-001: scan only message bodies in private scratch files, never Git identities."""
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -178,12 +179,10 @@ def translated_ignores(root, destination, index):
     for entry in content.splitlines():
         fields = entry.strip().split(':')
         if (len(fields) == 3 and fields[0].replace('\\','/') in aliases
-                and fields[2].isascii() and fields[2].isdigit() and int(fields[2]) >= 1):
+                and re.fullmatch(r'[1-9][0-9]*', fields[2])):
             fields[2] = str(int(fields[2])+1)
             for name in aliases[fields[0].replace('\\','/')]:
                 translated.append(':'.join([name,*fields[1:]]))
-        else:
-            translated.append(entry)
     fd = os.open(destination, os.O_CREAT|os.O_EXCL|os.O_WRONLY, 0o600)
     with os.fdopen(fd,'w') as stream:
         stream.write('\n'.join(translated)+'\n')
