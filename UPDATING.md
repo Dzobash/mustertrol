@@ -60,9 +60,11 @@ history to choose the old commit with these rules before planning replacements:
 - **(d)** If no candidate matches every selected fixed file, show the user the
    closest candidate and all differing files, including missing files and
    mode changes, and wait. Use the fewest differing fixed targets to find
-   the closest; show ties too. Explain which differences match other
-   candidates. Do not infer local edits or choose a baseline from the version
-   alone. Continue only after the user resolves the baseline and differences.
+   the closest; show ties too. Group candidates with identical selected fixed
+   trees (target paths, bytes and executable modes). Show one line per group,
+   with its commit IDs and differing files. Explain which differences match
+   other candidates. Do not infer local edits or choose a baseline from the
+   version alone. Continue only after the user resolves the baseline and differences.
 
 Use Git to read the old manifest and fixed files at the chosen old commit,
 and the new commit when one exists. Otherwise read the provided non-Git
@@ -105,7 +107,9 @@ and the **new manifest** with the confirmed answers for the update. Use the
 [same selection rule as creation](KICKOFF.md#4-copy-the-tested-files-and-write-the-project-specific-parts):
 select every entry without a `when`, plus each entry whose
 `ai_tools_contains` value appears in `ai_tools`. Unknown conditions need a
-reviewed change to this procedure; do not guess their meaning.
+reviewed change to this procedure; do not guess their meaning. Compare the
+new manifest's `tailored_files` with the old fixed targets to identify files
+that moved to user ownership.
 
 Validate both lists before writing. Refuse escaping, symlinked or duplicate
 source or target paths. Compare each existing old fixed file's bytes and
@@ -120,7 +124,8 @@ to overwrite a tailored or user-owned file.
 Show the planned additions, replacements and mode changes. Read modes with
 `git ls-tree`, not `git show`. Separately list every fixed target selected
 before that the new manifest no longer selects, including conditional files
-deselected by changed answers. Remove those files only with the user's
+deselected by changed answers, but exclude every target in the new manifest's
+`tailored_files`. Remove the remaining dropped files only with the user's
 explicit OK. If the user keeps one, record it as a retained local file rather
 than part of the new fixed selection.
 

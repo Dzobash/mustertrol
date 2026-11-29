@@ -24,7 +24,7 @@ def samples():
                   dependency_updates='not-applicable', scheduled_scan='none',
                   pipeline_location='this-repository', licence='Proposed',
                   visual_identity='later', tier2_path='external user-managed path',
-                  tool_pins={}, open_adrs=['licence', 'security-contact'])
+                  security_contact={'status': 'Proposed'}, open_adrs=['licence', 'security-contact'])
     return [
         ('local-private-runtime', dict(common, profile='software', produces_runtime=True,
             logging_applicability='required', purpose='A tiny program that logs a decision')),
@@ -56,7 +56,7 @@ def selection(manifest, answers, template=TEMPLATE):
     for entry in manifest['files']:
         source = template / safe_relative(entry['source'])
         target = safe_relative(entry['target'])
-        if source.is_symlink() or any(p.is_symlink() for p in source.parents) or not source.is_file():
+        if source.is_symlink() or any(p.is_symlink() for p in source.parents if p == template or p.is_relative_to(template)) or not source.is_file():
             raise ValueError('manifest source must be a regular fixed file')
         if not source.resolve().is_relative_to((template / 'files').resolve()):
             raise ValueError('manifest source escaped fixed tree')
@@ -78,7 +78,7 @@ def selection(manifest, answers, template=TEMPLATE):
         target = Path(name).name
         if target not in manifest['tailored_files'] or target in targets:
             raise ValueError('starter must remain a tailored file')
-        if source.is_symlink() or any(p.is_symlink() for p in source.parents) or not source.is_file():
+        if source.is_symlink() or any(p.is_symlink() for p in source.parents if p == template or p.is_relative_to(template)) or not source.is_file():
             raise ValueError('tailored starter must be a regular file')
     if actual != sources | tailored_starters:
         raise ValueError('fixed tree and manifest inventory differ')

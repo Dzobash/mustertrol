@@ -87,6 +87,19 @@ records the suite, real-scanner gate and fixed-file inventory.
 | T2-2 | `.gitignore` is tailored; the gate requires all six lines and refuses later negations of them |
 | T2-3 | Missing dependencies fail as NOT RUN unless the user accepts an ADR; install help distinguishes project-local approval from user-run system installs |
 
+## Round 2s fix follow-up: round-2s-v2
+
+Version `round-2s-v2` fixes the review gaps in nested ignore checks, Git line
+parsing, version-lock starter coverage/history and D3 regression coverage.
+Since `5020f22`, fixed targets `AGENTS.md`, `docs/reference/checks.md`,
+`standards/32-dependency-trust.md` and `tools/check.py` change; no modes change.
+The tailored `.gitignore` starter adds safe env defaults. Install-route,
+update, licence and pin-source wording is aligned. The suite passes 290 tests
+(28 skipped without the real scanner; 3 skipped with it). The real-scanner
+`make check` also passes 290 tests (3 skipped).
+See [fix validation](round-2s-validation.md#round-2s-v2-fixes-2026-11-29).
+T2-4 and T2-5 remain open; delta review is pending.
+
 ## T2-4: Copied file and documentation volume (open)
 
 The volume remains an open usability concern. Shortening the logging summary

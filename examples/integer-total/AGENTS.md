@@ -109,8 +109,10 @@ scans as NOT RUN. Recheck on updates and the chosen schedule. See
 [STD-32](standards/32-dependency-trust.md). Missing tools fail as NOT RUN;
 relax only through a user-accepted ADR. Explain purpose, pin and maintenance
 result, offer 2–3 install routes with exact commands and recommend one.
-Project-local installs need the user's OK and ignored paths. System-wide
-installs are user-run only; STD-32's never-list still applies.
+Project-local installs need the user's OK and ignored paths. Agents never run
+`sudo`, `apt` or global installs; offer those only as user-run commands after
+the maintenance check. Never offer STD-32's never-list routes, including
+`curl | sh` or unpinned `latest`, to anyone.
 Risky actions use one audited entry point; never type container commands.
 `container_engine` records a choice, not an installed capability. This v1
 contains no container runner module; any later runner needs separate review.

@@ -29,9 +29,11 @@ verification method and maintainers if visible. Recheck on updates and the chose
 
 ## Never
 
-No `curl | sh`, unpinned `latest`, global or sudo host installs, archived or
-deprecated projects, npm install scripts enabled by default, obscure or
-typosquat-looking packages. Archived or deprecated is automatic rejection.
+Never offer `curl | sh`, unpinned `latest`, archived or deprecated projects,
+npm install scripts enabled by default, or obscure or typosquat-looking packages
+to anyone. Archived or deprecated is automatic rejection. Agents never run
+global or sudo host installs. Offer `sudo`, `apt` or global installs only as
+user-run commands after the maintenance check.
 
 ## Judgement scaled to risk
 

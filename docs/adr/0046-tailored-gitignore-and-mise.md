@@ -41,3 +41,11 @@ project rules.
 The manifest selection changes with this version, so `template_version`
 changes ([ADR 0045](0045-template-version-scheme.md)). The example keeps
 tailored copies that pass the same checks. Tool copies stay byte-equal.
+
+## Clarification (2026-11-29, round 2s fixes)
+
+The starter also ignores `.env.*` and permits `!.env.example`. These are safe
+starting defaults, not additional required lines. The safe example exception
+passes the negation check. The check covers every scanned `.gitignore`,
+including nested ones, and accepts `**/<name>` for a required `<name>` line.
+It remains conservative about exceptions beneath ignored parents (T2-5).

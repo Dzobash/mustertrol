@@ -1,11 +1,50 @@
 # Round-2s template and documentation validation
 
+## Round-2s-v2 fixes (2026-11-29)
+
+Builder: GPT-6.1-Sol (OpenAI), branch `feat/round-2s-fixes`, base `5020f22`.
+The current template version is **`round-2s-v2`**. All twelve fix-brief items
+are addressed. The v1 evidence below is historical.
+
+Since `5020f22`, four fixed targets change: `AGENTS.md`,
+`docs/reference/checks.md`, `standards/32-dependency-trust.md` and
+`tools/check.py`. No executable modes change. The tailored `.gitignore`
+starter adds `.env.*` and `!.env.example`; neither is a required line.
+`mise.toml` and the scanner pin are unchanged. The example's tailored check
+now reads pins from `mise.toml`; its duplicate JSON pin list is removed.
+Copied checks.md is 101 lines; copied AGENTS.md is 129 lines.
+
+Validation passes: **290 tests, OK (28 skipped)** without the real-scanner
+opt-in; **290 tests, OK (3 skipped)** with the supplied binary first on PATH
+and set in `HISTORY_REAL_SCANNER`; real-scanner **make check PASS**, including
+**290 tests, OK (3 skipped)**. The lock, diff checks and example fixed-byte/mode
+comparisons pass. Negative fixtures print refusals; fake engines are simulations.
+
+Five selected ignore regressions reject the pre-fix implementation. Real Git
+comparisons cover the reported parser cases. Assembled gates reject nested
+ignore exceptions and malformed negations with file/line and no traceback.
+D3 rejects both nested-emission and flat-guard-removal mutations. Lock tests
+cover starter edits, reused names and symlinks. Its history is seeded with
+all thirteen earlier names in local manifest history. Both the lock and sample
+assembler limit symlink checks to `template/`.
+
+All runs use one temporary folder, blank synthetic `rules = []` at mode 0600,
+`TMPDIR`, isolated global/system Git config and the unchanged real binary.
+No real personal rules are read. No new dependency or product choice is added.
+Independent delta reviews are pending. T2-4, T2-5, G1 and the container gate
+stay open. NOT RUN: repeat kickoff/real consumer update, real-owner privacy or
+helper use, manual development history scan, signature re-verification,
+dependency maintenance/vulnerability scans, external links, hosted CI/security,
+cross-platform checks, containers, deployment, restore and publication.
+
+## Round-2s-v1 evidence (historical)
+
 Date: 2026-11-29. Part A/C builder: GPT-6.1-Sol (OpenAI).
 Part B builder: Grok 4.7 (xAI). Branch: `feat/round-2s-template`.
 Part C starts at coordinator merge `575152e`, combining `ba66d84` (A) and
 `eb67436` (B). The template version is **`round-2s-v1`**.
 
-## Scope and decisions
+### Scope and decisions
 
 Part A adds the development-only version lock and its mutation tests,
 permits extra catalogue activations while retaining the seven starters,
@@ -34,7 +73,7 @@ Its guard tests cover bytes, executable bit, source/target, conditions,
 additions/removals, tailored selection, mismatched versions and update refusal.
 The lock and its tool are development-only, never copied.
 
-## Changed fixed files
+### Changed fixed files
 
 Computed with `git diff --stat <base> HEAD -- template/files/` at merge
 `575152e` and checked against the final part C tree, which changes no fixed
@@ -63,7 +102,7 @@ ignore rules, and add required lines named by the gate. Do not replace or
 delete them as dropped fixed files. The example retains tailored copies.
 The fixed scanner version and hashes stay in `tools/scanner-pin.json`.
 
-## Executed checks
+### Executed checks
 
 The final part C tree runs `python3 -m unittest discover -s tests` twice:
 
@@ -93,7 +132,7 @@ required-ignore logic in all three `check.py` copies is byte-equal.
 Copied `AGENTS.md` is **127 lines**, below 150. Changed local links and their
 heading targets are checked offline; no external URL is contacted.
 
-## Remaining limits and NOT RUN
+### Remaining limits and NOT RUN
 
 [Known issues](known-issues.md) closes template F1–F4, D1–D5, T2-2 and T2-3.
 T2-4 (volume) stays open. The conservative ignore-negation check also remains:

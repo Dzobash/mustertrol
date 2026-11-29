@@ -29,12 +29,12 @@
   "licence": "Proposed",
   "visual_identity": "later",
   "tier2_path": "external user-managed path",
-  "tool_pins": {
-    "python": "3.14"
-  },
   "open_adrs": [
     "licence",
     "security-contact"
   ],
-  "template_version": "round-2s-v1"
+  "template_version": "round-2s-v2",
+  "security_contact": {
+    "status": "Proposed"
+  }
 }

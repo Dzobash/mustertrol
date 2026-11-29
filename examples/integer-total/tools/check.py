@@ -24,7 +24,6 @@ REQUIRED_IGNORES = ('__pycache__/', '*.pyc', '.cache/', '.env', '.tmp/', '.tools
 
 def _glob_tokens(pattern):
     """Split a Git filename glob into character matchers and star transitions."""
-    import fnmatch
     classes = dict(alnum='A-Za-z0-9', alpha='A-Za-z', blank=r' \t',
                    cntrl=r'\x00-\x1f\x7f', digit='0-9', graph=r'\x21-\x7e',
                    lower='a-z', print=r'\x20-\x7e',
@@ -41,38 +40,34 @@ def _glob_tokens(pattern):
             tokens.append(None)
         elif char == '[':
             end = i + 1
-            if end < len(pattern) and pattern[end] in '!^':
+            negate = end < len(pattern) and pattern[end] in '!^'
+            if negate:
                 end += 1
+            parts = []
             if end < len(pattern) and pattern[end] == ']':
+                parts.append(r'\]')
                 end += 1
-            while end < len(pattern):
-                if pattern.startswith('[:', end):
+            while end < len(pattern) and pattern[end] != ']':
+                if pattern[end] == '\\' and end + 1 < len(pattern):
+                    parts.append(re.escape(pattern[end + 1]))
+                    end += 2
+                elif pattern.startswith('[:', end):
                     close = pattern.find(':]', end + 2)
                     if close == -1:
                         break
+                    kind = pattern[end + 2:close]
+                    if kind not in classes:
+                        raise ValueError('unsupported character class')
+                    parts.append(classes[kind])
                     end = close + 2
-                elif pattern[end] == ']':
-                    break
                 else:
+                    # Unescaped hyphens retain their range meaning.
+                    parts.append('-' if pattern[end] == '-' else re.escape(pattern[end]))
                     end += 1
-            if end == len(pattern):
-                end = -1
-            if end == -1:
+            if end == len(pattern) or pattern[end] != ']':
                 tokens.append(re.compile(r'\['))
             else:
-                character_class = pattern[i:end + 1]
-                if character_class.startswith('[^'):
-                    character_class = '[!' + character_class[2:]
-                if '[:' in character_class:
-                    for kind, value in classes.items():
-                        character_class = character_class.replace('[:' + kind + ':]', value)
-                    if '[:' in character_class:
-                        raise ValueError('.gitignore: unsupported negation character class')
-                    if character_class.startswith('[!'):
-                        character_class = '[^' + character_class[2:]
-                    tokens.append(re.compile(character_class))
-                else:
-                    tokens.append(re.compile(fnmatch.translate(character_class)))
+                tokens.append(re.compile('[' + ('^' if negate else '') + ''.join(parts) + ']'))
                 i = end
         elif char == '?':
             tokens.append(re.compile(r'[\s\S]'))
@@ -105,29 +100,62 @@ def _glob_matches(tokens, suffix, arbitrary_prefix=False):
     return len(tokens) in states
 
 
-def required_ignores():
-    path = ROOT / '.gitignore'
-    lines = path.read_text().splitlines() if path.is_file() else []
+def _ignore_lines(path):
+    # Git splits on LF only, accepts a leading BOM and removes one terminal CR.
+    lines = path.read_bytes().decode('utf-8-sig').split('\n')
+    for number, line in enumerate(lines, 1):
+        line = line.removesuffix('\r')
+        while line.endswith(' '):
+            before = line[:-1]
+            if (len(before) - len(before.rstrip('\\'))) % 2:
+                break
+            line = before
+        yield number, line
+
+
+def required_ignores(files):
+    root_ignore = ROOT / '.gitignore'
+    paths = sorted({p for p in files if p.name == '.gitignore'} | {root_ignore})
     errors = []
+    root_lines = []
+    negations = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        name = path.relative_to(ROOT).as_posix()
+        try:
+            lines = list(_ignore_lines(path))
+        except UnicodeError:
+            errors.append(f'{name}:1: invalid UTF-8 ignore file')
+            continue
+        if path == root_ignore:
+            root_lines = lines
+        for number, line in lines:
+            if not line.startswith('!'):
+                continue
+            # T2-5: conservatively check protected final path components even
+            # when an ignored parent would prevent Git reopening the child.
+            component = line[1:].rstrip('/').rsplit('/', 1)[-1]
+            try:
+                tokens = _glob_tokens(component)
+            except (ValueError, re.error):
+                errors.append(f'{name}:{number}: invalid pattern in ignore negation')
+                continue
+            negations.append((path, name, number, tokens))
     for required in REQUIRED_IGNORES:
-        positions = [i for i, line in enumerate(lines) if line == required]
+        positions = [number for number, line in root_lines
+                     if line in (required, '**/' + required)]
         if not positions:
             errors.append('.gitignore: missing required line: ' + required)
             continue
-        for line in lines[max(positions) + 1:]:
-            if not line.startswith('!'):
+        for path, name, number, tokens in negations:
+            if path == root_ignore and number <= max(positions):
                 continue
-            pattern = line[1:].rstrip()
-            # A child cannot be re-included until its ignored parent is open.
-            # Check negations of the protected names themselves at any depth.
-            component = pattern.rstrip('/').rsplit('/', 1)[-1]
-            tokens = _glob_tokens(component)
             matches = (_glob_matches(tokens, '.pyc', arbitrary_prefix=True)
                        if required == '*.pyc' else
                        _glob_matches(tokens, required.rstrip('/')))
             if matches:
-                errors.append('.gitignore: later negation can re-include required line: ' + required)
-                break
+                errors.append(f'{name}:{number}: negation can re-include required line: ' + required)
     if errors:
         raise ValueError('\n'.join(errors))
     print('PASS: required .gitignore lines and negations')
@@ -190,7 +218,7 @@ def main():
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
     if config.get("visibility") not in {"public", "private"}:
         raise ValueError("visibility must be answered")
-    required_ignores()
+    required_ignores(files)
     structure(files)
     instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)

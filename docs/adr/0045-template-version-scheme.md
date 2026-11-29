@@ -32,3 +32,13 @@ Updaters see a new `template_version` for each fixed-file change. Tags are
 not a substitute for `template_commit`. Copies that lack `template_commit`
 still use [ADR 0044](0044-reviewed-template-updates.md)'s candidate-commit
 rule. The lock is not copied into new repositories.
+
+## Clarification (2026-11-29, round 2s fixes)
+
+Version `round-2s-v2` also locks the bytes and executable bits of the tailored
+starter sources, `template/files/.gitignore` and `template/files/mise.toml`.
+The lock's `history` list includes earlier version names from manifest Git
+history. `--update` refuses a previously used name; an unchanged current lock
+may be checked or written again. Symlink checks stop at `template/`, allowing
+a checkout beneath symlinked host folders while refusing symlinks inside the
+template tree. The lock and its history remain development-only.

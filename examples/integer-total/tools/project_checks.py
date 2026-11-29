@@ -1,12 +1,12 @@
 """Runtime release-line check, syntax and standard-library tests; no installs."""
-import json
+import tomllib
 import platform
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-expected = json.loads((ROOT / "project.json").read_text())["tool_pins"]["python"]
+expected = tomllib.loads((ROOT / "mise.toml").read_text())["tools"]["python"]
 if platform.python_implementation() != "CPython" or ".".join(platform.python_version_tuple()[:2]) != expected:
     print("NOT RUN: example requires the recorded CPython 3.14 release line")
     sys.exit(1)

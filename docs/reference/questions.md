@@ -99,8 +99,9 @@ missing, why it is needed, the pinned version and the maintenance-check
 result. Offer two or three install routes with exact commands and one
 recommendation. After the user says OK, the AI may install inside the project
 folder, for example a `.venv/` or `node_modules/`, which `.gitignore` ignores.
-The user alone runs system-wide installs (`sudo`, `apt`, global installs,
-`curl | sh`). STD-32's never-list still applies. See
+Agents never run `sudo`, `apt` or global installs. Offer these only as user-run
+commands after the maintenance check. Never offer STD-32's never-list routes,
+including `curl | sh` or unpinned `latest`, to anyone. See
 [ADR 0047](../adr/0047-missing-dependency-install-help.md).
 
 Version 1 supplies one built-in route for `task_runner` and `hook`: make, and

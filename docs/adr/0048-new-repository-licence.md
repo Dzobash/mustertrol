@@ -20,7 +20,7 @@ Suggest a reply within a week, best effort; the user chooses the reply time.
 Say that only the latest release receives fixes. On GitHub, the issue form
 may link security reports to the private form.
 
-## Rejected options
+## Alternatives
 
 Apache-2.0, another licence the user names, or not yet. Not yet blocks
 publication. Choosing a licence or a contact without asking is rejected.

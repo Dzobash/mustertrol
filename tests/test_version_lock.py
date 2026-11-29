@@ -17,14 +17,16 @@ class VersionLockTests(unittest.TestCase):
     def fixture(self, root):
         (root / 'template/files').mkdir(parents=True)
         (root / 'template/files/tool').write_bytes(b'synthetic\n')
+        (root / 'template/files/.gitignore').write_text('.env\n')
+        (root / 'template/files/mise.toml').write_text('[tools]\n')
         data = dict(template_version='v1', files=[dict(source='files/tool', target='tool',
-                    when=dict(ai_tools_contains='example-tool'))], tailored_files=['project.json'])
+                    when=dict(ai_tools_contains='example-tool'))], tailored_files=['project.json', '.gitignore', 'mise.toml'])
         (root / 'template/manifest.json').write_text(json.dumps(data))
         version_lock.update(root)
         return data
 
     def test_all_content_and_selection_changes_require_new_version(self):
-        for kind in ('bytes', 'execute', 'source', 'target', 'condition', 'tailored', 'added', 'removed'):
+        for kind in ('bytes', 'execute', 'source', 'target', 'condition', 'tailored', 'added', 'removed', 'ignore-starter', 'pin-starter'):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 data = self.fixture(root)
@@ -45,8 +47,11 @@ class VersionLockTests(unittest.TestCase):
                     data['tailored_files'].append('README.md')
                 elif kind == 'added':
                     data['files'].append(dict(source='files/tool', target='another'))
-                else:
+                elif kind == 'removed':
                     data['files'].clear()
+                else:
+                    name = '.gitignore' if kind == 'ignore-starter' else 'mise.toml'
+                    (root / 'template/files' / name).write_text('changed\n')
                 manifest = root / 'template/manifest.json'
                 manifest.write_text(json.dumps(data))
                 locked = (root / 'template/version-lock.json').read_bytes()
@@ -90,3 +95,51 @@ class VersionLockTests(unittest.TestCase):
                     (root / 'template/files/link').symlink_to('tool')
                 with self.assertRaisesRegex(ValueError, 'regular file'):
                     version_lock.snapshot(root)
+
+    def test_old_version_names_cannot_be_reused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = self.fixture(root)
+            for version in ('v2', 'v3'):
+                data['template_version'] = version
+                (root / 'template/manifest.json').write_text(json.dumps(data))
+                version_lock.update(root)
+            locked = (root / 'template/version-lock.json').read_bytes()
+            for version in ('v1', 'v2'):
+                data['template_version'] = version
+                (root / 'template/manifest.json').write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, 'already used'):
+                    version_lock.update(root)
+                self.assertEqual((root / 'template/version-lock.json').read_bytes(), locked)
+
+    def test_repository_history_includes_earlier_names(self):
+        locked = json.loads((version_lock.ROOT / 'template/version-lock.json').read_text())
+        for version in ('round-2r-v1', 'round-2s-v1'):
+            self.assertIn(version, locked['history'])
+
+    def test_symlinked_checkout_parent_is_allowed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / 'real/repo'
+            root.mkdir(parents=True)
+            self.fixture(root)
+            (base / 'linked').symlink_to('real', target_is_directory=True)
+            version_lock.check(base / 'linked/repo')
+
+    def test_starter_symlinks_and_template_symlinks_refuse(self):
+        for name in ('.gitignore', 'mise.toml'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.fixture(root)
+                source = root / 'template/files' / name
+                source.unlink()
+                source.symlink_to('tool')
+                with self.assertRaisesRegex(ValueError, 'regular file'):
+                    version_lock.snapshot(root)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.fixture(root)
+            (root / 'template').rename(root / 'other')
+            (root / 'template').symlink_to('other', target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, 'regular file'):
+                version_lock.snapshot(root)

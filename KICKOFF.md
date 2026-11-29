@@ -86,8 +86,10 @@ contact, release verification method and visible maintainers. Reject archived
 or deprecated projects. Discuss other flags with the user and record their
 decision. Age alone does not decide. Repeat this check on updates and the
 chosen scan schedule; scan transitive dependency lockfiles too. Missing scans
-are NOT RUN. Project-local installs need the user's OK; agents never install
-system-wide packages. Follow STD-32's never-list.
+are NOT RUN. Project-local installs need the user's OK. Agents never run
+`sudo`, `apt` or global installs; offer those only as user-run commands after
+the maintenance check. Never offer STD-32's never-list routes, including
+`curl | sh` or unpinned `latest`, to anyone.
 
 ### Let the user choose how to obtain the scanner
 
@@ -174,12 +176,12 @@ per item. Keep maintenance evidence in the ADRs, not in the plan message:
   - Honest results: an unavailable check is NOT RUN, never passed.
   - Task runner: make provides the one check command.
   - Git hooks: plain hooks run the gate and check commit subjects.
-  - Pin file: tailored `mise.toml` records the project's chosen tool pins;
-    the fixed scanner pin stays in `tools/scanner-pin.json`.
   - Secret scanner: pinned Betterleaks checks with upstream secret rules.
   The fixed standards and tools are shown, not asked. Project pins and other
-  tailored choices still need confirmation. The user can change a standard or
-  tool later with a decision record; explain the consequences first.
+  tailored choices still need confirmation. Tailor `mise.toml` for the project's
+  chosen tool pins; it is outside the fixed list. The fixed scanner pin stays in
+  `tools/scanner-pin.json`. The user can change a standard or tool later with a
+  decision record; explain the consequences first.
 - **What the AI would pick itself.** List every choice the AI would otherwise
   make without asking: language and release line, every library (logging,
   tests, formatting, web and any other), documentation form and folder layout.
@@ -188,7 +190,7 @@ per item. Keep maintenance evidence in the ADRs, not in the plan message:
 
 ### Choose the new project's licence and private security contact
 
-Ask both questions; keep them Proposed until the user chooses. Recommend:
+Ask both questions; keep them Proposed until the user chooses. Recommend option 1:
 
 1. **MIT and a tailored `SECURITY.md`.** Simple reuse terms, no service fee;
    keeping copyright/licence notices costs little. Later relicensing needs
@@ -242,7 +244,11 @@ Record the confirmed answers in `project.json` with these keys:
   `container_engine` choice and `container_runner: false`; no runner module ships.
 - Record `tool_memory`, `tier3_files`, `tier3_adr`, the task runner, hook,
   pin-file and scanner choices, dependency updates, scan schedule, pipeline
-  location, licence status, visual identity timing and open ADRs.
+  location, licence status, visual identity timing and open ADRs. Set `pin_file`
+  to `mise.toml`; do not duplicate its pins in `project.json`. Record
+  `security_contact` with the chosen status, private reporting route, reply
+  target and supported-release policy. Keep identifying contact details in
+  the user-approved `SECURITY.md`; never record a private personal address.
 
 The privacy checks have three parts: secrets, personal identifiers, and
 infrastructure details. The latter two are called **tiers 2 and 3** in the
@@ -313,13 +319,14 @@ Write these tailored files from the confirmed choices:
   these controls as not applicable and write no forge files. Private projects
   must not write to public transparency logs.
 
-Keep the fixed scanner pin unchanged. Put other language/linter/test pins in
-`project.json` under `tool_pins`, tailored `mise.toml` and the relevant native
-lockfiles. Make the tailored check verify those versions before running them. Changing fixed
-checks or the scanner pin needs a separate reviewed change. Language runtimes
-are pinned by their release line (or a stated minimum); dependencies keep exact
-pins and lockfiles. No fixed stacks,
-forge files, Copier or consumer container module belong to version 1.
+Keep the fixed scanner pin unchanged. Tailored `mise.toml` is authoritative
+for other tool pins; `project.json` only points to it through `pin_file`.
+Keep dependency pins in the relevant native lockfiles. Make the tailored check
+read the tool pins from `mise.toml` and verify them before running tools.
+Changing fixed checks or the scanner pin needs a separate reviewed change.
+Language runtimes are pinned by their release line (or a stated minimum);
+dependencies keep exact pins and lockfiles. No fixed stacks, forge files,
+Copier or consumer container module belong to version 1.
 A recorded engine choice grants no capability. Any future container use needs
 one reviewed entry point; agents never type container commands. Configuration
 files alone do not prove enforcement.
@@ -333,9 +340,9 @@ commands, setup/maintenance cost and exit cost; recommend one. Do not invent
 maintenance evidence or relax the check without a user-accepted ADR.
 The AI may run a project-local install only after the user's OK, inside an
 ignored path such as `.venv/` or `node_modules/`. Check the tailored `.gitignore`
-first. Anything system-wide, including `sudo`, `apt` or global installation,
-is user-run only. STD-32's never-list still applies, including no `curl | sh`;
-permission to install never overrides a prohibited route.
+first. Agents never run `sudo`, `apt` or global installs; offer those only as
+user-run commands after the maintenance check. Never offer STD-32's never-list
+routes, including `curl | sh` or unpinned `latest`, to anyone.
 
 Initialize Git and the chosen task branch in the new repository. Run
 `make check`; a missing external personal-pattern file must stop it. Ask the

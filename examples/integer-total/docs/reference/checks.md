@@ -5,6 +5,8 @@ Git 2.36+, make and the exact scanner in `tools/scanner-pin.json` are
 required. The gate never downloads. Formatting, links, instruction drift,
 privacy, Conventional Commit history, standards and tailored
 `tools/project_checks.py` checks run in order.
+The gate requires six root ignore rules and checks all scanned `.gitignore`
+files for negations; it may refuse harmless exceptions under ignored parents (T2-5).
 
 The privacy check runs a secret scan with the pinned upstream secret
 rules (tier 1), a personal scan with only your own rules (tier 2)

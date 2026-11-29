@@ -77,6 +77,18 @@ class AssemblyTests(unittest.TestCase):
                 root = base / name
                 env = dict(os.environ, PATH=str(fake) + os.pathsep + os.environ['PATH'],
                            PROJECT_PRIVACY_FILE=str(base / (name + '-patterns.txt')))
+                # Nested ignore exceptions must block the assembled gate too.
+                nested = root / 'sub/.gitignore'
+                nested.parent.mkdir()
+                for pattern, expected in (('!.env', 'negation'),
+                                          ('![[:digit:]z-a]env', 'invalid pattern')):
+                    nested.write_text(pattern + '\n')
+                    refused = samples.command(root, env, ['make', 'check'])
+                    self.assertNotEqual(refused.returncode, 0)
+                    self.assertIn('FAIL: sub/.gitignore:1:', refused.stdout)
+                    self.assertIn(expected, refused.stdout)
+                    self.assertNotIn('Traceback', refused.stdout + refused.stderr)
+                nested.unlink()
                 # Meaningful project checks and scanner failures remain blocking.
                 (root / 'docs/requirements.md').write_text('# Requirements\n\nMissing ID.\n')
                 self.assertNotEqual(samples.command(root, env, ['make', 'check']).returncode, 0)
@@ -160,12 +172,25 @@ class AssemblyTests(unittest.TestCase):
                 'reason': 'no-work',
             })
             self.assertTrue(all(not isinstance(value, (dict, list)) for value in record.values()))
-            nested = {
-                'Body': 'Work skipped',
-                'SeverityText': 'INFO',
-                'Attributes': {'decision': 'skip', 'reason': 'no-work'},
-            }
-            self.assertTrue(any(isinstance(value, dict) for value in nested.values()))
-            self.assertNotEqual(record, nested)
-            for name in ('Body', 'SeverityText', 'Attributes'):
-                self.assertNotIn(name, record)
+            env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+            check = [sys.executable, 'tools/project_checks.py']
+            result = samples.command(root, env, check)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            # Mutate the actual emitted program, then exercise its assembled gate.
+            (root / 'sample.py').write_text(
+                'import json\nprint(json.dumps(' + repr({
+                    'Body': 'Work skipped', 'SeverityText': 'INFO',
+                    'Attributes': {'decision': 'skip', 'reason': 'no-work'},
+                }) + '))\n')
+            result = samples.command(root, env, check)
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_selection_allows_symlinked_checkout_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            template = base / 'real/repo/template'
+            shutil.copytree(samples.TEMPLATE, template)
+            (base / 'linked').symlink_to('real', target_is_directory=True)
+            manifest = json.loads((template / 'manifest.json').read_text())
+            selected = samples.selection(manifest, samples.samples()[0][1], base / 'linked/repo/template')
+            self.assertTrue(selected)

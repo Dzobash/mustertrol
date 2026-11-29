@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -78,13 +79,15 @@ class ExampleTests(unittest.TestCase):
             repo = Path(scratch)
             (repo / 'tools').mkdir()
             shutil.copy2(EXAMPLE / 'tools/project_checks.py', repo / 'tools/project_checks.py')
-            (repo / 'project.json').write_text('{"tool_pins":{"python":"0.0.0"}}')
+            (repo / 'mise.toml').write_text('[tools]\npython = "0.0.0"\n')
+            # A stale duplicate must not override mise.toml.
+            (repo / 'project.json').write_text('{"tool_pins":{"python":"3.14"}}')
             result = subprocess.run([sys.executable, 'tools/project_checks.py'], cwd=repo, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('NOT RUN', result.stdout)
 
     def test_runtime_release_line_accepts_patches_and_refuses_other_lines(self):
-        pins = json.loads((EXAMPLE / 'project.json').read_text())['tool_pins']
+        pins = tomllib.loads((EXAMPLE / 'mise.toml').read_text())['tools']
         self.assertEqual(pins['python'], '3.14')
         for implementation, version, accepted in (
                 ('CPython', ('3', '14', '0'), True),
