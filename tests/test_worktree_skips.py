@@ -182,8 +182,11 @@ class SkipRouteTests(unittest.TestCase):
     # (config/betterleaks.toml) and the archive route that names archives by
     # base name only (sources/file.go with mholt/archives).
 
+    # DATA.BIN and Photo.PNG pin case-folding. secret.mz and secret.s2 pin
+    # those two archive suffixes. Dropping .lower() or either suffix fails this.
     CLASS_A_NAMES = ('data.bin', 'icon.svg', 'notes.zip', 'notes.gz',
-                     'notes.tar.md', 'photo.png')
+                     'notes.tar.md', 'photo.png', 'DATA.BIN', 'Photo.PNG',
+                     'secret.mz', 'secret.s2')
 
     def test_type_names_are_scanned_in_both_tiers_at_real_paths(self):
         for name in self.CLASS_A_NAMES:
