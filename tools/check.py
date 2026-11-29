@@ -52,19 +52,22 @@ def _glob_tokens(pattern):
                 parts.append(r'\]')
                 end += 1
             while end < len(pattern) and pattern[end] != ']':
+                close = pattern.find(']', end + 2)
                 if pattern[end] == '\\' and end + 1 < len(pattern):
                     parts.append(re.escape(pattern[end + 1]))
                     end += 2
-                elif pattern.startswith('[:', end) and pattern.find(':]', end + 2) != -1:
-                    close = pattern.find(':]', end + 2)
-                    kind = pattern[end + 2:close]
+                elif pattern.startswith('[:', end) and close != -1 and pattern[close - 1] == ':':
+                    kind = pattern[end + 2:close - 1]
                     if kind not in classes:
                         raise ValueError('unsupported character class')
                     parts.append(classes[kind])
-                    end = close + 2
+                    end = close + 1
                 else:
-                    # Unescaped hyphens retain their range meaning.
-                    parts.append('-' if pattern[end] == '-' else re.escape(pattern[end]))
+                    # Keep ranges, but escape literal hyphens so Python does
+                    # not interpret '--' as future set-difference syntax.
+                    is_range = (pattern[end] == '-' and parts and parts[-1] != '-'
+                                and pattern[end + 1:end + 2] != ']')
+                    parts.append('-' if is_range else re.escape(pattern[end]))
                     end += 1
             if end == len(pattern) or pattern[end] != ']':
                 tokens.append(re.compile(r'\['))
@@ -119,37 +122,56 @@ def _ignore_lines(path):
 
 
 def _ignore_files():
-    """Find files Git reads, even ignored files; prune Git-ignored parents."""
-    directories = [ROOT]
-    while directories:
-        children = {}
-        for directory in directories:
-            path = directory / '.gitignore'
-            if not path.is_symlink() and path.is_file():
-                yield path
-            for child in directory.iterdir():
-                if child.name != '.git' and not child.is_symlink() and child.is_dir():
-                    children[child.relative_to(ROOT).as_posix()] = child
-        if not children:
-            break
-        # No trailing slash: that can make Git apply a directory's own rules
-        # to the probe (e.g. sub/.gitignore containing '*'), hiding that file.
-        result = subprocess.run(['git', 'check-ignore', '--no-index', '-z', '--stdin'],
-                                cwd=ROOT, input=('\0'.join(children) + '\0').encode(),
-                                capture_output=True)
-        if result.returncode not in (0, 1):
-            raise ValueError('cannot determine ignored directories with Git')
-        ignored = set(result.stdout.decode().split('\0'))
-        directories = [path for name, path in children.items() if name not in ignored]
+    """Read repository ignore files, pruning ignored parents and nested repos."""
+    # A fresh Git directory has no local info/exclude or checkout config.
+    # Keep the real worktree so Git evaluates its .gitignore files in place.
+    with tempfile.TemporaryDirectory(prefix='ignore-probe-') as scratch:
+        result = subprocess.run(['git', 'init', '--bare', '--template=', '-b', 'ignore-probe', scratch],
+                                cwd=ROOT, capture_output=True)
+        if result.returncode:
+            raise ValueError('cannot initialize Git ignore probe')
+        git = ['git', '-c', 'core.excludesFile=', '--git-dir=' + scratch,
+               '--work-tree=' + str(ROOT)]
+        directories = [ROOT]
+        while directories:
+            children = {}
+            for directory in directories:
+                path = directory / '.gitignore'
+                if not path.is_symlink() and path.is_file():
+                    yield path
+                for child in directory.iterdir():
+                    if child.name == '.git' or child.is_symlink() or not child.is_dir():
+                        continue
+                    marker = child / '.git'
+                    if marker.exists():
+                        nested = subprocess.run(git + ['rev-parse', '--resolve-git-dir', str(marker)],
+                                                cwd=ROOT, capture_output=True)
+                        if nested.returncode == 0:
+                            continue
+                    # './' prevents leading ':' from being a pathspec.
+                    children['./' + child.relative_to(ROOT).as_posix()] = child
+            if not children:
+                break
+            # No trailing slash: that can make Git apply a directory's own
+            # rules (e.g. '*') to the probe, hiding its .gitignore file.
+            result = subprocess.run(git + ['check-ignore', '--no-index', '-z', '--stdin'],
+                                    cwd=ROOT, input=('\0'.join(children) + '\0').encode(),
+                                    capture_output=True)
+            if result.returncode not in (0, 1):
+                raise ValueError('cannot determine ignored directories with Git')
+            ignored = set(result.stdout.decode().split('\0'))
+            directories = [path for name, path in children.items() if name not in ignored]
 
 
-def required_ignores(files):
+def required_ignores():
     root_ignore = ROOT / '.gitignore'
     errors = []
     root_lines = []
     negations = []
     for path in sorted(_ignore_files()):
         name = path.relative_to(ROOT).as_posix()
+        if path == root_ignore:
+            root_lines = None  # Do not call unreadable root rules "missing".
         try:
             lines = list(_ignore_lines(path))
         except UnicodeError:
@@ -171,7 +193,7 @@ def required_ignores(files):
                 errors.append(f'{name}:{number}: invalid pattern in ignore negation')
                 continue
             negations.append((path, name, number, tokens))
-    for required in REQUIRED_IGNORES:
+    for required in (REQUIRED_IGNORES if root_lines is not None else ()):
         positions = [number for number, line in root_lines
                      if line in (required, '**/' + required)]
         if not positions:
@@ -244,7 +266,7 @@ def main():
     config = json.loads((ROOT / "project.json").read_text())
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
-    required_ignores(files)
+    required_ignores()
     structure(files)
     instruction_check(ROOT, files)
     scan(ROOT, pattern_path(), files, config)

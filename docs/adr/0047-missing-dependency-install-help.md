@@ -31,3 +31,11 @@ system-wide installs exceeds the project folder and STD-32.
 Kickoff and the update guide keep NOT RUN for anything unavailable.
 Project-local installs wait for an explicit OK. A future relaxation is a new
 accepted ADR, with scope and a way back.
+
+## Dated note: 2026-11-29
+
+Round 2s changed two parts of the decision wording in place. It clarified
+that agents never run host or global installs and may offer them only as
+user-run commands after the maintenance check. It also clarified that
+STD-32's never-list routes must never be used, run or offered to anyone.
+This note records both wording changes; it adds no new install permission.
