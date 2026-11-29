@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,8 @@ class AssemblyTests(unittest.TestCase):
                 self.assertFalse((root / 'tools/container_runner.py').exists())
                 self.assertFalse((root / 'design').exists())
                 self.assertFalse((root / 'containers').exists())
+                for starter in ('.gitignore', 'mise.toml'):
+                    self.assertEqual((root / starter).read_bytes(), (samples.TEMPLATE / 'files' / starter).read_bytes())
 
     def test_manifest_refuses_escapes_duplicates_and_unknown_conditions_before_writes(self):
         manifest = json.loads((samples.TEMPLATE / 'manifest.json').read_text())
@@ -117,3 +120,20 @@ class AssemblyTests(unittest.TestCase):
         changed['standards'][0]['evidence'] = 'Invented evidence'
         with self.assertRaises(ValueError):
             render(changed)
+
+    def test_tailored_starters_are_validated_before_writes(self):
+        manifest = json.loads((samples.TEMPLATE / 'manifest.json').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            template = base / 'template'
+            shutil.copytree(samples.TEMPLATE, template)
+            source = template / 'files/mise.toml'
+            source.unlink()
+            source.symlink_to('.gitignore')
+            with self.assertRaisesRegex(ValueError, 'tailored starter must be a regular file'):
+                samples.selection(manifest, samples.samples()[0][1], template)
+            source.unlink()
+            source.write_text('[tools]\n')
+            manifest['tailored_files'].remove('mise.toml')
+            with self.assertRaisesRegex(ValueError, 'starter must remain a tailored file'):
+                samples.selection(manifest, samples.samples()[0][1], template)

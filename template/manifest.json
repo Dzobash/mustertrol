@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "template_version": "round-2r-v1",
+  "template_version": "round-2s-v1",
   "platforms": {
     "tested": [
       "linux"
@@ -64,10 +64,6 @@
       "target": ".githooks/pre-push"
     },
     {
-      "source": "files/.gitignore",
-      "target": ".gitignore"
-    },
-    {
       "source": "files/AGENTS.md",
       "target": "AGENTS.md"
     },
@@ -104,10 +100,6 @@
     {
       "source": "files/docs/reference/standards.md",
       "target": "docs/reference/standards.md"
-    },
-    {
-      "source": "files/mise.toml",
-      "target": "mise.toml"
     },
     {
       "source": "files/tools/check.py",
@@ -204,7 +196,11 @@
     "docs/adr/README.md",
     "docs/adr/0001-kickoff.md",
     "docs/requirements.md",
-    "tools/project_checks.py"
+    "tools/project_checks.py",
+    ".gitignore",
+    "mise.toml",
+    "LICENSE",
+    "SECURITY.md"
   ],
   "forged_files": "Tailor CI and native security only if a forge is selected; no fixed forge files or stacks.",
   "answer_effects": {

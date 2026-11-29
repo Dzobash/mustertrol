@@ -1,10 +1,15 @@
 import copy
 import json
 import sys
+import tempfile
+import shutil
+import runpy
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import catalogue
 from catalogue import render, ROOT
 
 
@@ -15,12 +20,35 @@ class CatalogueTests(unittest.TestCase):
     def test_generated_overview_matches(self):
         self.assertEqual(render(self.data), (ROOT / "PLAYBOOK.md").read_text())
 
-    def test_seven_starters_cannot_be_silently_changed(self):
-        for identity, status in (("STD-01", "available"), ("STD-02", "active")):
-            changed = copy.deepcopy(self.data)
-            next(e for e in changed["standards"] if e["id"] == identity)["starter_status"] = status
-            with self.assertRaises(ValueError):
-                render(changed)
+    def test_starter_removal_refuses_and_eighth_activation_passes(self):
+        for consumer in (False, True):
+            with self.subTest(consumer=consumer), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                shutil.copytree(ROOT / 'standards', root / 'standards')
+                if consumer:
+                    data = json.loads((ROOT / 'template/files/standards.json').read_text())
+                    extra = copy.deepcopy(next(e for e in self.data['standards'] if e['id'] == 'STD-02'))
+                    extra['starter_status'] = 'active'
+                    data['available'] = [e for e in data['available'] if e['id'] != 'STD-02']
+                    data['standards'].append(extra)
+                    functions = runpy.run_path(str(ROOT / 'template/files/tools/catalogue.py'))
+                    check = functions['render']
+                    check.__globals__['ROOT'] = root
+                else:
+                    data = copy.deepcopy(self.data)
+                    extra = next(e for e in data['standards'] if e['id'] == 'STD-02')
+                    extra['starter_status'] = 'active'
+                    check = render
+                path = root / extra['path']
+                path.write_text(path.read_text().replace('Starter status: **available**.', 'Starter status: **active**.'))
+                with patch.object(catalogue, 'ROOT', root):
+                    self.assertIn('STD-02', check(data))
+                    first = data['standards'][0]
+                    first['starter_status'] = 'available'
+                    path = root / first['path']
+                    path.write_text(path.read_text().replace('Starter status: **active**.', 'Starter status: **available**.'))
+                    with self.assertRaisesRegex(ValueError, 'must stay active'):
+                        check(data)
 
     def test_standard_cannot_be_lost_or_duplicated(self):
         lost = copy.deepcopy(self.data)

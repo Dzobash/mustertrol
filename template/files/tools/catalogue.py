@@ -37,8 +37,8 @@ def render(data):
             if f"## {section}" not in body:
                 raise ValueError("standard section missing: " + entry["id"])
         lines.append(f"- [{entry['id']}: {entry['title']}](../../{entry['path']})")
-    if active != {"STD-01", "STD-03", "STD-15", "STD-28", "STD-32", "STD-33", "STD-34"}:
-        raise ValueError("exactly the seven owner-confirmed starter standards must be active")
+    if not {"STD-01", "STD-03", "STD-15", "STD-28", "STD-32", "STD-33", "STD-34"}.issubset(active):
+        raise ValueError("the seven owner-confirmed starter standards must stay active")
     available = data["available"]
     identities = [entry["id"] for entry in available]
     if len(identities) != len(set(identities)) or set(identities) & seen or set(identities) | seen != {f"STD-{i:02}" for i in range(1, 35)}:

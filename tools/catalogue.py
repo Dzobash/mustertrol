@@ -39,8 +39,8 @@ def render(data):
         lines.extend([f"## [{entry['id']}: {entry['title']}]({entry['path']})", "", f"Starter status: **{entry['starter_status']}**.", "", f"Activation level: **{entry['level']}**.", "", entry["level_1"], "", entry["later"], "", "**Evidence:** " + entry["evidence"], ""])
     if not {f"STD-{i:02}" for i in range(1, 32)}.issubset(seen):
         raise ValueError("catalogue must preserve the 26 owner standards and 5 process/module standards; additions are allowed")
-    if active != {"STD-01", "STD-03", "STD-15", "STD-28", "STD-32", "STD-33", "STD-34"}:
-        raise ValueError("exactly the seven owner-confirmed starter standards must be active")
+    if not {"STD-01", "STD-03", "STD-15", "STD-28", "STD-32", "STD-33", "STD-34"}.issubset(active):
+        raise ValueError("the seven owner-confirmed starter standards must stay active")
     return "\n".join(lines)
 
 

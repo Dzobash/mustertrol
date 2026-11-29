@@ -33,6 +33,17 @@ class ExampleTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'], cwd=EXAMPLE, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_tailored_pins_and_ignores_are_not_fixed(self):
+        manifest = json.loads((ROOT / 'template/manifest.json').read_text())
+        fixed = {entry['target'] for entry in manifest['files']}
+        for name in ('.gitignore', 'mise.toml'):
+            self.assertNotIn(name, fixed)
+            self.assertIn(name, manifest['tailored_files'])
+            self.assertTrue((EXAMPLE / name).is_file())
+        self.assertIn('python = "3.14"', (EXAMPLE / 'mise.toml').read_text())
+        self.assertNotIn('tools/version_lock.py', fixed)
+        self.assertNotIn('template/version-lock.json', fixed)
+
     def test_copied_example_gate_reaches_unavailable_scanner(self):
         with tempfile.TemporaryDirectory() as scratch:
             base = Path(scratch)
@@ -45,6 +56,7 @@ class ExampleTests(unittest.TestCase):
             for name in ('git', 'make', 'python3'):
                 (toolbox / name).symlink_to(shutil.which(name))
             env = dict(PATH=str(toolbox), LANG='C.UTF-8', PYTHONDONTWRITEBYTECODE='1',
+                       TMPDIR=tempfile.gettempdir(),
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
                        PROJECT_PRIVACY_FILE=str(base / 'synthetic-patterns.txt'))
             subprocess.run(['git', 'init', '-b', 'example-task'], cwd=repo, env=env, check=True, capture_output=True)

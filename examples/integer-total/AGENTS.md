@@ -53,26 +53,10 @@ list remaining gaps before publication.
 
 ## Structured logging (STD-01)
 
-Wherever the repository produces something that runs, set up structured
-logging for its chosen language: OpenTelemetry conventions, fixed messages,
-values as named attributes, decisions with their reason, records to stdout,
-backend-neutral. Each record is flat: time, level, a short fixed message, then named attributes
-at the top level. Use dotted names and OpenTelemetry semantic-convention names
-where one exists; errors use `error.type` and `exception.message`. No nested
-`Resource` or `Attributes` objects. Terminal output shows level and message,
-then the attributes as `name=value`; it may omit the time for display. JSON is
-one object with the same keys, values and types, including time, for files,
-collectors and other machine readers. Quote and escape values as needed to
-keep one record per line. No language, library or backend is mandated.
-
-```text
-terminal   INFO muted component=mixer control=slider2 app.id=browser
-JSON       {"time":"2026-09-30T13:45:56.412+02:00","level":"info","msg":"muted","component":"mixer","control":"slider2","app.id":"browser"}
-```
-
-Keep an attribute reference and test representative records.
-Any repository with nothing that runs records **not applicable**, regardless
-of profile; do not require runtime logging for documents. See [STD-01](standards/01-structured-logging.md).
+For output that runs, use flat structured records on stdout, fixed messages,
+named attributes and decision reasons. Document attributes and test records.
+Follow [STD-01](standards/01-structured-logging.md) for the full format.
+If nothing runs, record logging as not applicable, for any profile.
 
 ## Decisions and review
 
@@ -86,9 +70,11 @@ Every change needs independent review of an exact commit. Follow
 Use another allowed provider when available; otherwise use a fresh session
 without prior chat and record this weaker route. Independent reviewers never
 see each other's findings. Record reviewer, provider, SHA, findings and
-executed/unrun checks. A fix is a new commit and needs a new review.
-Every AI commit names its model in a `Co-Authored-By:` trailer; the contributor
-remains responsible. Attribution checking is advisory, not author detection.
+executed/unrun checks. Amend only a local commit neither pushed nor reviewed.
+After review or push, a fix is a new commit and needs a new review.
+Every AI commit names its model, not the tool, in its last trailer. Replace
+these placeholders: `Co-Authored-By: <model name> <address>`.
+The contributor remains responsible; attribution is advisory, not detection.
 
 ## Privacy and AI data
 
@@ -120,7 +106,11 @@ findings and responses, security contact, release verification and visible
 maintainers. Reject archived/deprecated projects; discuss other flags with the
 user in an ADR. No fixed age threshold. Scan transitives and report missing
 scans as NOT RUN. Recheck on updates and the chosen schedule. See
-[STD-32](standards/32-dependency-trust.md). No agent host package installs.
+[STD-32](standards/32-dependency-trust.md). Missing tools fail as NOT RUN;
+relax only through a user-accepted ADR. Explain purpose, pin and maintenance
+result, offer 2–3 install routes with exact commands and recommend one.
+Project-local installs need the user's OK and ignored paths. System-wide
+installs are user-run only; STD-32's never-list still applies.
 Risky actions use one audited entry point; never type container commands.
 `container_engine` records a choice, not an installed capability. This v1
 contains no container runner module; any later runner needs separate review.

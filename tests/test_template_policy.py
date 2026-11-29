@@ -73,3 +73,15 @@ class TemplatePolicyTests(unittest.TestCase):
         self.assertLess(len(text.splitlines()), 150)
         self.assertIn('including under full auto', text)
         self.assertNotIn('never Docker', text)
+
+    def test_review_and_logging_rules_have_one_clear_contract(self):
+        fixed = path.parents[1]
+        agents = ' '.join((fixed / 'AGENTS.md').read_text().split())
+        self.assertIn('Amend only a local commit neither pushed nor reviewed.', agents)
+        self.assertIn('After review or push, a fix is a new commit and needs a new review.', agents)
+        self.assertIn('Co-Authored-By: <model name> <address>', agents)
+        self.assertIn('for the full format.', agents)
+        self.assertNotIn('terminal   INFO', (fixed / 'AGENTS.md').read_text())
+        standard = (fixed / 'standards/01-structured-logging.md').read_text()
+        self.assertIn('Each record is flat:', standard)
+        self.assertIn('terminal   INFO', standard)

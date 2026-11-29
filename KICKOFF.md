@@ -11,7 +11,8 @@ These are the **fixed files**. The AI writes the **tailored files** for the
 user's project, such as its README, requirements, decisions and language checks.
 Copy only what the manifest selects. Never copy this development checkout's
 AGENTS.md, decisions, container runner, audit records or `design/` material.
-This checkout has no release or chosen licence; it is not authorized for publication.
+Mustertrol itself is MIT-licensed (ADR 0015). Publication still needs the
+owner's authorization. Each new project chooses its own licence and security contact.
 
 ## 1. Understand what the user wants
 
@@ -84,8 +85,9 @@ successors. Record open OSV/CVE security findings and responses, the security
 contact, release verification method and visible maintainers. Reject archived
 or deprecated projects. Discuss other flags with the user and record their
 decision. Age alone does not decide. Repeat this check on updates and the
-chosen scan schedule; scan transitive dependency lockfiles too. Agents never
-install host packages. Missing scans are NOT RUN.
+chosen scan schedule; scan transitive dependency lockfiles too. Missing scans
+are NOT RUN. Project-local installs need the user's OK; agents never install
+system-wide packages. Follow STD-32's never-list.
 
 ### Let the user choose how to obtain the scanner
 
@@ -172,15 +174,43 @@ per item. Keep maintenance evidence in the ADRs, not in the plan message:
   - Honest results: an unavailable check is NOT RUN, never passed.
   - Task runner: make provides the one check command.
   - Git hooks: plain hooks run the gate and check commit subjects.
-  - Pin file: `mise.toml` records the built-in tool pins.
+  - Pin file: tailored `mise.toml` records the project's chosen tool pins;
+    the fixed scanner pin stays in `tools/scanner-pin.json`.
   - Secret scanner: pinned Betterleaks checks with upstream secret rules.
-  These are shown, not asked. The user can change one later with a decision
-  record; explain the consequences before changing a fixed file.
+  The fixed standards and tools are shown, not asked. Project pins and other
+  tailored choices still need confirmation. The user can change a standard or
+  tool later with a decision record; explain the consequences first.
 - **What the AI would pick itself.** List every choice the AI would otherwise
   make without asking: language and release line, every library (logging,
   tests, formatting, web and any other), documentation form and folder layout.
   Each line names the pick, alternatives and why, with costs and exit costs.
   An obvious choice is still listed; using no library is a choice too.
+
+### Choose the new project's licence and private security contact
+
+Ask both questions; keep them Proposed until the user chooses. Recommend:
+
+1. **MIT and a tailored `SECURITY.md`.** Simple reuse terms, no service fee;
+   keeping copyright/licence notices costs little. Later relicensing needs
+   rights to every contribution, so switching can be costly.
+2. **Apache-2.0 and a tailored `SECURITY.md`.** Explicit patent terms with more
+   notice obligations; no service fee. Later relicensing has the same rights
+   cost. Explain whether the project's needs justify the extra text.
+3. **Another licence, or not yet.** Compare the chosen terms, maintenance and
+   exit costs with the user. An undecided licence blocks publication.
+
+For each licence choice, propose private security reports, never public issues.
+On GitHub, recommend private vulnerability reporting at
+`https://github.com/<owner>/<repo>/security/advisories/new`; the user must turn
+it on in the repository's settings. An issue form may direct security reports
+there. For another forge, read its current private-reporting documentation;
+with no forge, ask the user to name a private contact. Never invent an address.
+Ask for a reply target; suggest "within a week, best effort". Recommend that
+only the latest release receives fixes. Record these choices and their limits
+in an ADR, then write the selected licence and tailored security page.
+Include licence and security-contact status in **Your answers**, the intended
+file list and the initial ADR list. Mustertrol's own licence does not choose
+one for the new project.
 
 The user answers every open question, then confirms the plan with OK or names
 the lines to change. An OK alone never chooses the scanner route. Nothing is
@@ -248,6 +278,13 @@ reviewed adapter change. Do not edit personal or global tool instructions.
 
 Write these tailored files from the confirmed choices:
 
+- Start `.gitignore` from `template/files/.gitignore`, then add the project's
+  own ignored paths such as `.venv/`, `node_modules/`, `target/` or `dist/`.
+  It is tailored, not a fixed copy. Keep the six required lines; `make check`
+  names every missing line or later negation that can re-include it.
+- Write `mise.toml` with the project's chosen tool pins, starting from
+  `template/files/mise.toml`. It is tailored, not a fixed copy. Keep the scanner
+  version and archive hashes in the unchanged `tools/scanner-pin.json`.
 - Write `README.md` with purpose, usage, checks and current limits.
 - Write `project.json` with the version and complete safe, confirmed answers.
   For a Git template checkout, include `template_commit`, its full commit ID;
@@ -255,11 +292,15 @@ Write these tailored files from the confirmed choices:
 - Write `docs/adr/README.md` and initial decisions for kickoff, language/tools,
   maintenance, privacy paths and review. Leave licence and security contact
   Proposed until chosen; a Proposed licence blocks publication.
+- Write `LICENSE` and `SECURITY.md` only from the user's chosen licence and
+  private reporting route, reply target and supported-release policy. Otherwise
+  leave the choices Proposed and report the publication block.
 - Write `docs/requirements.md` with stable IDs, initial obligations and a glossary.
 - Write `tools/project_checks.py` to run the selected language's linter and tests,
   or meaningful content checks. The fixed gate invokes it. Add dependency/lock
   scanning where applicable, test representative logging, and name manual limits.
-  Missing tools must fail as NOT RUN. Do not weaken checks to fit the environment.
+  Missing tools must fail as NOT RUN. Relax this only through an ADR the user
+  accepts; the AI never weakens checks on its own.
 - If a forge was selected, write its CI and security configuration from current
   official docs. Record the actual version, plan and visibility, enabled and
   unavailable features and reasons in an ADR. Use available native security
@@ -269,8 +310,8 @@ Write these tailored files from the confirmed choices:
   must not write to public transparency logs.
 
 Keep the fixed scanner pin unchanged. Put other language/linter/test pins in
-`project.json` under `tool_pins` and the relevant native lockfiles. Make the
-tailored check verify those versions before running them. Changing fixed
+`project.json` under `tool_pins`, tailored `mise.toml` and the relevant native
+lockfiles. Make the tailored check verify those versions before running them. Changing fixed
 checks or the scanner pin needs a separate reviewed change. Language runtimes
 are pinned by their release line (or a stated minimum); dependencies keep exact
 pins and lockfiles. No fixed stacks,
@@ -280,6 +321,17 @@ one reviewed entry point; agents never type container commands. Configuration
 files alone do not prove enforcement.
 
 ## 5. Run the first check, set up hooks and report
+
+When a dependency or tool is missing, keep the check failing as NOT RUN.
+Explain what is missing, why it is needed, its pinned version and the result
+of its maintenance check. Offer two or three installation routes with exact
+commands, setup/maintenance cost and exit cost; recommend one. Do not invent
+maintenance evidence or relax the check without a user-accepted ADR.
+The AI may run a project-local install only after the user's OK, inside an
+ignored path such as `.venv/` or `node_modules/`. Check the tailored `.gitignore`
+first. Anything system-wide, including `sudo`, `apt` or global installation,
+is user-run only. STD-32's never-list still applies, including no `curl | sh`;
+permission to install never overrides a prohibited route.
 
 Initialize Git and the chosen task branch in the new repository. Run
 `make check`; a missing external personal-pattern file must stop it. Ask the

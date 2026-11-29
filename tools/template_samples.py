@@ -71,7 +71,16 @@ def selection(manifest, answers, template=TEMPLATE):
             selected.append((source, target))
     actual = {p.relative_to(template).as_posix() for p in (template / 'files').rglob('*')
               if p.is_file() and '__pycache__' not in p.parts}
-    if actual != sources:
+    # These are starter references for user-owned files, never fixed copies.
+    tailored_starters = {'files/.gitignore', 'files/mise.toml'}
+    for name in tailored_starters:
+        source = template / name
+        target = Path(name).name
+        if target not in manifest['tailored_files'] or target in targets:
+            raise ValueError('starter must remain a tailored file')
+        if source.is_symlink() or any(p.is_symlink() for p in source.parents) or not source.is_file():
+            raise ValueError('tailored starter must be a regular file')
+    if actual != sources | tailored_starters:
         raise ValueError('fixed tree and manifest inventory differ')
     for name in manifest['tailored_files']:
         if safe_relative(name).as_posix() in targets:
@@ -93,6 +102,8 @@ def assemble(destination, supplied, manifest=None):
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
+    for name in ('.gitignore', 'mise.toml'):
+        shutil.copy2(TEMPLATE / 'files' / name, destination / name)
     (destination / 'project.json').write_text(json.dumps(answers, indent=2) + '\n')
     (destination / 'README.md').write_text('# Sample reference\n\nSynthetic assembly fixture, not an example repository or language stack.\n')
     (destination / 'docs/adr/README.md').write_text('# Decisions\n\n[Kickoff](0001-kickoff.md). Licence and security contact remain Proposed.\n')
@@ -158,7 +169,8 @@ def run_sample(base, name, answers, extra_path=None):
     check_plan_rule(repo)
     patterns = base / (name + '-patterns.txt')
     env = dict(PATH=(str(extra_path) + os.pathsep if extra_path else '') + os.environ.get('PATH', ''),
-               LANG='C.UTF-8', PROJECT_PRIVACY_FILE=str(patterns),
+               LANG='C.UTF-8', TMPDIR=os.environ['TMPDIR'] if 'TMPDIR' in os.environ else tempfile.gettempdir(),
+               PROJECT_PRIVACY_FILE=str(patterns),
                GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
                PYTHONDONTWRITEBYTECODE='1')
     init = command(repo, env, ['git', 'init', '-b', 'sample-task'])
