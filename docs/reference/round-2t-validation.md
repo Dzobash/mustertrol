@@ -1,6 +1,6 @@
 # Round 2t validation: photo and document metadata
 
-Date: 2026-11-29. Version: `round-2t-v1`. Builder: GPT-6.1-Sol.
+Date: 2026-11-29. Version: `round-2t-v2` (first built as `round-2t-v1`). Builder: GPT-6.1-Sol.
 Base: coordinator merge `8fea5f0` of parts A, B1, B2 and D.
 
 ## Scope and regression evidence
@@ -25,11 +25,11 @@ No document/image production interaction bug caused those three failures.
 Wiring the full inventory exposed two separate production detection bugs:
 SVG searched for any quoted tag in source, and PDF searched for any quoted
 header literal. New regressions failed before the fixes. SVG now recognizes
-an XML root (after the prolog). Round-2t-v1's PDF heuristic recognized a
-starting header or a complete header line within 1024 bytes. It still
-misclassified Markdown containing a `%PDF-` line; the round-2t-fix document
-work narrows recognition to an actual starting header or a supported filename
-hint, retaining prefixed PDF support for those filenames.
+an XML root (after the prolog). Round-2t-v1's PDF heuristic recognized a starting header or a complete header line
+within 1024 bytes, and Markdown quoting a `%PDF-` line was misclassified. The current
+`_is_pdf` accepts a starting `%PDF-`, or a `%PDF-n.n` marker within the first 1024
+bytes plus indirect-object syntax (`n n obj`) anywhere. This keeps support for PDFs
+with a few leading bytes. Plain text quoting a version marker is not a PDF.
 Content recognition also takes precedence over another module's extension
 hint, so an OOXML document named `.png` is checked as a document. Its
 regression failed before the shared dispatch fix. No inventory is excluded.
@@ -123,6 +123,21 @@ template version **`round-2t-v2`**, lock refreshed. `python3 -m unittest discove
 PASS. Module sizes: `metadata_images.py` 1,184 -> 621 lines, `metadata_documents.py`
 1,332 -> 981, `strip_metadata.py` 188 -> 281. Independent Opus/Neon delta review follows
 this exact commit.
+
+## Round-2t fix 2: gate and docs (builder S)
+
+Pre-push checks only blobs of commits not yet on any remote (`git rev-list <tips>
+--not --remotes`); with no known remote it checks every pushed commit. An old dirty blob
+already on a remote no longer blocks new branches. The hook sets
+`MUSTERTROL_PRE_PUSH=1` for its `make check`, which then skips the index blobs only
+(worktree files, secret and privacy checks are unchanged), so unrelated staged files do
+not fail a push. A dirty pushed blob prints "this file is dirty in an unpushed commit:
+clean it, `git add`, and amend or add a commit before pushing"; the strip line is
+shown only when the worktree copy is still dirty. Fix lines follow a small table
+(GIF: remove the comment in your editor; SVG: export as plain SVG; Markdown/text never
+get a strip line). `history_scan.py` is unchanged.
+
+Counts from the combined tree: to be filled in after the merge (not yet measured).
 
 ## Limits and NOT RUN
 

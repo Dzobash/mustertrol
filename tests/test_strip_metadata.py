@@ -335,6 +335,53 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
         self.assertFalse((self.repo / 'check-ran').exists())
 
+    def test_new_branch_skips_blobs_already_on_a_remote_ref(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('update-ref', 'refs/remotes/origin/main', dirty)
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.assertEqual(self.check(updates=[(pushed, '0' * 40)]), '')
+        self.git('update-ref', '-d', 'refs/remotes/origin/main')
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, '0' * 40)])
+
+    def test_pushed_blob_fix_lines(self):
+        data = synthetic_png(True)
+        self.image.write_bytes(synthetic_png())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(ValueError):
+            sm.report([('picture.png', data, 'pushed blob')], [], self.repo)
+        self.assertIn('dirty in an unpushed commit', out.getvalue())
+        self.assertNotIn('strip-metadata', out.getvalue())  # worktree copy is clean
+        self.image.write_bytes(data)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(ValueError):
+            sm.report([('picture.png', data, 'pushed blob')], [], self.repo)
+        self.assertIn('strip-metadata', out.getvalue())
+
+    def test_fix_line_table(self):
+        self.assertEqual(sm.fix_line('a.gif', b'GIF89a', [('fail', 'comment', 'GIF comment')]),
+                         'Fix: remove the comment in your editor')
+        self.assertEqual(sm.fix_line('a.svg', b'<svg/>', [('fail', 'author', 'SVG x')]),
+                         'Fix: export as plain SVG')
+        for name in ('a.md', 'a.txt'):
+            self.assertNotIn('strip', sm.fix_line(name, b'text', [('fail', 'author', 'x')]))
+
+    def test_pre_push_make_skips_unrelated_index_blobs(self):
+        self.git('add', 'picture.png')
+        self.image.write_bytes(synthetic_png())
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            sm.check(self.repo, [], {}, index=True)
+        with patch.dict(os.environ, MUSTERTROL_PRE_PUSH='1'):
+            sm.check(self.repo, [], {}, index=True)
+        for prefix in ('template/files/', 'examples/integer-total/'):
+            hook = (ROOT / prefix / '.githooks/pre-push').read_text()
+            self.assertIn('MUSTERTROL_PRE_PUSH=1 make check', hook)
+
     def test_merge_resolution_added_blob_is_checked(self):
         self.image.unlink()
         remote = self.git('rev-parse', 'HEAD').stdout.strip()

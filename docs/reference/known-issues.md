@@ -126,31 +126,36 @@ global or sudo host installs. The combined tree is `round-2s-v4`. See
 [ADR 0049](../adr/0049-photo-and-document-metadata.md) adds photo/document
 metadata checks and approved cleanup, with exact-path ADR exemptions. See
 [validation](round-2t-validation.md) and [user help](../../template/files/docs/reference/checks.md#photo-and-document-metadata).
-Worktree and index metadata are checked; pre-push adds changed blobs in its
-history scopes. Visible document text, plain ZIP contents, SVG data-URI images,
-video/audio and historical metadata outside those scopes remain unchecked.
-Old binary Office formats fail as unsupported. PDF cleanup needs an accepted
-library decision; export a clean copy from your PDF program. History cleanup
-needs owner approval. Unsupported photos fail with a conversion remedy.
-T2-4 and T2-5 remain open. For interrupted helper saves, see
-[personal rules](../../template/files/docs/reference/personal-rules.md).
+Worktree and index metadata are checked; pre-push adds changed blobs of commits
+not yet on any remote. Limits:
 
-Low findings from both round-2t reviews (kept together; cross-builder fixes
-still need combined validation and delta review):
+- Visible document text, plain ZIP contents, SVG data-URI images and video/audio
+  are not checked.
+- Metadata already in history on a remote is not checked; cleaning it needs an
+  owner-approved history rewrite.
+- Old binary Office formats and unsupported photos fail; convert them first.
+- PDF cleanup is not offered; export a clean copy from your PDF program.
+- Non-standard PDF Info keys are dropped by cleanup but not documented in output.
+- Inline images in PDFs are not checked; scanned-image streams in PDFs give a WARN.
+- T2-4 and T2-5 remain open. For interrupted helper saves, see
+  [personal rules](../../template/files/docs/reference/personal-rules.md).
 
-- Duplicate ZIP entries and ZIP expansion memory/time costs remain open.
+Low findings from both round-2t reviews and both delta reviews, in one list:
+
+- Duplicate ZIP entries and ZIP expansion memory/time costs; very large
+  `document.xml` parts.
 - Clean ASCII PDFs can fail the generic text-formatting check.
-- Plain ZIP members and SVG data-URI images are unchecked; embedded Office
-  packages and JPEG post-end-marker data are covered by the required G/N fixes.
-- Unlisted EXIF tags move to segment-level findings in N; large SVG limits
-  remain, while the partial UTF-8 sniff issue is in N's required work.
-- Malformed-XML tracebacks and Markdown `%PDF-` misclassification are in G's
-  required fixes; PDF cleanup's hidden export remedy is fixed in S.
-- Overbroad `.personal-rules-*` leftover removal is in N's required fixes.
-- Backup chmod ordering and the ADR status regex matching any line remain open.
 - Document part names and PDF Info-key names can appear in the place field.
+- `#xx` name escapes, comments in PDF dictionaries, the `/T` search window and
+  a `/T(` flood that is slow.
+- Inflate end-of-stream, predictor and ratio edge cases, including predictor
+  object streams; stream keyword boundaries.
+- XMP prefix variants, strict OOXML namespaces, PNG `caBX` (C2PA) chunks.
+- Orientation-only Exif extra bytes; GIF trailing bytes.
+- Only the first `/Creator` is read.
+- Backup chmod ordering; the ADR status regex matches any line.
 - Ctrl-C held during a helper save is dropped rather than re-delivered.
-- The review's plain `privacy.md` link wording remains a documentation follow-up.
+- The `privacy.md` link wording needs a documentation follow-up.
 
 ## T2-4: Copied file and documentation volume (open)
 

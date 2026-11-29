@@ -314,15 +314,17 @@ evidence. Unavailable checks are never passes.
 
 This separate standard-library check reads worktree files and index blobs,
 including Git-binary files. Pre-commit runs both; pre-push also reads added or
-changed blobs across the history scan's push scopes, including intermediate
-commits. Unchanged versions are parsed once per run. Detection uses content,
+changed blobs of commits not yet on any remote (a new branch checks all its
+commits when no remote is known), including intermediate commits; unrelated
+staged files are not re-checked there. Unchanged versions are parsed once per run. Detection uses content,
 with the name as a hint. JPEG, PNG and WebP support cleanup; EXIF orientation
 and colour data stay. GIF/SVG metadata is fail-only: remove it in your editor,
 for example export as plain SVG. HEIC/HEIF, AVIF, TIFF and unhandled ISO-BMFF
 formats fail with a conversion remedy. Old binary Office files fail as
 unsupported: save as .docx/.xlsx/.pptx or PDF first. Office OOXML and ODF
 properties, attached templates and printer settings are checked and cleaned. Embedded supported images are checked too, including
-JPEG streams in PDFs; Office/ODF cleanup strips embedded image metadata.
+JPEG streams in PDFs (not inline images); Office/ODF cleanup strips embedded
+image metadata.
 Embedded Office/ODF packages fail and are not recursed into or stripped;
 re-save without the object or use an accepted exact-file exemption.
 
@@ -351,8 +353,9 @@ exceptions use `[]` and `null`. Invalid fields or an unaccepted record fail;
 valid exceptions warn on every run and exempt only this metadata check.
 
 Not checked: files inside plain `.zip` archives, SVG data-URI images,
-video/audio, visible document text, metadata already in history outside the
-push scopes, and broader binary/encoded content. `make history-scan` remains
+video/audio, visible document text, metadata in history already on a remote,
+inline images in PDFs, non-standard PDF Info keys (not reported when dropped),
+scanned-image streams in PDFs (WARN only), and broader binary/encoded content. `make history-scan` remains
 a secret/personal history scan, not a full binary metadata scan.
 Removing metadata already in history needs an owner-approved history rewrite.
 The conservative ignore-negation refusal (T2-5) still applies; this check does

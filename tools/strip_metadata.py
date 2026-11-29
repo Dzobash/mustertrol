@@ -112,9 +112,26 @@ def index_entries(root):
             yield name.decode('utf-8'), oid
 
 
+def pushed_scopes(root, updates):
+    """Revision scopes for commits not yet on any remote."""
+    from history_scan import commit_exists
+    scopes = []
+    for local, remote in dict.fromkeys(updates):
+        if set(remote) == {'0'}:
+            # New ref: skip commits a remote-tracking ref already has; with
+            # none known, every pushed commit is checked.
+            scopes.append((local, '--not', '--remotes'))
+        elif commit_exists(root, remote):
+            scopes.append((local, '^' + remote))
+        else:
+            scopes.append((local,))
+    return scopes
+
+
 def pushed_entries(root, updates):
     from history_scan import push_scopes
-    for scope in push_scopes(root, updates):
+    push_scopes(root, updates)  # Validates every pushed object ID first.
+    for scope in pushed_scopes(root, updates):
         fields = iter(git(root, 'log', '--format=', '--raw', '-z', '--no-abbrev',
                           '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
                           '--full-history', '--diff-merges=first-parent', *scope, '--').split(b'\0'))
@@ -143,7 +160,40 @@ def blobs(root, entries, source):
             yield name, data, source
 
 
-def report(entries, names):
+TEXT_SUFFIXES = {'.md', '.markdown', '.txt', '.text'}
+UNPUSHED = ('Fix: this file is dirty in an unpushed commit: clean it, `git add`, '
+            'and amend or add a commit before pushing')
+
+
+def worktree_dirty(root, name):
+    try:
+        data = regular_path(root, name).read_bytes()
+    except (OSError, ValueError):
+        return False
+    return any(level == 'fail' for level, _, _ in findings(name, data))
+
+
+def fix_line(name, data, rows):
+    """One remedy per file. Markdown and text never get a strip line."""
+    suffix = Path(name).suffix.lower()
+    kinds = {kind for _, kind, _ in rows}
+    where = [place for _, _, place in rows]
+    if suffix == '.pdf' or data.startswith(b'%PDF-'):
+        return 'Fix: export a clean copy from your PDF program'
+    if kinds & {'unsupported', 'unreadable'}:
+        return 'Fix: convert or re-save a supported clean copy in your program'
+    if suffix in TEXT_SUFFIXES:
+        return 'Fix: remove the metadata in your editor'
+    if any(place.startswith('GIF') for place in where):
+        return 'Fix: remove the comment in your editor'
+    if any(place.startswith('SVG') for place in where):
+        return 'Fix: export as plain SVG'
+    if data.startswith(b'PK\x03\x04') and 'embedded-file' in kinds:
+        return 'Fix: re-save without embedded packages, or use an accepted file exemption'
+    return f'Fix: make strip-metadata FILE={shlex.quote(name)}'
+
+
+def report(entries, names, root=None):
     failed = False
     seen = set()
     for name, data, source in entries:
@@ -160,16 +210,14 @@ def report(entries, names):
             print(f'{level.upper()} metadata: {name}: {kind} ({where}) [{source}]')
             failed |= level == 'fail'
         # Remedies use the existing findings, never trial-strip/reparse files.
-        if Path(name).suffix.lower() == '.pdf' or data.startswith(b'%PDF-'):
-            print('Fix: export a clean copy from your PDF program')
-        elif any(kind in {'unsupported', 'unreadable'} for _, kind, _ in rows):
-            print('Fix: convert or re-save a supported clean copy in your program')
-        elif any(where.startswith(('SVG', 'GIF')) for _, _, where in rows):
-            print('Fix: remove the metadata in your editor, for example export as plain SVG')
-        elif data.startswith(b'PK\x03\x04') and any(kind == 'embedded-file' for _, kind, _ in rows):
-            print('Fix: re-save without embedded packages, or use an accepted file exemption')
-        else:
-            print(f'Fix: make strip-metadata FILE={shlex.quote(name)}')
+        line = fix_line(name, data, rows)
+        pushed = source == 'pushed blob'
+        # Strip only helps while the worktree copy is itself still dirty.
+        strip = line.startswith('Fix: make strip-metadata')
+        if not (pushed and strip) or (root is not None and worktree_dirty(root, name)):
+            print(line)
+        if pushed:
+            print(UNPUSHED)
         if any(kind in {'comment', 'tracked-change'} for _, kind, _ in rows):
             print('Fix: resolve the comments or changes in the program')
     if failed:
@@ -177,6 +225,10 @@ def report(entries, names):
 
 
 def check(root, files, config, *, index=False):
+    # The pre-push hook already checked the pushed blobs; unrelated staged
+    # files are not its business. Worktree files are still checked.
+    if os.environ.get('MUSTERTROL_PRE_PUSH') == '1':
+        index = False
     names = exemptions(root, config)
 
     def entries():
@@ -196,7 +248,7 @@ def pre_push(root):
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            report(blobs(root, pushed_entries(root, updates), 'pushed blob'), exemptions(root, config))
+            report(blobs(root, pushed_entries(root, updates), 'pushed blob'), exemptions(root, config), root)
             print('PASS: photo and document metadata in pushed commit changes')
     except (OSError, UnicodeError):
         print('metadata/history NOT RUN: required command or input unavailable')

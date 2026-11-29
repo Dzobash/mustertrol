@@ -24,7 +24,7 @@ pre-push hook scans what you push and then runs `make check`.
 
 The gate checks worktree files (tracked and nonignored untracked) plus index
 blobs, including binary files. Pre-commit uses that gate; pre-push also checks
-added/changed blobs in its history scopes, even when later cleaned or deleted.
+added/changed blobs of commits not yet on any remote, even when later cleaned or deleted.
 JPEG, PNG, WebP, GIF, SVG, Office/ODF and PDF findings show kinds/places only.
 Unsupported photos and old binary Office files (`.doc`, `.xls`, `.ppt`) fail;
 save old Office files as modern Office or PDF first.
@@ -32,11 +32,13 @@ After the user's OK, run `make strip-metadata FILE=path` (quote spaces).
 It backs up in `.tmp/metadata-backup/`, writes and re-checks. Then run
 `git add <path>` to stage the cleaned file. JPEG cleanup removes bytes after
 the end marker (extra pictures/motion photos); they are outside the shown picture.
-GIF/SVG metadata needs your editor, for example export as plain SVG. For PDFs,
-export a clean copy from your PDF program. Resolve document comments, tracked
+GIF: remove the comment in your editor. SVG: export as plain SVG. PDF: export a
+clean copy from your PDF program. Resolve document comments, tracked
 changes and embedded packages in the application; embedded packages are not stripped.
 Not checked: files inside `.zip` archives; SVG data-URI images; video/audio;
-visible document text; metadata already in history outside the push scopes.
+visible document text; metadata in history already on a remote; PDF Info keys
+that are not standard (cleanup drops them); inline images in PDFs. PDF scanned-image
+streams (such as JBIG2 or CCITT) cannot be parsed and give a WARN.
 History cleanup needs owner approval. PDF cleanup here awaits a reviewed library.
 Only exact `metadata_files` paths covered by an accepted `metadata_adr` are
 exempt; they warn each run. See [details](scanner-details.md#photo-and-document-metadata).
