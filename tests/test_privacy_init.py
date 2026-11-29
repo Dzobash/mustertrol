@@ -439,7 +439,7 @@ class HelperTests(unittest.TestCase):
     def test_leftovers_are_removed_by_exact_prefix_only_and_counted_not_named(self):
         self.seed_folder()
         folder = self.path.parent
-        for name in ('.personal-rules-aaa', '.personal-rules-bbb'):
+        for name in ('.personal-rules-aaaaaaaa', '.personal-rules-bbbbbbbb'):
             (folder / name).write_text('synthetic')
         (folder / 'other.tmp').write_text('keep')
         (folder / 'x.personal-rules-ccc').write_text('keep')
@@ -453,6 +453,19 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
                          ['.personal-rules-dir', '.personal-rules-link', 'other.tmp', 'x.personal-rules-ccc'])
         self.assertEqual(target.read_text(), 'keep')
+
+    def test_leftover_match_is_the_exact_mkstemp_shape_and_never_the_rules_file(self):
+        self.seed_folder()
+        folder = self.path.parent
+        (folder / '.personal-rules-abcd1234').write_text('synthetic')
+        for name in ('.personal-rules-notes.toml', '.personal-rules-ABCD1234', '.personal-rules-abc', '.personal-rules-abcd12345'):
+            (folder / name).write_text('keep')
+        self.assertEqual(helper.remove_leftovers(folder), 1)
+        self.assertFalse((folder / '.personal-rules-abcd1234').exists())
+        self.assertEqual(len([p for p in folder.iterdir() if p.name.startswith('.personal-rules-')]), 4)
+        (folder / '.personal-rules-wxyz9876').write_text('keep')
+        self.assertEqual(helper.remove_leftovers(folder, '.personal-rules-wxyz9876'), 0)
+        self.assertTrue((folder / '.personal-rules-wxyz9876').exists())
 
     def test_no_leftover_line_when_nothing_to_remove(self):
         self.seed_folder()

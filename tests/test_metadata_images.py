@@ -199,8 +199,8 @@ def sample_svg():
     return """<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="12" sodipodi:docname="example.svg" inkscape:export-filename="/home/you/pictures/example.svg" inkscape:export-xdpi="96" height="9" data-file="&#47;home&#47;you&#47;pictures&#47;example.svg">
   <metadata>
-    <dc:creator>Example User</dc:creator>
-    <dc:date>2020-01-01</dc:date>
+    <dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Example User</dc:creator>
+    <dc:date xmlns:dc="http://purl.org/dc/elements/1.1/">2020-01-01</dc:date>
   </metadata>
   <rect id="IMGDATA-KEEP" width="1" height="1"/>
 </svg>
@@ -241,15 +241,40 @@ class MetadataImageTests(unittest.TestCase):
             gone=(b"truenas-example", b"Example User", b"EXAMPLE-SERIAL", b"synthetic-comment", b"Example Org", b"0,0.0N", b"JFXX"),
         )
         kinds = {kind for _level, kind, _where in found}
-        for kind in ("gps", "device", "date", "author", "software-path", "comment", "thumbnail", "xmp", "organisation", "custom"):
-            self.assertIn(kind, kinds)
-        wheres = {where for _level, _kind, where in found}
-        self.assertIn("EXIF GPS", wheres)
-        self.assertIn("JPEG COM", wheres)
-        self.assertIn("JPEG XMP", wheres)
-        self.assertIn("JPEG XMP extended", wheres)
-        self.assertIn("IPTC By-line", wheres)
-        self.assertIn("Photoshop thumbnail", wheres)
+        self.assertEqual(kinds, {"gps", "comment", "thumbnail", "xmp", "custom"})
+        self.assertEqual(
+            sorted(where for _level, _kind, where in found),
+            sorted(["EXIF", "EXIF GPS", "JPEG COM", "JPEG XMP", "JPEG XMP", "JPEG XMP extended", "IPTC", "JPEG APP5", "JFXX thumbnail"]),
+        )
+
+    def test_one_finding_per_segment_and_any_unlisted_exif_tag_fails(self):
+        # Tag 0x9999 is in no table. Any Exif block with more than the orientation is a finding.
+        odd = build_tiff(ifd0=[(0x9999, 2, b"Zzq\x00")])
+        data = b"\xff\xd8" + jpeg_segment(0xE1, b"Exif\x00\x00" + odd) + jpeg_image()
+        self.assertEqual(meta.findings("a.jpg", data), [("fail", "custom", "EXIF")])
+        self.assertNotIn(b"Zzq", meta.strip("a.jpg", data))
+        gps_only = build_tiff(ifd0=[], gps=[(0x0000, 1, b"\x02\x03\x00\x00")])
+        data = b"\xff\xd8" + jpeg_segment(0xE1, b"Exif\x00\x00" + gps_only) + jpeg_image()
+        self.assertEqual(meta.findings("a.jpg", data), [("fail", "custom", "EXIF"), ("fail", "gps", "EXIF GPS")])
+        keep = build_tiff(ifd0=[(0x0112, 3, (6).to_bytes(2, "little"))])
+        data = b"\xff\xd8" + jpeg_segment(0xE1, b"Exif\x00\x00" + keep) + jpeg_image()
+        self.assertEqual(meta.findings("a.jpg", data), [])
+        self.assertEqual(meta.strip("a.jpg", data), data)
+        two = b"\xff\xd8" + jpeg_segment(0xFE, b"one") + jpeg_segment(0xFE, b"two") + jpeg_image()
+        self.assertEqual(meta.findings("a.jpg", two), [("fail", "comment", "JPEG COM")])
+        xmp_gps = b"\xff\xd8" + jpeg_segment(0xE1, XMP_ID + xmp_packet()) + jpeg_image()
+        self.assertEqual(meta.findings("a.jpg", xmp_gps), [("fail", "xmp", "JPEG XMP"), ("fail", "gps", "JPEG XMP")])
+
+    def test_jpeg_data_after_the_end_marker_is_an_embedded_file_and_is_stripped(self):
+        picture = b"\xff\xd8" + jpeg_segment(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00") + jpeg_image()
+        extra = b"\xff\xd8" + jpeg_segment(0xFE, b"synthetic-comment") + jpeg_image(b"SECOND-PICTURE") + b"\xff\xd9"
+        data = picture + extra
+        self.assertEqual(meta.findings("motion.jpg", data), [("fail", "embedded-file", "JPEG data after end of image")])
+        cleaned = meta.strip("motion.jpg", data)
+        self.assertEqual(cleaned, picture)
+        self.assertEqual(meta.findings("motion.jpg", cleaned), [])
+        # One stray byte counts too.
+        self.assertEqual(meta.findings("a.jpg", picture + b"\x00")[0][1], "embedded-file")
 
     def test_jpeg_orientation_one_drops_exif_and_clean_file_is_unchanged(self):
         data, _jfif, _icc, _adobe = rich_jpeg(1)
@@ -303,7 +328,7 @@ class MetadataImageTests(unittest.TestCase):
             gone=(b"Example User", b"synthetic-comment", b"truenas-example", b"0,0.0N"),
         )
         kinds = {kind for _level, kind, _where in found}
-        self.assertTrue({"author", "date", "comment", "xmp", "gps", "device", "software-path", "thumbnail"} <= kinds)
+        self.assertEqual(kinds, {"author", "date", "comment", "xmp", "gps", "custom"})
         self.assertIn("PNG tEXt", {where for _level, _kind, where in found})
         self.assertIn("PNG tIME", {where for _level, _kind, where in found})
         bad = bytearray(data)
@@ -346,61 +371,79 @@ class MetadataImageTests(unittest.TestCase):
         self.assertEqual(meta.findings("huge.webp", huge)[0], ("fail", "unreadable", "WebP length"))
         self.assertLess(time.monotonic() - started, 1)
 
-    def test_gif_comment_and_xmp_leave_the_image(self):
+    def test_gif_is_fail_only(self):
         data = gif_bytes()
+        found = meta.findings("anim.gif", data)
+        self.assert_values_hidden(found)
+        self.assertEqual({where for _level, _kind, where in found}, {"GIF comment", "GIF XMP"})
+        with self.assertRaisesRegex(ValueError, "remove the metadata in your editor, for example export as plain SVG"):
+            meta.strip("anim.gif", data)
         image = bytes([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 8, len(b"IMGDATA-KEEP")]) + b"IMGDATA-KEEP" + b"\x00"
-        found, cleaned = self.assert_stripped("anim.gif", data, keep=(image,), gone=(b"synthetic-comment", b"Example User", b"XMP Data"))
-        wheres = {where for _level, _kind, where in found}
-        self.assertIn("GIF comment", wheres)
-        self.assertIn("GIF XMP", wheres)
+        clean = b"GIF89a" + b"\x01\x00\x01\x00" + bytes([0x00, 0, 0]) + image + b"\x3b"
+        self.assertEqual(meta.findings("clean.gif", clean), [])
+        self.assertEqual(meta.strip("clean.gif", clean), clean)
         packet = b"<x:xmpmeta></x:xmpmeta>"
-        blocks = b"".join(bytes([len(packet[i:i + 255])]) + packet[i:i + 255] for i in range(0, len(packet), 255)) + b"\x00"
+        blocks = bytes([len(packet)]) + packet + b"\x00"
         sub = b"GIF89a" + b"\x01\x00\x01\x00" + bytes([0x00, 0, 0]) + b"\x21\xff\x0bXMP DataXMP" + blocks + image + b"\x3b"
-        cleaned = meta.strip("sub.gif", sub)
-        self.assertIn(image, cleaned)
-        self.assertNotIn(b"xmpmeta", cleaned)
+        self.assertEqual(meta.findings("sub.gif", sub), [("fail", "xmp", "GIF XMP")])
         self.assertEqual(meta.findings("cut.gif", b"GIF89a" + b"\x01\x00")[0][1], "unreadable")
 
-    def test_svg_metadata_attributes_and_limits(self):
+    def test_svg_is_fail_only_and_reports_without_values(self):
         data = sample_svg()
-        found, cleaned = self.assert_stripped(
-            "drawing.svg", data,
-            keep=(b'id="IMGDATA-KEEP"', b'width="12"', b'height="9"', b"http://www.w3.org/2000/svg"),
-            gone=(b"Example User", b"/home/you/pictures/example.svg", b"example.svg", b"export-xdpi", b"&#47;home&#47;"),
-        )
+        found = meta.findings("drawing.svg", data)
+        self.assert_values_hidden(found)
         kinds = {kind for _level, kind, _where in found}
         self.assertTrue({"author", "date", "software-path", "custom"} <= kinds)
-        self.assertNotIn("/home/you/pictures/example.svg", "".join(where for _level, _kind, where in found))
+        self.assertIn(("fail", "software-path", "SVG inkscape:export-filename"), found)
+        self.assertIn(("fail", "custom", "SVG sodipodi:docname"), found)
+        with self.assertRaisesRegex(ValueError, "export as plain SVG"):
+            meta.strip("drawing.svg", data)
         plain = b'<svg xmlns="http://www.w3.org/2000/svg"><rect id="IMGDATA-KEEP"/></svg>'
         self.assertEqual(meta.findings("plain.svg", plain), [])
         self.assertEqual(meta.strip("plain.svg", plain), plain)
+        spaced = sample_svg().replace(b"<metadata>", b"<metadata>  ")
+        self.assertTrue(meta.findings("spaced.svg", spaced))
+
+    def test_svg_doctype_limits_and_sniff_buffer(self):
+        self.assertEqual(meta.findings("t.svg", b'<!DOCTYPE svg><svg></svg>'), [])
+        public = b'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://example.com/svg11.dtd"><svg/>'
+        self.assertEqual(meta.findings("t.svg", public), [])
+        for subset in (b'<!DOCTYPE svg [<!ELEMENT svg ANY>]><svg/>',
+                       b'<!DOCTYPE svg [<!ENTITY a "aaaa">]><svg>&a;</svg>'):
+            self.assertEqual(meta.findings("t.svg", subset), [("fail", "unreadable", "SVG unreadable")])
+            with self.assertRaises(ValueError):
+                meta.strip("t.svg", subset)
+        bomb = b'<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]><svg>&b;</svg>'
+        started = time.monotonic()
+        self.assertEqual(meta.findings("bomb.svg", bomb)[0][1], "unreadable")
+        self.assertLess(time.monotonic() - started, 1)
+        # A multibyte character cut at the end of the 64 KiB sniff buffer still reads as SVG.
+        svg = b"<svg>" + b"a" * (65535 - 5) + b"\xc3\xa9</svg>"
+        self.assertEqual(svg[:65536][-1], 0xC3)
+        self.assertTrue(meta.handles("renamed.txt", svg))
+        self.assertEqual(meta.findings("renamed.txt", svg), [])
         deep = ("<svg>" + "<g>" * 200 + "</g>" * 200 + "</svg>").encode()
         self.assertEqual(meta.findings("deep.svg", deep)[0], ("fail", "unreadable", "SVG depth"))
-        with self.assertRaises(ValueError):
-            meta.strip("deep.svg", deep)
-        self.assertEqual(meta.findings("type.svg", b'<!DOCTYPE svg><svg></svg>')[0][1], "unreadable")
         started = time.monotonic()
         huge = b"<svg>" + b" " * ((4 * 1024 * 1024) + 1) + b"</svg>"
         self.assertEqual(meta.findings("huge.svg", huge)[0], ("fail", "unreadable", "SVG size"))
         self.assertLess(time.monotonic() - started, 1)
+        for bad in (b"<svg><g></svg>", b"<svg>&undefined;</svg>", b"<svg"):
+            self.assertEqual(meta.findings("bad.svg", bad)[0][1], "unreadable")
 
     def test_unsupported_types_are_refused(self):
         tiff = b"II*\x00" + (8).to_bytes(4, "little")
         cases = (
-            ("a.heic", ftyp(b"heic"), "HEIC"),
-            ("a.heif", ftyp(b"mif1"), "HEIF"),
-            ("a.avif", ftyp(b"avif"), "AVIF"),
-            ("a.cr3", ftyp(b"crx "), "CR3"),
-            ("a.tif", tiff, "TIFF"),
-            ("a.dng", tiff, "DNG"),
-            ("a.nef", tiff, "NEF"),
-            ("a.arw", tiff, "ARW"),
-            ("a.orf", b"IIRO" + b"\x00" * 8, "ORF"),
-            ("a.rw2", b"IIU\x00" + b"\x00" * 8, "RW2"),
-            ("a.raf", b"FUJIFILMCCD-RAW ", "RAF"),
-            ("a.cr2", b"II*\x00" + (16).to_bytes(4, "little") + b"CR", "CR2"),
-            ("noext", ftyp(b"isom", b"heic"), "HEIC"),
-            ("scan.tif", tiff + b"NIKON\x00", "NEF"),
+            ("a.heic", ftyp(b"heic"), "HEIC, HEIF or AVIF"),
+            ("a.heif", ftyp(b"mif1"), "HEIC, HEIF or AVIF"),
+            ("a.avif", ftyp(b"avif"), "HEIC, HEIF or AVIF"),
+            ("a.cr3", ftyp(b"crx "), "HEIC, HEIF or AVIF"),
+            ("a.tif", tiff, "TIFF or RAW"),
+            ("a.dng", tiff, "TIFF or RAW"),
+            ("a.nef", tiff + b"NIKON\x00", "TIFF or RAW"),
+            ("a.cr2", b"II*\x00" + (16).to_bytes(4, "little") + b"CR", "TIFF or RAW"),
+            ("a.txt", b"MM\x00*\x00\x00\x00\x08", "TIFF or RAW"),
+            ("noext", ftyp(b"isom", b"heic"), "HEIC, HEIF or AVIF"),
         )
         for path, blob, name in cases:
             with self.subTest(path=path):
@@ -415,9 +458,12 @@ class MetadataImageTests(unittest.TestCase):
         self.assertIn(("fail", "comment", "JPEG COM"), meta.findings("picture.png", jpeg))
         self.assertNotIn(b"synthetic-comment", meta.strip("picture.png", jpeg))
         self.assertEqual(meta.findings("clip.nef", jpeg)[0][1] != "unsupported", True)
-        self.assertTrue(any(kind == "device" for _level, kind, _where in meta.findings("clip.nef", jpeg)))
+        self.assertTrue(any(kind == "custom" for _level, kind, _where in meta.findings("clip.nef", jpeg)))
         tiff = b"II*\x00" + (8).to_bytes(4, "little")
-        self.assertEqual(meta.findings("a.jpg", tiff)[0][2], "TIFF: convert to JPEG, PNG or WebP first")
+        self.assertEqual(meta.findings("a.jpg", tiff)[0][2], "TIFF or RAW: convert to JPEG, PNG or WebP first")
+        for vendor in (b"IIRO" + b"\x00" * 8, b"IIU\x00" + b"\x00" * 8, b"FUJIFILMCCD-RAW "):
+            self.assertEqual(meta.findings("a.orf", vendor), [("fail", "unreadable", "unreadable image")])
+            self.assertEqual(meta.findings("a.txt", vendor), [])
         self.assertTrue(meta.handles("DIR/Photo.JPEG", jpeg))
         self.assertTrue(meta.handles("notes.txt", jpeg))
         self.assertFalse(meta.handles("notes.txt", b"hello"))
@@ -436,12 +482,12 @@ class MetadataImageTests(unittest.TestCase):
             with self.subTest(data=data):
                 self.assertFalse(meta.handles('notes.txt', data))
                 self.assertEqual(meta.findings('notes.txt', data), [])
-        for data in (b'<svg/>', b'\xef\xbb\xbf  <?xml version="1.0"?>\n<!-- example -->\n<svg/>',
+        for data in (b'<svg/>', b'\xef\xbb\xbf<?xml version="1.0"?>\n<!-- example -->\n<svg/>',
                      b'<s:svg xmlns:s="http://www.w3.org/2000/svg"/>'):
             self.assertTrue(meta.handles('renamed.txt', data))
             self.assertEqual(meta.findings('renamed.txt', data), [])
         self.assertEqual(meta.findings('broken.svg', b'not XML')[0][1], 'unreadable')
-        self.assertEqual(meta.findings('renamed.txt', b'<!DOCTYPE svg><svg/>')[0][1], 'unreadable')
+        self.assertEqual(meta.findings('renamed.txt', b'<!DOCTYPE svg><svg/>'), [])
 
     def test_copies_and_manifest_entry(self):
         paths = (
