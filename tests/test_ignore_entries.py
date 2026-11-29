@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,27 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import scanner
 from files import source_files
+
+
+@contextlib.contextmanager
+def fifo_probe_timeout(seconds):
+    # The FIFO ignore-file probe gets its own deadline: a removed guard must
+    # fail the suite, never hang it. The signal raises a private exception
+    # type, because an OSError (such as TimeoutError) would be absorbed by the
+    # scanner's own fail-closed handlers and hide the hang.
+    class FifoProbeTimeout(Exception):
+        pass
+
+    def expired(signum, frame):
+        raise FifoProbeTimeout('FIFO ignore-file probe timed out')
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 class IgnoreEntryTests(unittest.TestCase):
@@ -108,8 +130,11 @@ class IgnoreEntryTests(unittest.TestCase):
             elif kind=='fifo': os.mkfifo(path)
             else: path.symlink_to(self.root/('absent' if kind=='broken-symlink' else 'safe'))
             if kind=='symlink': (self.root/'safe').write_text('file.txt:other-rule:3\n')
-            with self.assertRaisesRegex(ValueError,'NOT RUN: ignore file unavailable or not regular'):
-                scanner.check_personal_ignores(self.root)
+            # The FIFO iteration needs the probe's own deadline: a removed
+            # guard must fail the suite, never hang it.
+            with fifo_probe_timeout(10):
+                with self.assertRaisesRegex(ValueError,'NOT RUN: ignore file unavailable or not regular'):
+                    scanner.check_personal_ignores(self.root)
             if kind=='directory': path.rmdir()
             else: path.unlink()
         path.write_bytes(b'\xffpersonal-username-1\n')

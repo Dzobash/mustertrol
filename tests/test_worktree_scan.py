@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import stat
 import sys
 import tempfile
@@ -17,6 +18,27 @@ import scanner
 SECRET = b'SYNTHETIC-SECRET-MARKER'
 PERSONAL = b'example-user'
 PADDING = b' ' * 511 + b'\n'
+
+
+@contextlib.contextmanager
+def fifo_probe_timeout(seconds):
+    # The FIFO ignore-file probe gets its own deadline: a removed guard must
+    # fail the suite, never hang it. The signal raises a private exception
+    # type, because an OSError (such as TimeoutError) would be absorbed by the
+    # scanner's own fail-closed handlers and hide the hang.
+    class FifoProbeTimeout(Exception):
+        pass
+
+    def expired(signum, frame):
+        raise FifoProbeTimeout('FIFO ignore-file probe timed out')
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 OPENINGS = {
     'SQLite': b'SQLite header ',
@@ -34,7 +56,7 @@ OPENINGS = {
 def scanner_double(tool):
     tool.parent.mkdir(parents=True)
     tool.write_text("""#!/usr/bin/env python3
-import json, pathlib, sys
+import json, pathlib, re, sys
 if sys.argv[1:] == ['--version']:
     print('betterleaks version 1.10.0'); sys.exit(0)
 mode, target = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -42,7 +64,50 @@ SIGS = [b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24
 def skipped(data):
     if any(data.startswith(s) for s in SIGS):
         return True
-    return len(data) >= 262 and data[257:262] == b'ustar'
+    if len(data) >= 262 and data[257:262] == b'ustar':
+        return True
+    # h2non/filetype v1.1.3 Iso: buf[32769:32774] == b'CD001' with len(buf) > 32773;
+    # Betterleaks v1.10.1 skips the whole file for the application/x-iso9660-image type.
+    return len(data) > 32773 and data[32769:32774] == b'CD001'
+# Betterleaks v1.10.1 name routes: the default configuration's path prefilter
+# (config/betterleaks.toml) applies to every walked path and directory prefix,
+# and the mholt/archives name route (sources/file.go) to the base name only.
+PREFILTER = [
+    r'gitleaks\\.toml',
+    r'(?i)\\.(?:bmp|gif|jpe?g|png|svg|tiff?)$',
+    r'(?i)\\.(?:eot|[ot]tf|woff2?)$',
+    r'(?i)\\.(?:docx?|xlsx?|pdf|bin|socket|vsidx|v2|suo|wsuo|dll|pdb|exe|gltf)$',
+    r'go\\.(?:mod|sum|work(?:\\.sum)?)$',
+    r'(?:^|/)vendor/modules\\.txt$',
+    r'(?:^|/)vendor/(?:github\\.com|golang\\.org/x|google\\.golang\\.org|gopkg\\.in|istio\\.io|k8s\\.io|sigs\\.k8s\\.io)(?:/.*)?$',
+    r'(?:^|/)gradlew(?:\\.bat)?$',
+    r'(?:^|/)gradle\\.lockfile$',
+    r'(?:^|/)mvnw(?:\\.cmd)?$',
+    r'(?:^|/)\\.mvn/wrapper/MavenWrapperDownloader\\.java$',
+    r'(?:^|/)node_modules(?:/.*)?$',
+    r'(?:^|/)(?:bun\\.lockb?|deno\\.lock|npm-shrinkwrap\\.json|package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock)$',
+    r'(?:^|/)bower_components(?:/.*)?$',
+    r'(?:^|/)(?:angular|bootstrap|jquery(?:-?ui)?|plotly|swagger-?ui)[a-zA-Z0-9.-]*(?:\\.min)?\\.js(?:\\.map)?$',
+    r'(?:^|/)javascript\\.json$',
+    r'(?:^|/)(?:Pipfile|poetry)\\.lock$',
+    r'(?i)(?:^|/)(?:v?env|virtualenv)/lib(?:64)?(?:/.*)?$',
+    r'(?i)(?:^|/)lib(?:64)?/python[23](?:\\.\\d{1,2})+(?:/.*)?$',
+    r'(?i)(?:^|/)python/[23](?:\\.\\d{1,2})+/lib(?:64)?(?:/.*)?$',
+    r'(?i)(?:^|/)[a-z0-9_.]+-[0-9.]+\\.dist-info(?:/.+)?$',
+    r'(?:^|/)vendor/(?:bundle|ruby)(?:/.*?)?$',
+    r'\\.gem$',
+    r'verification-metadata\\.xml',
+    r'Database.refactorlog',
+    r'(?:^|/)\\.git$',
+]
+ARCHIVE_EXT = ('zip', 'gz', 'tgz', 'bz2', 'xz', 'zst', 'lz4', 'lz', 'rar', '7z', 'br', 'sz', 's2', 'zz', 'mz')
+def name_skipped(rel):
+    parts = rel.split('/')
+    for depth in range(1, len(parts) + 1):
+        if any(re.search(rule, '/'.join(parts[:depth])) for rule in PREFILTER):
+            return True
+    base = parts[-1].lower()
+    return any(base.endswith('.' + ext) for ext in ARCHIVE_EXT) or 'tar' in base.split('.')[1:]
 def load_file(p):
     out = set()
     for raw in p.read_text(errors='surrogateescape').split('\\n'):
@@ -76,10 +141,10 @@ needle = b'example-user' if personal else b'SYNTHETIC-SECRET-MARKER'
 reports = []
 files = [p for p in target.rglob('*') if p.is_file()] if target.is_dir() else []
 for p in sorted(files):
-    data = p.read_bytes()
-    if skipped(data):
-        continue
     rel = p.relative_to(target).as_posix()
+    data = p.read_bytes()
+    if skipped(data) or name_skipped(rel):
+        continue
     fpath = (target / rel).as_posix()
     for lineno, line in enumerate(data.split(b'\\n'), 1):
         if needle in line and f'{fpath}:{rule}:{lineno}' not in ignored:
@@ -173,9 +238,10 @@ class WorktreeScanTests(unittest.TestCase):
         edge_binary = self.write('edge-bin.dat', b'A' * 7999 + b'\x00tail\n')
         with tempfile.TemporaryDirectory() as scratch:
             dest = Path(scratch)
-            padded = scanner.copy_scan_files(
+            padded, renamed = scanner.copy_scan_files(
                 self.root, [text, binary, edge_text, edge_binary], dest)
             self.assertEqual(padded, {'text.txt', 'edge-text.txt'})
+            self.assertEqual(renamed, {})
             self.assertEqual((dest / 'text.txt').read_bytes(), PADDING + b'hello\n')
             self.assertEqual((dest / 'bin.dat').read_bytes(), b'A\x00B hello\n')
             self.assertTrue((dest / 'edge-text.txt').read_bytes().startswith(PADDING))
@@ -385,7 +451,7 @@ class WorktreeScanTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertNotIn('--gitleaks-ignore-path', seen[0])
 
-    def test_tier1_ignore_file_refuses_symlink_fifo_unreadable_and_skips_dir(self):
+    def test_tier1_ignore_file_refuses_symlink_unreadable_and_skips_dir(self):
         path = self.write('a.txt', SECRET + b'\n')
         better = self.root / '.betterleaksignore'
         gitleaks = self.write('.gitleaksignore', b'a.txt:github-pat:1\n')
@@ -395,11 +461,9 @@ class WorktreeScanTests(unittest.TestCase):
         gitleaks.unlink()
 
         target_file = self.write('target.txt', b'a.txt:github-pat:1\n')
-        for kind in ('symlink', 'broken-symlink', 'fifo'):
+        for kind in ('symlink', 'broken-symlink'):
             with self.subTest(kind=kind):
-                if kind == 'fifo':
-                    os.mkfifo(better)
-                elif kind == 'symlink':
+                if kind == 'symlink':
                     better.symlink_to(target_file)
                 else:
                     better.symlink_to(self.root / 'absent')
@@ -418,6 +482,21 @@ class WorktreeScanTests(unittest.TestCase):
 
         with patch.object(scanner.os, 'open', side_effect=deny_ignore):
             error, _ = self.scan([path], personal=False)
+        self.assertIsNotNone(error)
+        self.assertIn('tier 1 NOT RUN: ignore file unavailable or not regular (.betterleaksignore)', error)
+
+    def test_tier1_fifo_ignore_file_fails_closed_within_its_own_timeout(self):
+        # A removed nonblocking or regular-file guard would otherwise block the
+        # whole suite on the FIFO open; the probe's own alarm makes that hang a
+        # normal failure while the guard in place stays fast.
+        path = self.write('a.txt', SECRET + b'\n')
+        better = self.root / '.betterleaksignore'
+        os.mkfifo(better)
+        try:
+            with fifo_probe_timeout(10):
+                error, _ = self.scan([path], personal=False)
+        finally:
+            better.unlink()
         self.assertIsNotNone(error)
         self.assertIn('tier 1 NOT RUN: ignore file unavailable or not regular (.betterleaksignore)', error)
         self.assertNotIn('synthetic-private-detail', error)

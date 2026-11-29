@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import stat
 import shutil
 import subprocess
@@ -19,6 +20,30 @@ from zlib import error as ZlibError
 ROOT = Path(__file__).resolve().parents[1]
 MAX_ARCHIVE = 64 * 1024 * 1024
 PADDING_LINE = b" " * 511 + b"\n"
+# h2non/filetype v1.1.3 (matchers/archive.go, Iso) reads buf[32769:32774] with
+# len(buf) > 32773, and Betterleaks v1.10.1 skips a whole input whose type is
+# application/x-iso9660-image: the only application matcher reaching past a
+# 512-byte padding line. A padding line one space longer still removes exactly
+# one line number, and moves a signature on the window one byte further on.
+ISO_SIGNATURE = b"CD001"
+ISO_WINDOW = 32769
+ISO_PADDING_LINE = b" " * 512 + b"\n"
+ISO_PROBE = ISO_WINDOW + len(ISO_SIGNATURE) - len(PADDING_LINE)
+# Betterleaks v1.10.1 also skips a directory-scan input by NAME: the default
+# configuration's path prefilter (config/betterleaks.toml) matches binary,
+# media, document and archive type extensions at the end of any walked path,
+# including a directory pruned with its subtree, and the archive route
+# (sources/file.go with mholt/archives) identifies archives by the base name
+# alone. A Git-text file is copied under neutral names for such components;
+# other name rules (lock files, vendored or generated paths) keep upstream's
+# skips, and Git-binary inputs keep today's handling entirely.
+TYPE_NAME_SUFFIXES = ('bmp', 'gif', 'jpg', 'jpeg', 'png', 'svg', 'tif', 'tiff',
+                      'eot', 'otf', 'ttf', 'woff', 'woff2', 'doc', 'docx', 'xls',
+                      'xlsx', 'pdf', 'bin', 'socket', 'vsidx', 'v2', 'suo',
+                      'wsuo', 'dll', 'pdb', 'exe', 'gltf', 'gem')
+ARCHIVE_NAME_SUFFIXES = ('zip', 'gz', 'tgz', 'bz2', 'xz', 'zst', 'lz4', 'lz',
+                         'rar', '7z', 'br', 'sz', 's2', 'zz', 'mz')
+NEUTRAL_PREFIX = 'scan-input-'
 
 
 class SetupRefusal(ValueError):
@@ -152,7 +177,7 @@ def command(tool, target, *, personal_config=None, history=False, revisions=None
     return args
 
 
-def findings(result, target, tier, *, history=False, messages=None, padded=None):
+def findings(result, target, tier, *, history=False, messages=None, padded=None, renamed=None):
     # The stdout report is memory-only. Neither stderr nor unselected JSON fields
     # (including source context) may reach the terminal, even on malformed output.
     try:
@@ -172,19 +197,21 @@ def findings(result, target, tier, *, history=False, messages=None, padded=None)
                 path = path.relative_to(target)
             if not path.parts or '..' in path.parts:
                 raise ValueError
+            # Neutral scan-copy names map back to real repository paths.
+            rel = renamed.get(path.as_posix(), path.as_posix()) if renamed is not None else path.as_posix()
             commit = item.get('Commit') if history else None
             if history and (not object_id(commit)):
                 raise ValueError
-            if padded is not None and path.as_posix() in padded:
+            if padded is not None and rel in padded:
                 if line == 1:
                     raise ValueError
                 line -= 1
             message = None
             if messages is not None:
-                message = messages[path.as_posix()]
+                message = messages[rel]
                 if line > message[2]:
                     raise ValueError
-            safe.append((rule, path.as_posix(), line, commit, message))
+            safe.append((rule, rel, line, commit, message))
     except (ValueError, TypeError, KeyError):
         status = 'NOT RUN' if history or messages is not None else 'FAIL'
         raise ValueError(f'tier {tier} {status}: scanner execution or report error (diagnostics withheld)') from None
@@ -242,22 +269,64 @@ def check_personal_ignores(directory):
                 raise ValueError(f'tier 2 NOT RUN: ignore file unavailable or not regular ({name})') from None
 
 
+def _name_component_skipped(name, *, base):
+    # True when this path component's name makes Betterleaks v1.10.1 skip the
+    # file: a type-name extension on any component (the default configuration's
+    # prefilter), plus the archive-name route on the file's base name only.
+    lowered = name.lower()
+    suffixes = TYPE_NAME_SUFFIXES + ARCHIVE_NAME_SUFFIXES if base else TYPE_NAME_SUFFIXES
+    if any(lowered.endswith('.' + suffix) for suffix in suffixes):
+        return True
+    return base and 'tar' in lowered.split('.')[1:]
+
+
+def _neutral_name(parent_parts, taken):
+    # Fresh dotless names: unguessable, carrying no part of the real name, and
+    # never colliding with a real scanned path or an earlier neutral name.
+    while True:
+        name = NEUTRAL_PREFIX + secrets.token_hex(12)
+        if '/'.join([*parent_parts, name]) not in taken:
+            taken.add('/'.join([*parent_parts, name]))
+            return name
+
+
+def _scan_copy_rel(rel, taken):
+    parts = rel.split('/')
+    scan_parts = []
+    for index, part in enumerate(parts):
+        if _name_component_skipped(part, base=index == len(parts) - 1):
+            scan_parts.append(_neutral_name(scan_parts, taken))
+        else:
+            scan_parts.append(part)
+    return '/'.join(scan_parts)
+
+
 def copy_scan_files(source, files, destination):
     padded = set()
+    renamed = {}
+    taken = {path.relative_to(source).as_posix() for path in files}
     for path in files:
         if path.is_symlink() or not path.is_file():
             raise ValueError('scanner input must be a regular file without symlinks')
         rel = path.relative_to(source)
-        dest = destination / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with path.open('rb') as src, dest.open('wb') as out:
-            head = src.read(8000)
-            if 0 not in head:
-                padded.add(rel.as_posix())
-                out.write(PADDING_LINE)
-            out.write(head)
-            shutil.copyfileobj(src, out)
-    return padded
+        with path.open('rb') as src:
+            head = src.read(ISO_PROBE)
+            text = 0 not in head[:8000]
+            # Only Git-text inputs can refute the type their name claims; a
+            # Git-binary input keeps its real path, bytes and upstream handling.
+            scan_rel = _scan_copy_rel(rel.as_posix(), taken) if text else rel.as_posix()
+            dest = destination / scan_rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open('wb') as out:
+                if text:
+                    padded.add(rel.as_posix())
+                    window = head[ISO_WINDOW - len(PADDING_LINE):ISO_WINDOW - len(PADDING_LINE) + len(ISO_SIGNATURE)]
+                    out.write(ISO_PADDING_LINE if window == ISO_SIGNATURE else PADDING_LINE)
+                out.write(head)
+                shutil.copyfileobj(src, out)
+        if scan_rel != rel.as_posix():
+            renamed[scan_rel] = rel.as_posix()
+    return padded, renamed
 
 
 def _read_worktree_ignore(root):
@@ -290,11 +359,12 @@ def _read_worktree_ignore(root):
     return None
 
 
-def translated_ignore_lines(root, target, padded, scanned):
+def translated_ignore_lines(root, target, padded, scanned, *, renamed=None):
     text = _read_worktree_ignore(Path(root))
     if text is None:
         return None
     target = Path(target)
+    scan_by_real = {real: scan for scan, real in (renamed or {}).items()}
     lines = []
     for raw in text.split('\n'):
         stripped = raw.rstrip('\r').strip()
@@ -312,12 +382,14 @@ def translated_ignore_lines(root, target, padded, scanned):
         if normalized not in scanned:
             continue
         shifted = int(line_part) + (1 if normalized in padded else 0)
-        lines.append(f'{(target / normalized).as_posix()}:{rule}:{shifted}')
+        # Entries name real paths; the fingerprint names the scan copy, whose
+        # path may be a neutral name for a type-named component.
+        lines.append(f'{(target / scan_by_real.get(normalized, normalized)).as_posix()}:{rule}:{shifted}')
     return lines
 
 
 def run_scan(root, target, *, personal_config=None, history=False, revisions=None, padded=None,
-             ignore_path=None):
+             ignore_path=None, renamed=None):
     tier = 2 if personal_config is not None else 1
     if personal_config is not None:
         if ignore_path is not None:
@@ -338,7 +410,7 @@ def run_scan(root, target, *, personal_config=None, history=False, revisions=Non
                                     cwd=scratch, env=environment(), capture_output=True)
         except OSError:
             raise ValueError(f'tier {tier} NOT RUN: scanner could not execute') from None
-        findings(result, target, tier, history=history, padded=padded)
+        findings(result, target, tier, history=history, padded=padded, renamed=renamed)
     scope = 'Git history (' + history_log_options(revisions) + ')' if history else 'distributable worktree files'
     print(f'PASS: tier {tier} Betterleaks on {scope}')
 
@@ -348,21 +420,21 @@ def scan_files(root, files, *, personal_config=None):
         check_personal_ignores(root)
     with tempfile.TemporaryDirectory(prefix="repository-scan-") as directory:
         target = Path(directory)
-        padded = copy_scan_files(root, files, target)
+        padded, renamed = copy_scan_files(root, files, target)
         if personal_config is not None:
-            run_scan(root, target, personal_config=personal_config, padded=padded)
+            run_scan(root, target, personal_config=personal_config, padded=padded, renamed=renamed)
             return
         scanned = {path.relative_to(root).as_posix() for path in files}
-        lines = translated_ignore_lines(root, target, padded, scanned)
+        lines = translated_ignore_lines(root, target, padded, scanned, renamed=renamed)
         if not lines:
-            run_scan(root, target, padded=padded)
+            run_scan(root, target, padded=padded, renamed=renamed)
             return
         with tempfile.TemporaryDirectory(prefix="scanner-ignore-") as ignore_dir:
             generated = Path(ignore_dir) / 'worktree.ignore'
             fd = os.open(generated, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as stream:
                 stream.write('\n'.join(lines) + '\n')
-            run_scan(root, target, padded=padded, ignore_path=generated)
+            run_scan(root, target, padded=padded, ignore_path=generated, renamed=renamed)
 
 
 def main(argv=None):
