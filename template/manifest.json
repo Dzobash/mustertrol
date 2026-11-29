@@ -188,6 +188,10 @@
     {
       "source": "files/tools/history_messages.py",
       "target": "tools/history_messages.py"
+    },
+    {
+      "source": "files/tools/metadata_documents.py",
+      "target": "tools/metadata_documents.py"
     }
   ],
   "tailored_files": [
