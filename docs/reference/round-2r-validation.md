@@ -3,7 +3,14 @@
 Part A and C builder: GPT-6.1-Sol (OpenAI), 2026-11-29.
 Part B builder: GLM 5.3 (Z.ai).
 Branch: `feat/round-2r-template-docs`. Base: `efcd530` (`round-2q-v1`).
-The update-guide decision remains [Proposed in ADR 0044](../adr/0044-reviewed-template-updates.md).
+At this checkpoint, the update-guide decision was Proposed.
+
+Status note (2026-11-29, round 2s): [ADR 0044](../adr/0044-reviewed-template-updates.md)
+is now Accepted, as are the MIT licence and private reporting route in
+ADRs [0015](../adr/0015-licence.md) and [0019](../adr/0019-security-contact.md).
+[ADR 0045](../adr/0045-template-version-scheme.md) now requires fixed-file
+version bumps and tags at publication. The results below remain the round-2r
+record; see [round-2s validation](round-2s-validation.md) for current evidence.
 
 ## Commits and scope
 
@@ -82,10 +89,11 @@ yet. New Git-based copies record the full `template_commit`. Without it,
 the guide compares fixed bytes/modes against every matching-version candidate
 in local history; several exact matches are equivalent. If none matches, the
 user resolves the baseline and differing files. A file matching any candidate
-is not called locally edited. There are no template-version Git tags; bumping versions on every
-fixed-file change or tagging releases is proposed for the owner, not decided.
-Licence remains Proposed; G1
-and the container approval gate remain open.
+is not called locally edited. At this checkpoint there were no template-version
+Git tags; bumping versions on every fixed-file change or tagging releases was
+proposed for the owner, not decided. The licence was still Proposed. Round 2s
+resolves those decisions as noted above; G1 and the container approval gate
+remain open.
 
 ## Changed fixed files
 

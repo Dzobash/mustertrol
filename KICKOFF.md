@@ -282,6 +282,10 @@ Write these tailored files from the confirmed choices:
   own ignored paths such as `.venv/`, `node_modules/`, `target/` or `dist/`.
   It is tailored, not a fixed copy. Keep the six required lines; `make check`
   names every missing line or later negation that can re-include it.
+  They are `__pycache__/`, `*.pyc`, `.cache/`, `.env`, `.tmp/` and `.tools/`
+  ([ADR 0046](docs/adr/0046-tailored-gitignore-and-mise.md)). See the
+  [conservative negation limit](docs/reference/known-issues.md#t2-5-conservative-ignore-negation-check)
+  if an ineffective exception is refused.
 - Write `mise.toml` with the project's chosen tool pins, starting from
   `template/files/mise.toml`. It is tailored, not a fixed copy. Keep the scanner
   version and archive hashes in the unchanged `tools/scanner-pin.json`.

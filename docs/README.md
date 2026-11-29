@@ -12,6 +12,9 @@
 [Standards playbook](../PLAYBOOK.md) · [Patterns](../PATTERNS.md) ·
 [Known issues](reference/known-issues.md)
 
+[Round-2s validation](reference/round-2s-validation.md) records the current
+version, changed fixed files and executed/unrun checks.
+
 [Kickoff guide](../KICKOFF.md) is the human/AI interview sequence.
 
 [Fixed-file manifest](../template/manifest.json) and

@@ -6,6 +6,10 @@ records the tier-1 canary and the stop on further scanner work.
 [ADR 0042](../adr/0042-close-text-scan-skip-paths.md) keeps its decision; its
 ISO citation and small-archive sentence are corrected in a dated note.
 
+Status note (2026-11-29, round 2s): the owner has now accepted
+[ADR 0043](../adr/0043-scan-copy-canary-and-scanner-stop.md). The Proposed
+status recorded below describes round 2q, not the current decision.
+
 All rules and values used here are synthetic and temporary, including tokens
 created at run time. Every run sets `PROJECT_PRIVACY_FILE` to a temporary
 synthetic file and disables global and system Git configuration. The reused
@@ -27,8 +31,8 @@ so a red commit would not show a missing behavior.
 | U7: case-folded names and `.mz` / `.s2` | `c02155a` | already present |
 
 `77fbeab` adds ADR 0043, the known limits, the ADR 0042 corrections, the
-round-2p page corrections and `round-2q-v1`. `1b5b753` marks ADR 0043 Proposed:
-the council decided round 2q while the owner was on full auto, and it awaits
+round-2p page corrections and `round-2q-v1`. `1b5b753` marked ADR 0043 Proposed:
+the council decided round 2q while the owner was on full auto, and it awaited
 the owner's confirmation. `c0a414f` adds the failing canary-match tests.
 `eb953a9` makes the canary path match exact, leaves a report `findings()`
 must reject unchanged, and corrects the history-name and `TMPDIR` wording

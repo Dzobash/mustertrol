@@ -6,6 +6,13 @@ changed decisions get a new superseding ADR. Proposed is not permission.
 Opt-outs name the standard, reason, owner role, compensating control and review
 date. Sources in this directory record what was checked, not live capability.
 
+Status note (2026-11-29, round 2s): references to Proposed licences in older
+ADRs, including 0024, 0029, 0042 and 0043, record their earlier checkpoints.
+Mustertrol's own licence and disclosure route are now Accepted in 0015 and
+0019. Their publication-authorization boundaries remain. New projects still
+choose their own licence and contact under 0048. Earlier accepted bodies,
+including 0043, are retained unchanged.
+
 - [0001: Separate standards, patterns and choices](0001-three-content-kinds.md) — Superseded in stated scope by 0027; other decisions retained
 - [0002: Compose core, one profile and stacks](0002-template-layers.md) — Superseded in stated scope by 0028 and 0029; other decisions retained
 - [0003: Use make, mise and pre-commit](0003-quality-gate.md) — Superseded in stated scope by 0024 (hooks), 0029 (template tooling); other decisions retained

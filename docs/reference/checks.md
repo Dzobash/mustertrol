@@ -93,3 +93,6 @@ reviewed commit should be dismissed. The copied guide gives an example. Message
 ignores now drop undocumented entries and leading-zero lines; text I/O is
 explicit UTF-8. Directory ignore inputs are checked with `fstat` before reading,
 and FIFO regression probes have independent deadlines.
+
+[Round-2s evidence](round-2s-validation.md) records the fixed-file version
+guard, tailored pins and ignore rules, sample logging and current gate results.

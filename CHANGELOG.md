@@ -1,7 +1,8 @@
 # Changelog
 
-Changes follow Keep a Changelog. Releases will use SemVer after a licence and
-release process are approved.
+Changes follow Keep a Changelog. The code and docs are [MIT licensed](LICENSE).
+Releases will use SemVer after the release process is approved. Publication
+still needs the owner's explicit authorization.
 
 ## Unreleased
 

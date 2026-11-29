@@ -1,8 +1,9 @@
 # Contributing
 
-Read [AGENTS.md](AGENTS.md) and the [ADRs](docs/adr/README.md). The licence is
-undecided: get the owner's decision before accepting outside contributions
-or redistributing this work.
+Read [AGENTS.md](AGENTS.md) and the [ADRs](docs/adr/README.md). The code and
+docs are [MIT licensed](LICENSE), per [ADR 0015](docs/adr/0015-licence.md).
+Get the owner's explicit authorization before accepting outside contributions
+or publishing or redistributing this work.
 
 Use branches such as `feat/short-purpose` or `fix/short-purpose`. Keep one
 coherent change per Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`,

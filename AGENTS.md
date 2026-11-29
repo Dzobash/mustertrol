@@ -100,7 +100,8 @@ Pushes, forge writes, production changes and destructive actions need explicit
 owner authorization. No bypass flags. Never give disallowed tools a clone or
 credentials. Files cannot prevent a person opening a repo in a disallowed tool.
 No personal or production credentials for agents. Private is not permission
-to send data to any AI provider. Licence remains Proposed; do not publish.
+to send data to any AI provider. The licence is MIT per ADR 0015. Do not publish
+without the owner's explicit authorization.
 
 ## Done
 

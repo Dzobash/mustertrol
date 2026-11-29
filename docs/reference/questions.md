@@ -113,6 +113,8 @@ template's required lines and add the project's own, such as `.venv/`,
 `node_modules/`, `target/` and `dist/`. `make check` names each required line
 that is missing, and it fails when a later `!` line re-includes one. See
 [ADR 0046](../adr/0046-tailored-gitignore-and-mise.md).
+The six required lines are `__pycache__/`, `*.pyc`, `.cache/`, `.env`, `.tmp/`
+and `.tools/`. The [negation check has a conservative limit](known-issues.md#t2-5-conservative-ignore-negation-check).
 
 For `dependency_updates`, compare Renovate and, on GitHub, Dependabot after
 checking their current maintenance and forge support. Recommend the route
@@ -134,8 +136,9 @@ and pinning the relevant logic. Without a forge, CI is not applicable.
 
 ## What remains a user decision?
 
-Ask which `licence` to use. Leave it Proposed until the user chooses, and
-never choose it silently. Do not publish unlicensed work. Recommend MIT, plus
+Ask which `licence` and private security contact to use. Leave both Proposed
+until the user chooses; never choose silently. Do not publish unlicensed work.
+Recommend MIT, plus
 a tailored `SECURITY.md`: do not open public issues for security problems;
 report them through the forge's private reporting. On GitHub, that is private
 vulnerability reporting at

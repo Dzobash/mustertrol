@@ -28,22 +28,25 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 
 ## Template checkpoint limits
 
-- Licence, mustertrol identity and disclosure route remain Proposed; no publication.
+- Mustertrol is MIT per [ADR 0015](../adr/0015-licence.md), with private
+  reporting per [ADR 0019](../adr/0019-security-contact.md). Enabling that
+  setting is NOT RUN. Identity remains Proposed. Publication still needs the
+  owner's explicit authorization; none is given here.
 - Fixed files, answer policy and stdlib assembly tests exist. Language setup
   and structured-logging instrumentation still need user-specific choices and
   execution. The two limited kickoff trials are recorded below. Logging is
   not applicable when nothing runs, for any profile.
-- Round 2i's development-gate NOT RUN result is historical. Round 2r runs the
+- Round 2i's development-gate NOT RUN result is historical. Round 2s runs the
   gate with the reused real binary and blank synthetic personal rules; fixture
   probes use synthetic values. Blank rules check no real identity. See
-  [round-2r validation](round-2r-validation.md); no owner's rules or data were used.
+  [round-2s validation](round-2s-validation.md); no owner's rules or data were used.
 - Tier-3 detection is heuristic; URLs, single-label hosts and encoded data need
   human review. Unfilled external starter patterns warn and protect no real identity.
 - Full dependency vulnerability/licence scans, real-owner history, external links,
-  Markdown anchors and comprehensive Python style checks remain NOT RUN.
+  comprehensive Markdown anchor and Python style checks remain NOT RUN.
 - A standard-library example, introductory README and
   [update guide](../../UPDATING.md) now ship. The guide's
-  [ADR 0044](../adr/0044-reviewed-template-updates.md) remains Proposed.
+  [ADR 0044](../adr/0044-reviewed-template-updates.md) is Accepted.
   Fixed stacks, forge files and the consumer container module remain deferred.
   The example language check is separate from the synthetic scanner evidence.
   Hosted CI/native security,
@@ -51,18 +54,58 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 - Fixed imports cover the existing Claude/Gemini adapters only. Other tools and
   memory opt-in need current documentation and separately reviewed adapters;
   tool files alone never enforce data permissions or command boundaries.
-- Template versions have been reused across commits with different fixed
-  files; the version alone cannot identify the source. No Git tags identify
-  template versions yet. New Git-based copies record `template_commit`;
-  older or non-Git copies need UPDATING §1's candidate comparisons before a
-  file can be called locally edited. Proposed for the owner, not decided:
-  bump the version on every change under `template/files/`, or tag released
-  versions. No real update trial has tested the guide. Licence remains
-  Proposed, and G1 and its container approval gate remain open.
+- Older template versions were reused across commits with different fixed
+  files; their version alone cannot identify the source. From `round-2s-v1`,
+  [ADR 0045](../adr/0045-template-version-scheme.md) requires a version bump
+  for every fixed-file or selection change, guarded by a development-only
+  digest lock. Tags mark releases once published; no release tags exist yet.
+  New Git-based copies record `template_commit`; older or non-Git copies
+  still need UPDATING §1's candidate comparisons before a file can be called
+  locally edited. No real update trial has tested the guide. G1 and its
+  container approval gate remain open.
 
 Fixes need reproducing checks. Upstream workarounds require a tested ADR
 exception with owner role and removal condition. Never weaken a refusal to
 turn an unavailable check into a pass.
+
+## Round 2s: F1–F4, D1–D5, T2-2 and T2-3 fixed
+
+Version `round-2s-v1` closes these template findings, not the separate
+container findings with the same F labels. [Validation](round-2s-validation.md)
+records the suite, real-scanner gate and fixed-file inventory.
+
+| Finding | Resolution |
+| --- | --- |
+| F1 | Additional catalogue standards may be activated by user ADR; the seven starters stay required |
+| F2 / D5 | `mise.toml` is tailored to project pins; the scanner pin stays fixed |
+| F3 | Copied instructions and review standard agree with kickoff: amend only a local commit neither reviewed nor pushed; trailer names the model |
+| F4 | Full flat logging rules stay in STD-01; copied AGENTS.md has a short linked rule |
+| D1 | Update guide compares executable modes with `git ls-tree` |
+| D2 | Full interview includes K1, K4 and K5 and the licence/contact recommendation |
+| D3 | Runtime samples emit flat STD-01 records; nesting regression added |
+| D4 | Accepted ADR 0044 records `template_commit` and the candidate-commit rule |
+| T2-2 | `.gitignore` is tailored; the gate requires all six lines and refuses later negations of them |
+| T2-3 | Missing dependencies fail as NOT RUN unless the user accepts an ADR; install help distinguishes project-local approval from user-run system installs |
+
+## T2-4: Copied file and documentation volume (open)
+
+The volume remains an open usability concern. Shortening the logging summary
+does not close it. No new kickoff trial has assessed the round-2s file set;
+the earlier trial does not establish that its volume is suitable for users.
+
+## T2-5: Conservative ignore-negation check
+
+The required-ignore check compares a negation's last path component with the
+protected names. It does not model every parent-directory exclusion or
+file-versus-directory distinction. Some harmless path-scoped exceptions are
+therefore refused. For example, `docs/` followed by `!docs/.env` cannot
+reopen the child in Git while its parent stays ignored, but the check still
+rejects that negation. Remove the ineffective exception and rerun the check;
+keep all six required lines. Do not weaken the gate or re-include real env
+files to get a pass. Use a safely named sample such as `.env.example` for
+documentation: `!docs/.env.example` is accepted by the current checker.
+This corrects the earlier reported example, which did not reproduce.
+Broader exception support needs a separately reviewed change.
 
 ## Kickoff trial 1: K1–K5 fixed
 

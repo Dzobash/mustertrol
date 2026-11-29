@@ -80,8 +80,9 @@ per version and its validation limits. The existing pages are
 [round 2n](docs/reference/round-2n-validation.md),
 [round 2o](docs/reference/round-2o-validation.md),
 [round 2p](docs/reference/round-2p-validation.md),
-[round 2q](docs/reference/round-2q-validation.md) and
-[round 2r](docs/reference/round-2r-validation.md). Their evidence and changed-file
+[round 2q](docs/reference/round-2q-validation.md),
+[round 2r](docs/reference/round-2r-validation.md) and
+[round 2s](docs/reference/round-2s-validation.md). Their evidence and changed-file
 lists describe those versions; use Git comparisons for the chosen pair.
 The new manifest, rather than an old inventory, determines what to copy.
 
@@ -130,6 +131,9 @@ and wait; the scanner pin stays in `tools/scanner-pin.json`. For
 `.gitignore`, keep the user's other lines and add each required line that
 `make check` names as missing. A later `!` line that puts one of those
 required lines back also fails the check.
+The six lines are `__pycache__/`, `*.pyc`, `.cache/`, `.env`, `.tmp/` and
+`.tools/`. See the [negation-check limit](docs/reference/known-issues.md#t2-5-conservative-ignore-negation-check)
+before changing an exception the check refuses.
 
 Never rewrite tailored files silently. Show each proposed change to the
 README, requirements, decisions, language checks or forge configuration and
@@ -175,6 +179,11 @@ rules and obtains the reviewed tools by the chosen route; agents never run
 `make privacy-init` on real data or open that file. Report each result as
 PASS, FAIL or NOT RUN; an unavailable tool or user action is not a pass.
 Do not weaken the gate or bypass hooks to finish an update.
+Relax a missing-dependency failure only through a user-accepted ADR. Follow
+[KICKOFF's install help](KICKOFF.md#5-run-the-first-check-set-up-hooks-and-report):
+explain the purpose, pin and maintenance result, offer two or three exact
+install routes and recommend one. Project-local installs need the user's OK
+and ignored paths; system-wide installs are user-run. STD-32 still applies.
 
 Inspect the diff for private data, then commit and review the exact commit
 with the selected timing and reviewer count, as in
