@@ -109,7 +109,8 @@ def _exif_report(data):
             continue
         gps = gps or tag == 0x8825
         other = True
-    if _u32(data, table + count * 12, endian):
+    # Clean only when it is exactly the minimal form that strip writes.
+    if orientation is None or data != _minimal_tiff(orientation):
         other = True
     found = []
     if other:
@@ -520,9 +521,25 @@ def _svg_start(data):
     except UnicodeError:
         return False
     # Only an XML root identifies SVG; source and documentation can quote tags.
-    prolog = r'\A[﻿\s]*(?:(?:<\?.*?\?>|<!--.*?-->)\s*)*'
-    return bool(re.match(prolog + r'<(?:[a-z_][\w.-]*:)?svg(?=[\s/>]|$)', text, re.S)
-                or re.match(prolog + r'<!doctype\s+svg\b', text, re.S))
+    # Linear scan: each prolog item is skipped with one str.find, never a backtracking regex.
+    pos = 0
+    while True:
+        while pos < len(text) and (text[pos] == "﻿" or text[pos].isspace()):
+            pos += 1
+        if text.startswith("<?", pos):
+            end = text.find("?>", pos + 2)
+            step = 2
+        elif text.startswith("<!--", pos):
+            end = text.find("-->", pos + 4)
+            step = 3
+        else:
+            break
+        if end < 0:
+            return False
+        pos = end + step
+    rest = text[pos:]
+    return bool(re.match(r'<(?:[a-z_][\w.-]*:)?svg(?=[\s/>]|$)', rest)
+                or re.match(r'<!doctype\s+svg\b', rest))
 
 
 def _bmff_kind(data):

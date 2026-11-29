@@ -286,6 +286,31 @@ class MetadataImageTests(unittest.TestCase):
         self.assertEqual(meta.findings("plain.jpg", plain), [])
         self.assertEqual(meta.strip("plain.jpg", plain), plain)
 
+    def test_orientation_only_exif_is_clean_only_in_the_exact_minimal_form(self):
+        minimal = meta._minimal_tiff(6)
+        wrap = lambda tiff: b"\xff\xd8" + jpeg_segment(0xE1, b"Exif\x00\x00" + tiff) + jpeg_image()
+        self.assertEqual(meta.findings("ok.jpg", wrap(minimal)), [])
+        # Same one entry, but with trailing bytes, padding before the IFD, or a next IFD.
+        variants = [
+            minimal + b"Zzq-trailing",
+            minimal[:4] + (12).to_bytes(4, "little") + b"\x00" * 4 + minimal[8:],
+            minimal[:-4] + (1).to_bytes(4, "little"),
+        ]
+        for tiff in variants:
+            self.assertEqual(meta.findings("bad.jpg", wrap(tiff))[0], ("fail", "custom", "EXIF"), tiff)
+            self.assertNotIn(b"Zzq", meta.strip("bad.jpg", wrap(tiff)))
+
+    def test_svg_start_scan_is_linear_for_many_leading_comments(self):
+        started = time.monotonic()
+        self.assertTrue(meta.handles("renamed.txt", b"<!---->" * 9000 + b"<svg/>"))
+        self.assertFalse(meta.handles("renamed.txt", b"<!---->" * 10000 + b"<svg/>"))  # past the sniff buffer
+        self.assertLess(time.monotonic() - started, 1)
+        unclosed = b"<!---->" * 9000 + b"<!-- <svg/>"
+        started = time.monotonic()
+        self.assertFalse(meta.handles("renamed.txt", unclosed))
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertTrue(meta.handles("bom.txt", "﻿ <?xml version='1.0'?><!-- c --> <svg/>".encode()))
+
     def test_jpeg_big_endian_orientation_and_unsafe_files(self):
         tiff = b"MM\x00\x2a\x00\x00\x00\x08" + b"\x00\x02"
         tiff += b"\x01\x0f\x00\x02\x00\x00\x00\x04" + b"Zzq\x00"
