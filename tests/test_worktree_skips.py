@@ -222,9 +222,11 @@ class SkipRouteTests(unittest.TestCase):
 
     def test_other_name_rules_keep_upstream_skips(self):
         # Lock files, vendored trees and generated paths are not type claims;
-        # upstream's skips stay unchanged for them.
+        # upstream's skips stay unchanged for them. The vendored fixture uses
+        # a host from upstream's own rule list that the privacy heuristics do
+        # not read as an infrastructure name.
         for name in ('package-lock.json', 'go.sum', 'yarn.lock',
-                     'node_modules/lib.js', 'vendor/github.com/x/y.js'):
+                     'node_modules/lib.js', 'vendor/gopkg.in/x/y.js'):
             with self.subTest(name=name):
                 path = self.write(name, b'one\n' + self.token(False) + b'\n')
                 self.assert_passes([path])
