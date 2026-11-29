@@ -177,17 +177,20 @@ def translated_ignores(root, destination, index):
         except (OSError, ValueError):
             os.close(fd)
             raise
-        with os.fdopen(fd, encoding='utf-8') as stream:
-            try:
-                content = stream.read()
-            except UnicodeError:
-                raise ValueError('history messages NOT RUN: ignore file cannot be parsed safely') from None
+        with os.fdopen(fd, 'rb') as stream:
+            raw = stream.read()
+        try:
+            content = raw.decode('utf-8')
+        except UnicodeError:
+            raise ValueError('history messages NOT RUN: ignore file cannot be parsed safely') from None
         break
     aliases = {}
     for name, (kind, oid, _lines) in index.items():
         aliases.setdefault(kind+'-message/'+oid,[]).append(name)
     translated = []
-    for entry in content.splitlines():
+    for entry in content.split('\n'):
+        if entry.endswith('\r'):
+            entry = entry[:-1]
         fields = entry.strip().split(':')
         if (len(fields) == 3 and fields[0].replace('\\','/') in aliases
                 and re.fullmatch(r'[1-9][0-9]*', fields[2])):
