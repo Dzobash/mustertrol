@@ -10,7 +10,7 @@ up to 100,000 bytes, to `filetype.Match`, rather than a fixed short prefix.
 The [file source](https://raw.githubusercontent.com/betterleaks/betterleaks/v1.10.1/sources/file.go)
 checks the application MIME type in `fileFragments`. The
 [ISO matcher](https://raw.githubusercontent.com/h2non/filetype/v1.1.3/matchers/archive.go)
-(`Iso`, lines 173–177 in the literal source read for this round) checks
+(`Iso`, lines 173–178 in the literal source read for this round) checks
 `CD001` at zero-based bytes 32769–32773 without a byte-zero signature.
 A 512-byte padding line can therefore turn valid text into a skipped input.
 
@@ -103,10 +103,13 @@ remain non-dismissible. This global behavior is documented, not changed.
 
 ## Remaining limits, options and exit
 
-Members of real archives are scanned unpadded by upstream, for example
-`real.zip!inner.txt`; a member can still hit the application-type skip. Files Git
-treats as binary keep their original names, bytes and upstream handling, including
-possible skips. Upstream skips empty files; an empty message is valid input.
+A small real archive with no NUL in its first 8,000 bytes is scanned as text
+and is not unpacked, so its members are not scanned as separate files. An
+archive that Git treats as binary can still be unpacked by upstream; a member
+can still hit the application-type skip. (Corrected 2026-11-29. The previous
+sentence said members of real archives are scanned unpadded by upstream, for
+example `real.zip!inner.txt`.) Files Git treats as binary keep their original
+names, bytes and upstream handling, including possible skips. Upstream skips empty files; an empty message is valid input.
 Class (b) rules still skip matching names. The accepted secret-filter limitation,
 Git identity/header exclusions, notes-ref scope and unsupported-platform limits
 remain. A pass is not proof of absence of sensitive data.
@@ -123,3 +126,11 @@ remain. A pass is not proof of absence of sensitive data.
 [Round-2p validation](../reference/round-2p-validation.md) distinguishes rerun and
 relayed evidence. Container approvals, Proposed licences and publication
 boundaries remain unchanged; local tests authorize no deployment or publication.
+
+## Dated note (2026-11-29, round 2q)
+
+The decision is unchanged. Two sentences were corrected. The ISO matcher
+citation now says lines 173–178; it previously said 173–177. The remaining-limits
+paragraph now says a small real archive with no NUL in its first 8,000 bytes is
+scanned as text and is not unpacked. [ADR 0043](0043-scan-copy-canary-and-scanner-stop.md)
+adds the scan-copy canary and the stop on further scanner work.

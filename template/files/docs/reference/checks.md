@@ -85,10 +85,33 @@ Other upstream name rules remain active, including matching lock files,
 vendored/generated trees, Go module files and Python environment/library trees.
 Files with a NUL in the first 8,000 bytes keep their original names, bytes and
 upstream binary/type handling, including possible skips and unshifted lines.
-Members of real archives are scanned unpadded by upstream, for example
-`real.zip!inner.txt`, and can still be skipped by type. Upstream skips empty files;
-empty messages are valid input. Padding does not change Git patch scanning or
-remove the other detection limits. A pass is not proof of complete detection.
+A small real archive with no NUL in its first 8,000 bytes is scanned as one
+text file and is not unpacked, so a secret that exists only inside a member is
+missed. Unpack that archive and check the members, or review them by hand,
+before you rely on the scan. An archive Git treats as binary can still be
+unpacked by upstream, and a member can still be skipped by type.
+Upstream skips empty files; empty messages are valid input. Padding does not
+change Git patch scanning or remove the other detection limits. A pass is not
+proof of complete detection.
+
+History patches of text files whose names look like binary, media, document or
+archive files (`.svg`, `.bin`, `.png` and the same kind of suffix) are not
+secret-scanned by tier 1. `make check` still scans their current content.
+If such a file ever held text that was later changed or deleted, review
+`git log -p --all -- <file>` by hand before pushing, and treat any secret
+found there as leaked.
+
+Three upstream skip rules match anywhere in a path, not only as the file name:
+`gitleaks.toml`, `verification-metadata.xml` and `Database.refactorlog`.
+The last pattern's dot matches any one character. A path that matches is not
+scanned by tier 1. Rename the path, or review that file by hand, before you
+treat the check as covering it.
+
+If tier 1 stops with `tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)`,
+the scanner did not read the temporary copy, so the check did not run. This
+happens when `TMPDIR` sits under a dependency or virtual-environment folder,
+such as `node_modules/` or `venv/lib/`. Point `TMPDIR` at an ordinary temporary
+directory and run the check again. Do not read that stop as a pass.
 
 For a verified false secret finding in the worktree, use a language-appropriate
 inline `gitleaks:allow` / `betterleaks:allow` comment, or a repository ignore entry:

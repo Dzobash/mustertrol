@@ -36,10 +36,14 @@ Part B was built by GLM 5.3 through Mistral Vibe:
 | T7: independent FIFO deadline | `cfd6d9e` |
 | Keep synthetic skip fixtures clean under tier 3 | `565bbbe` |
 
-All six part-B commits carry `Co-Authored-By: Mistral Vibe <vibe@mistral.ai>`,
-the tool's name rather than the model. The coordinator's merge `bd86b4e` records
-that the model was GLM 5.3 (`zai-glm-5-3`, hosted by Mistral). Part C checked those
-trailers and the merge message; it does not rewrite attribution or history.
+All six part-B commits carry `Co-Authored-By: Mistral Vibe <vibe@mistral.ai>`
+as the final trailer. Each message also names the model one paragraph above
+that trailer, `Co-Authored-By: GLM 5.3 <noreply@z.ai>`. Git's trailer parser
+shows only the final trailer, so it shows `Mistral Vibe <vibe@mistral.ai>` and
+not the model line. The coordinator's merge `bd86b4e` repeats the claim that
+the commits do not name the model. That merge message is not rewritten.
+Part C checked those trailers and the merge message; it does not rewrite
+attribution or history.
 Part A and C commits name GPT-6.1-Sol in their trailers.
 
 Part C's `7ca4431` extracts `scanner.padding_line()` and calls it from both
@@ -54,7 +58,13 @@ and example answers. No dependency, answer key or fixed-file entry is added.
 ## Executed again by part C
 
 The full development `make check` passes after the shared-helper extraction:
-**253 tests, OK, all 24 opt-in real-binary tests enabled**. The final
+**253 tests, OK**. Of the 24 opt-in real-binary test methods (nine message and
+fifteen worktree), **20 run the binary**. The other four check copies or a
+patched scanner and do not execute it:
+`test_padding_line_finding_is_not_run_without_printing_text`,
+`test_iso_window_padding_line_is_one_space_longer`,
+`test_neutral_names_are_dotless_random_and_collision_free` and
+`test_git_binary_inputs_keep_real_paths_and_bytes`. The final
 documentation/version tree passes the same gate and test set. The reused real
 scanner is on PATH; the gate uses blank synthetic rules, which warn and protect
 no real identity. Opt-in fixtures use nonblank synthetic personal rules.
@@ -62,9 +72,10 @@ Formatting/local targets, instruction imports, privacy, Conventional Commit
 history, catalogue, assembly and fixed-copy checks run in the gate. Fake-engine,
 scanner-double and sample tests remain wiring evidence, not live engine results.
 
-The 24 real-binary cases are nine message and fifteen worktree tests, explicitly
-enabled with `HISTORY_REAL_SCANNER`. These tests execute real Git where needed
-and the reused executable. The following results repeat the supplied A/B reports
+Those 24 opt-in methods are nine message and fifteen worktree tests, enabled
+with `HISTORY_REAL_SCANNER`. Twenty of them execute the reused binary; the four
+named above do not. The twenty execute real Git where needed.
+The following results repeat the supplied A/B reports
 and were also rerun by part C on the unified code:
 
 | Fixture | Fresh part-C result |
@@ -114,9 +125,11 @@ were changed. The supplied part-B report cites file-source lines 120–141 and
 formats.go line 53; the fresh literal source reads place the archive route at
 141–161 and base-name normalization at line 45. ADR 0042 uses the fresh locations.
 
-Members of real archives remain unpadded upstream. Git-binary files (NUL in the
-first 8,000 bytes) keep upstream names, bytes and handling, including possible
-skips. Empty files are skipped upstream; empty messages are valid. Class (b)
+Corrected 2026-11-29: a small real archive with no NUL in its first 8,000 bytes
+is scanned as text and is not unpacked, so its members are not scanned unpadded
+by upstream. The `real.zip!inner.txt` probe above remains the result for that
+fixture. Git-binary files (NUL in the first 8,000 bytes) keep upstream names,
+bytes and handling, including possible skips. Empty files are skipped upstream; empty messages are valid. Class (b)
 name rules remain active. The accepted secret-filter defect, Git identity/header
 exclusions, notes-ref scope, reflog/unreachable-object limits and Git 2.36 minimum
 remain. Suppressions do not erase sensitive history or make a real secret safe.

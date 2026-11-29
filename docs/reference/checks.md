@@ -79,9 +79,12 @@ files with a NUL in their first 8,000 bytes retain upstream's handling and skips
 claim. [ADR 0042](../adr/0042-close-text-scan-skip-paths.md) records the shared
 512/513-byte ISO-safe padding choice, class (a) type/archive names neutralized in
 Git-text scan copies and class (b) name rules left unchanged. Reports and secret
-ignores retain real paths and original lines. Real archive members remain
-unpadded upstream, Git-binary files retain upstream handling, empty files are
-skipped, and matching class (b) names still skip inputs.
+ignores retain real paths and original lines. A small real archive with no NUL
+in its first 8,000 bytes is scanned as text and not unpacked. Git-binary files
+retain upstream handling, empty files are skipped, and matching class (b) names
+still skip inputs. History name skips, unanchored path rules and the scan-copy
+NOT RUN are in [known issues](known-issues.md#s4-history-names-small-archives-path-substrings-and-tmpdir)
+and [ADR 0043](../adr/0043-scan-copy-canary-and-scanner-stop.md).
 
 A worktree `<file>:<secret-rule-ID>:<line>` ignore also dismisses the same rule
 and line of that file in history patches, across commits, through upstream's

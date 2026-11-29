@@ -148,10 +148,41 @@ lock files, vendored/generated trees and environment/library paths retain
 upstream skips; ADR 0042 lists the source rules and their precise scope.
 
 Worktree files with a NUL in the first 8,000 bytes keep their original names and
-bytes and retain upstream binary handling, including possible skips. Members
-of real archives are scanned unpadded upstream (`real.zip!inner.txt`) and can
-still hit type skips. Upstream skips empty files; empty messages are valid input.
+bytes and retain upstream binary handling, including possible skips. A small
+real archive with no NUL in that prefix is not unpacked; see S4. Upstream skips
+empty files; empty messages are valid input.
 None of these checks establishes coverage of all encoded/archive/binary content,
 removes the accepted secret-filter limit or proves absence of sensitive data.
 Historical round-2n/2o coverage claims must be read with this correction and the
 [round-2p evidence](round-2p-validation.md).
+
+## S4: History names, small archives, path substrings and TMPDIR
+
+Recorded in round 2q. [ADR 0043](../adr/0043-scan-copy-canary-and-scanner-stop.md)
+covers the scan-copy canary. Further scanner findings go to this page unless
+they are high severity or let a whole tier report PASS without scanning.
+
+**History names.** Tier 1 does not secret-scan history patches of text files
+named like binary, media, document or archive files (`.svg`, `.bin`, `.png`
+and the same kind of suffix). `make check` still scans their current content.
+If such a file ever held text that was later changed or deleted, review
+`git log -p --all -- <file>` by hand before pushing, and treat any secret
+found there as leaked.
+
+**Small archives.** A small real archive with no NUL byte in its first 8,000
+bytes is scanned as text and not unpacked. Members are not scanned as separate
+files. Unpack it and scan the members, or review them by hand. An archive Git
+treats as binary can still be unpacked by upstream, and a member can still be
+skipped by type.
+
+**Path substrings.** `gitleaks.toml`, `verification-metadata.xml` and
+`Database.refactorlog` match anywhere in a path, not only as file names. The
+last pattern's dot matches any one character. Rename the path or review the
+file by hand. Tier 1 will not scan a matching path.
+
+**Unread scan copy.** If tier 1 prints `tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)`
+and fails, the scanner did not read the temporary copy. That happens when
+`TMPDIR` is under a dependency or virtual-environment folder (`node_modules/`,
+`venv/lib/` and similar). Point `TMPDIR` at an ordinary temporary directory
+and run the check again. That stop is not a pass.
+[Round-2q evidence](round-2q-validation.md).
