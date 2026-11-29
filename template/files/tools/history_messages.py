@@ -50,12 +50,19 @@ class GitObjects:
 
     def __exit__(self, kind, value, traceback):
         # Kill on refusal: do not drain a body whose declared size was rejected.
+        failed = False
         if kind is not None:
-            self.process.kill()
-        self.process.stdin.close()
-        self.process.stdout.close()
+            try:
+                self.process.kill()
+            except OSError:
+                failed = True
+        for stream in (self.process.stdin, self.process.stdout):
+            try:
+                stream.close()
+            except OSError:
+                failed = True
         status = self.process.wait()
-        if kind is None and status:
+        if kind is None and (status or failed):
             raise ValueError('history messages NOT RUN: Git batch reader failed')
 
     def header(self, action, oid):
