@@ -117,10 +117,12 @@ Builder S executed checks (synthetic data only):
   `policy.py` **56 -> 64** plus a byte-equal development copy, development
   `check.py` **288 -> 288**, copied `checks.md` **117 -> 116**.
 
-Combined round-2t-fix test counts must be filled in **after the merge** by the coordinator,
-who also bumps the template to `round-2t-v2` and refreshes the version lock.
-The unchanged lock is expected to fail while these fixed files differ.
-Independent Opus/Neon delta review follows the merged exact commit.
+Combined round-2t fix (coordinator merge of S `68a37c6`, G `ee33319`, N `c07a1d7`):
+template version **`round-2t-v2`**, lock refreshed. `python3 -m unittest discover -s tests`:
+404 tests OK, 28 skipped; with the real scanner: 404 OK, 3 skipped. Real-binary `make check`:
+PASS. Module sizes: `metadata_images.py` 1,184 -> 621 lines, `metadata_documents.py`
+1,332 -> 981, `strip_metadata.py` 188 -> 281. Independent Opus/Neon delta review follows
+this exact commit.
 
 ## Limits and NOT RUN
 
