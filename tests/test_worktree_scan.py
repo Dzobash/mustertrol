@@ -42,7 +42,11 @@ SIGS = [b'SQLite', b'MZ', b'%PDF-', b'%!PS', b'BZh', b'!<arch>', b'MSCF', b'Cr24
 def skipped(data):
     if any(data.startswith(s) for s in SIGS):
         return True
-    return len(data) >= 262 and data[257:262] == b'ustar'
+    if len(data) >= 262 and data[257:262] == b'ustar':
+        return True
+    # h2non/filetype v1.1.3 Iso: buf[32769:32774] == b'CD001' with len(buf) > 32773;
+    # Betterleaks v1.10.1 skips the whole file for the application/x-iso9660-image type.
+    return len(data) > 32773 and data[32769:32774] == b'CD001'
 def load_file(p):
     out = set()
     for raw in p.read_text(errors='surrogateescape').split('\\n'):
