@@ -81,6 +81,7 @@ def docx_parts(**overrides):
             '<Relationship Id="rId1" Type="' + WREL + '/attachedTemplate" Target="file:///home/you/templates/example.ott"/>'
             '<Relationship Id="rId2" Type="' + WREL + '/image" Target="../media/image1.png"/>'
             '<Relationship Id="rId3" Type="' + WREL + '/hyperlink" Target="https://example.com/synthetic"/>'
+            '<Relationship Id="rId4" Type="' + WREL + '/image" Target="file:///home/you/media/logo.png" TargetMode="External"/>'
             "</Relationships>").encode()
     document = ('<w:document xmlns:w="' + WML + '"><w:body><w:p>'
                 '<w:ins w:id="1" w:author="Example User"><w:r><w:t>new</w:t></w:r></w:ins>'
@@ -118,6 +119,7 @@ def odt_parts(**overrides):
         "meta.xml": ('<office:document-meta xmlns:office="' + ODF + '" xmlns:meta="' + ODF_META + '" xmlns:dc="' + DC +
                      '" xmlns:xlink="' + XLINK + '"><office:meta><meta:generator>Synthetic/1.0</meta:generator>'
                      "<meta:initial-creator>Example User</meta:initial-creator><dc:creator>Example User</dc:creator>"
+                     "<meta:printed-by>Example User</meta:printed-by>"
                      "<meta:creation-date>2026-11-29T10:00:00</meta:creation-date><dc:date>2026-11-29T11:00:00</dc:date>"
                      "<meta:print-date>2026-11-28T09:00:00</meta:print-date>"
                      "<meta:editing-cycles>3</meta:editing-cycles><meta:editing-duration>PT2H</meta:editing-duration>"
@@ -525,25 +527,39 @@ class OoxmlTests(unittest.TestCase):
                          md.findings("synthetic.docx", data))
 
     def test_rels_targets_are_flagged_and_emptied(self):
-        package_rels = ('<Relationships xmlns="' + REL + '">'
-                        '<Relationship Id="rId9" Type="' + WREL + '/image" Target="/home/you/macros/synthetic.xlam" TargetMode="External"/>'
-                        '<Relationship Id="rId10" Type="' + WREL + '/hyperlink" Target="C:\\\\Users\\\\you\\\\synthetic"/>'
-                        "</Relationships>").encode()
-        data = zip_bytes(docx_parts(**{"xl/_rels/workbook.xml.rels": package_rels}))
-        rows = md.findings("synthetic.docx", data)
-        self.assertEqual([row for row in rows if row[2].startswith("xl/_rels/")],
-                         [("fail", "software-path", "xl/_rels/workbook.xml.rels external target")])
-        stripped = md.strip("synthetic.docx", data)
-        remaining = md.findings("synthetic.docx", stripped)
-        self.assertFalse(any(row[2].endswith("external target")
-                             or row[2].endswith("attachedTemplate") for row in remaining))
+        external = ('<Relationships xmlns="' + REL + '">'
+                    '<Relationship Id="rId1" Type="' + WREL + '/image" Target="FILE:///HOME/YOU/logo.png" TargetMode="External"/>'
+                    '<Relationship Id="rId2" Type="' + WREL + '/image" Target="\\\\server.example\\share\\synthetic" TargetMode="External"/>'
+                    '<Relationship Id="rId3" Type="' + WREL + '/image" Target="c:\\Users\\you\\logo.png" TargetMode="External"/>'
+                    '<Relationship Id="rId4" Type="' + WREL + '/image" Target="~/templates/logo.png" TargetMode="External"/>'
+                    '<Relationship Id="rId5" Type="' + WREL + '/hyperlink" Target="mailto:someone@example.com" TargetMode="External"/>'
+                    '<Relationship Id="rId6" Type="' + WREL + '/hyperlink" Target="https://example.com/home/you/page" TargetMode="External"/>'
+                    "</Relationships>").encode()
+        data = zip_bytes(docx_parts(**{"xl/_rels/workbook.xml.rels": external}))
+        rows = [row for row in md.findings("synthetic.xlsx", data) if row[2].startswith("xl/_rels/")]
+        self.assertEqual(rows, [("fail", "software-path", "xl/_rels/workbook.xml.rels external target")])
+        stripped = md.strip("synthetic.xlsx", data)
         rels = read_zip(stripped).read("xl/_rels/workbook.xml.rels").decode()
-        self.assertEqual(rels.count('Target=""'), 2)
-        self.assertIn("TargetMode", rels)
+        self.assertEqual(rels.count('Target=""'), 4)
+        self.assertNotIn("logo.png", rels)
+        self.assertIn("mailto:someone@example.com", rels)
+        self.assertIn("https://example.com/home/you/page", rels)
+        self.assertFalse([row for row in md.findings("synthetic.xlsx", stripped)
+                          if row[2].startswith("xl/_rels/")])
         settings_rels = read_zip(stripped).read("word/_rels/settings.xml.rels").decode()
         self.assertIn('Target=""', settings_rels)
         self.assertIn("../media/image1.png", settings_rels)
         self.assertIn("https://example.com/synthetic", settings_rels)
+
+    def test_internal_rels_targets_pass_and_stay(self):
+        workbook = ('<Relationships xmlns="' + REL + '">'
+                    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/spreadsheetml/2006/worksheet" '
+                    'Target="/xl/worksheets/sheet1.xml"/>'
+                    "</Relationships>").encode()
+        data = zip_bytes(docx_parts(**{"xl/_rels/workbook.xml.rels": workbook}))
+        self.assertFalse(any("sheet1.xml" in row[2] for row in md.findings("synthetic.xlsx", data)))
+        stripped = md.strip("synthetic.xlsx", data)
+        self.assertEqual(read_zip(stripped).read("xl/_rels/workbook.xml.rels"), workbook)
 
     def test_embedded_packages_are_flagged_and_not_recursed(self):
         data = zip_bytes(docx_parts(**{
@@ -688,6 +704,7 @@ class OdfTests(unittest.TestCase):
         expected = [
             ("fail", "author", "meta.xml meta:initial-creator"),
             ("fail", "author", "meta.xml dc:creator"),
+            ("fail", "author", "meta.xml meta:printed-by"),
             ("fail", "date", "meta.xml meta:creation-date"),
             ("fail", "date", "meta.xml dc:date"),
             ("fail", "date", "meta.xml meta:print-date"),
@@ -714,6 +731,7 @@ class OdfTests(unittest.TestCase):
         self.assertEqual(archive.namelist()[0], "mimetype")
         self.assertEqual(archive.getinfo("mimetype").compress_type, zipfile.ZIP_STORED)
         self.assertIn(b"Synthetic/1.0", archive.read("meta.xml"))
+        self.assertNotIn(b"printed-by", archive.read("meta.xml"))
         self.assertIn(b"keep", archive.read("settings.xml"))
         self.assertNotIn(b"PrinterName", archive.read("settings.xml"))
         self.assertEqual(md.strip("synthetic.odt", stripped), stripped)
@@ -853,12 +871,88 @@ class PdfTests(unittest.TestCase):
                          [("fail", "unreadable", "PDF")])
 
     def test_unknown_stream_filters_are_unreadable(self):
-        for filters in (b"/Filter /LZWDecode ", b"/Filter /ASCII85Decode ", b"/Filter /Crypt "):
-            with self.subTest(filters=filters):
-                body = b"<<" + filters + b"/Length 5 >>\nstream\naaaaa\nendstream"
+        packed = zlib.compress(b"synthetic")
+        bodies = [b"<< " + filters + b"/Length 5 >>\nstream\naaaaa\nendstream"
+                  for filters in (b"/Filter /LZWDecode ", b"/Filter /ASCII85Decode ",
+                                  b"/Filter /Crypt ", b"/Filter [/ASCII85Decode /DCTDecode] ")]
+        bodies.append(b"<< /Filter [/FlateDecode /ASCIIHexDecode] /Length " + str(len(packed)).encode()
+                      + b" >>\nstream\n" + packed + b"\nendstream")
+        for body in bodies:
+            with self.subTest(body=body):
                 pdf = minimal_pdf_pages(extra_objects=[(4, body)])
                 self.assertEqual(md.findings("synthetic.pdf", pdf),
                                  [("fail", "unreadable", "PDF")])
+
+    def test_singleton_filter_arrays_are_inspected(self):
+        packet = (b"<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'"
+                  b" xmlns:dc='" + DC.encode() + b"'><rdf:Description rdf:about=''>"
+                  b"<dc:creator>Example User</dc:creator></rdf:Description></rdf:RDF></x:xmpmeta>")
+        pdf = minimal_pdf_pages(extra_catalog=b"/Metadata 4 0 R ",
+                                 extra_objects=[(4, pdf_stream(b"/Type /Metadata /Subtype /XML /Filter [/FlateDecode] ",
+                                                               zlib.compress(packet)))])
+        self.assertIn(("fail", "author", "PDF XMP dc:creator"), md.findings("synthetic.pdf", pdf))
+        image = b"\xff\xd8" + jpeg_segment(0xFE, b"synthetic-comment") + jpeg_image()
+        pdf2 = minimal_pdf_pages(page_extra=b"/Resources << /XObject << /Im1 4 0 R >> >>",
+                                 extra_objects=[(4, pdf_stream(b"/Type /XObject /Subtype /Image /Filter [/DCTDecode] "
+                                                               b"/Width 1 /Height 1 ", image))])
+        rows = md.findings("synthetic.pdf", pdf2)
+        self.assertTrue(any(row[0] == "fail" and row[2].startswith("PDF image 4:") for row in rows))
+
+    def test_scanned_image_filters_get_a_warning(self):
+        for name in (b"/JBIG2Decode", b"/CCITTFaxDecode"):
+            body = pdf_stream(b"/Type /XObject /Subtype /Image /Filter " + name + b" /Width 1 /Height 1 ",
+                              b"\x00\x01\x02\x03")
+            pdf = minimal_pdf_pages(extra_objects=[(4, body)])
+            with self.subTest(name=name):
+                self.assertEqual(md.findings("synthetic.pdf", pdf),
+                                 [("warn", "unsupported", "scanned image not inspected")])
+
+    def test_dct_streams_must_be_jpegs(self):
+        body = pdf_stream(b"/Type /XObject /Subtype /Image /Filter /DCTDecode /Width 1 /Height 1 ",
+                          b"not a jpeg")
+        pdf = minimal_pdf_pages(extra_objects=[(4, body)])
+        self.assertEqual(md.findings("synthetic.pdf", pdf), [("fail", "unreadable", "PDF")])
+
+    def test_truncated_flate_stream_fails_closed(self):
+        packed = zlib.compress(b"synthetic data")[:-3]
+        pdf = minimal_pdf_pages(extra_objects=[(4, pdf_stream(b"/Filter /FlateDecode ", packed))])
+        self.assertEqual(md.findings("synthetic.pdf", pdf), [("fail", "unreadable", "PDF")])
+
+    def test_info_keys_flag_every_value_form(self):
+        info = b"<< /Author 5 0 R /A#75thor (hidden) /K#65ywords (hidden) /EmbeddedFiles 7 0 R >>"
+        pdf = minimal_pdf_pages(trailer=b"/Info 4 0 R ", extra_objects=[(4, info)])
+        rows = md.findings("synthetic.pdf", pdf)
+        self.assertIn(("fail", "author", "PDF Info /Author"), rows)
+        self.assertIn(("fail", "custom", "PDF Info /Keywords"), rows)
+        self.assertIn(("fail", "embedded-file", "PDF /EmbeddedFiles"), rows)
+
+    def test_indirect_creator_and_producer_fail(self):
+        info = b"<< /Creator 5 0 R /Producer 6 0 R >>"
+        pdf = minimal_pdf_pages(trailer=b"/Info 4 0 R ", extra_objects=[(4, info)])
+        rows = md.findings("synthetic.pdf", pdf)
+        self.assertIn(("fail", "software-path", "PDF Info /Creator"), rows)
+        self.assertIn(("fail", "software-path", "PDF Info /Producer"), rows)
+
+    def test_every_occurrence_of_creator_and_producer_is_checked(self):
+        info = (b"<< /Creator (Synthetic Writer) /Producer (Synthetic PDF library) >>"
+                b"<< /Producer (/home/you/bin/synthetic) >>")
+        pdf = minimal_pdf_pages(trailer=b"/Info 4 0 R ", extra_objects=[(4, info)])
+        self.assertIn(("fail", "software-path", "PDF Info /Producer"),
+                      md.findings("synthetic.pdf", pdf))
+
+    def test_large_annotation_titles_are_found(self):
+        annot = (b"<< /Type /Annot /Subtype /Text /Contents (" + b"C" * 6000 +
+                 b") /T (Example User) /Rect [0 0 10 10] >>")
+        pdf = minimal_pdf_pages(page_extra=b"/Annots [4 0 R]", extra_objects=[(4, annot)])
+        self.assertIn(("fail", "comment", "PDF annotation /T"), md.findings("synthetic.pdf", pdf))
+
+    def test_bookmarks_are_not_earlier_versions(self):
+        pdf = minimal_pdf_pages(
+            extra_catalog=b"/Outlines 4 0 R ",
+            extra_objects=[(4, b"<< /Type /Outlines /First 5 0 R /Last 6 0 R /Count 2 >>"),
+                           (5, b"<< /Title (First) /Parent 4 0 R /Next 6 0 R >>"),
+                           (6, b"<< /Title (Second) /Parent 4 0 R /Prev 5 0 R >>")])
+        self.assertEqual(md.findings("synthetic.pdf", pdf), [])
 
     def test_stream_limits_fail_closed(self):
         objects = [(number, pdf_stream(b"/Filter /FlateDecode ", zlib.compress(b"synthetic" * 4)))
@@ -887,17 +981,14 @@ class PdfTests(unittest.TestCase):
     def test_embedded_jpeg_streams_go_to_image_findings(self):
         image = b'\xff\xd8' + jpeg_segment(0xFE, b'synthetic-comment') + jpeg_image()
         pdf = minimal_pdf_pages(
-            page_extra=b"/Resources << /XObject << /Fm1 4 0 R /Im1 5 0 R /Im2 6 0 R >> >>",
+            page_extra=b"/Resources << /XObject << /Fm1 4 0 R /Im2 5 0 R >> >>",
             extra_objects=[
                 (4, pdf_stream(b"/Type /XObject /Subtype /Form /BBox [0 0 10 10] ", b"q Q")),
-                (5, pdf_stream(b"/Type /XObject /Subtype /Image /Filter [/FlateDecode /DCTDecode] "
-                               b"/Width 1 /Height 1 ", zlib.compress(image))),
-                (6, pdf_stream(b"/Type /XObject /Subtype /Image /Filter /DCTDecode "
+                (5, pdf_stream(b"/Type /XObject /Subtype /Image /Filter /DCTDecode "
                                b"/Width 1 /Height 1 ", image)),
             ])
         findings = md.findings("synthetic.pdf", pdf)
         self.assertTrue(any(row[0] == "fail" and row[2].startswith("PDF image 5:") for row in findings))
-        self.assertTrue(any(row[0] == "fail" and row[2].startswith("PDF image 6:") for row in findings))
 
     def test_strip_refuses_with_clean_copy_hint(self):
         pdf = minimal_pdf_pages(extra_objects=[(4, b"<< /Author (Example User) >>")],
@@ -1022,7 +1113,7 @@ class EmbeddedImagesTests(unittest.TestCase):
         stub = Path(self.space.name) / "metadata_images.py"
         stub.write_text(
             "def handles(path, data):\n"
-            "    return bytes(data).startswith(b'\\x89PNG')\n"
+            "    return bytes(data).startswith((b'\\x89PNG', b'\\xff\\xd8'))\n"
             "def findings(path, data):\n"
             "    return [('fail', 'custom', 'PNG tEXt')]\n"
             "def strip(path, data):\n"
@@ -1052,7 +1143,7 @@ class EmbeddedImagesTests(unittest.TestCase):
             page_extra=b"/Resources << /XObject << /Im1 4 0 R >> >>",
             extra_objects=[(4, pdf_stream(b"/Type /XObject /Subtype /Image /Filter /DCTDecode "
                                            b"/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 ",
-                                           PNG_MAGIC + b" synthetic"))])
+                                           b"\xff\xd8" + jpeg_image()))])
         self.assertIn(("fail", "custom", "PDF image 4: PNG tEXt"),
                       md.findings("synthetic.pdf", pdf))
 
