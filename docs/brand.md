@@ -29,7 +29,9 @@ in its own colours.
 | `source/mustertrol-social-preview.svg` | Source of the social preview |
 
 All SVGs are self-contained: no fonts (the wordmark is outlined), no scripts and
-no metadata. The PNGs carry no metadata either; `make check` verifies both.
+no metadata. The PNGs carry no text or Exif metadata (only the standard pixel-size
+chunk); `make check` verifies both. The 16 px mark draws the ring as a 3 × 3
+square outline.
 
 To regenerate a PNG, export the SVG with Inkscape (`--export-png-compression=9`)
 and run `make strip-metadata FILE=<png>` to remove Inkscape's software note. The
