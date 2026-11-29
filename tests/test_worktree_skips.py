@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -297,6 +298,65 @@ class SkipRouteTests(unittest.TestCase):
         self.assertIn('"images.png/a.txt":2', output)
         self.assertIn('"images.png/b.txt":2', output)
 
+    def test_tier1_canary_is_unpadded_and_left_out_of_the_report(self):
+        # Tier 1 plants one runtime ghp_ canary at the scan-copy root. It is not
+        # padded, renamed or translated into the ignore file, and its token is
+        # removed before any finding is printed. Tier 2 does not plant one.
+        if self.PIN_VERSION != '1.10.0':
+            self.skipTest('scanner double only')
+        path = self.write('notes.txt', b'plain\n')
+        observed = []
+        real_run = scanner.subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if len(argv) > 1 and argv[1] == 'dir':
+                target = Path(argv[2])
+                canaries = sorted(target.glob('scan-canary-*.txt'))
+                ignore = None
+                if '--gitleaks-ignore-path' in argv:
+                    ignore = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text()
+                observed.append((target, canaries, ignore))
+            return real_run(argv, *args, **kwargs)
+
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            error, output = self.scan([path], personal=True)
+        self.assertIsNone(error, output)
+        self.assertEqual(observed[0][1], [])
+        observed.clear()
+        with patch.object(scanner.subprocess, 'run', side_effect=spy):
+            error, output = self.scan([path])
+        self.assertIsNone(error, output)
+        self.assertIn('PASS', output)
+        target, canaries, ignore = observed[0]
+        self.assertEqual(len(canaries), 1)
+        canary = canaries[0]
+        self.assertEqual(canary.parent, target)
+        self.assertRegex(canary.name, r'^scan-canary-[0-9a-f]{24}\.txt$')
+        body = canary.read_bytes()
+        self.assertRegex(body, rb'^ghp_[0-9a-f]{36}\n$')
+        self.assertFalse(body.startswith(b' '))
+        self.assertEqual(sorted(p.name for p in target.iterdir() if p.name != canary.name),
+                         ['notes.txt'])
+        self.assertIsNone(ignore)
+        self.assertNotIn(body.decode(), output)
+        self.assertNotIn(canary.name, output)
+        self.assertNotIn('scan-canary-', output)
+
+    def test_scanner_that_reports_nothing_is_not_run_not_pass(self):
+        if self.PIN_VERSION != '1.10.0':
+            self.skipTest('scanner double only')
+        tool = scanner.local_path(self.root)
+        tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                        'if sys.argv[1:] == ["--version"]:\n'
+                        '    print("betterleaks version 1.10.0"); sys.exit(0)\n'
+                        'print("[]"); sys.exit(0)\n')
+        tool.chmod(0o755)
+        path = self.write('notes.txt', self.TIER1 + b'\n')
+        error, output = self.scan([path])
+        self.assertEqual(error, 'tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)')
+        self.assertNotIn('PASS', output)
+        self.assertNotIn(self.TIER1.decode(), output)
+
 
 @unittest.skipUnless(os.environ.get('HISTORY_REAL_SCANNER'), 'real scanner probe is opt-in')
 class RealSkipRouteTests(SkipRouteTests):
@@ -310,6 +370,44 @@ class RealSkipRouteTests(SkipRouteTests):
         tool = scanner.local_path(self.root)
         tool.unlink()
         shutil.copy2(os.environ['HISTORY_REAL_SCANNER'], tool)
+
+    def test_filtered_tmpdir_is_not_run_and_plain_tmpdir_finds_the_token(self):
+        token = self.TIER1
+        self.write('notes.txt', b'one\n' + token + b'\n')
+        probe = (
+            'import sys\n'
+            'from pathlib import Path\n'
+            'sys.path.insert(0, sys.argv[1])\n'
+            'import scanner\n'
+            'root = Path(sys.argv[2])\n'
+            'try:\n'
+            '    scanner.scan_files(root, [root / "notes.txt"])\n'
+            'except ValueError as error:\n'
+            '    sys.stdout.write(str(error))\n'
+            '    raise SystemExit(1)\n'
+            'sys.stdout.write("PASS")\n'
+            'raise SystemExit(0)\n'
+        )
+        tools = str(Path(scanner.__file__).resolve().parent)
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        filtered = self.root / 'node_modules' / 't'
+        filtered.mkdir(parents=True)
+        refused = subprocess.run(
+            [sys.executable, '-B', '-c', probe, tools, str(self.root)],
+            env=dict(env, TMPDIR=str(filtered)), capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertEqual(refused.stdout,
+                         'tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)')
+        self.assertNotIn(token.decode(), refused.stdout + refused.stderr)
+        self.assertNotIn('ghp_', refused.stdout)
+        error, output = self.scan([self.root / 'notes.txt'])
+        self.assertIsNotNone(error, output)
+        self.assertIn('finding', error)
+        self.assertIn('"notes.txt":2', output)
+        self.assertNotIn('did not read the scan copy', error)
+        self.assertNotIn(token.decode(), output)
+        self.assertNotIn('scan-canary-', output)
+        self.assertNotIn('ghp_', output)
 
 
 if __name__ == '__main__':
