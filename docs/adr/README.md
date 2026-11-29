@@ -62,3 +62,4 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0047: Keep a missing tool as NOT RUN and explain install routes](0047-missing-dependency-install-help.md) — Accepted; a missing tool stays NOT RUN unless the user accepts an ADR
 - [0048: Recommend MIT and private security reporting for new repositories](0048-new-repository-licence.md) — Accepted; the user still chooses the licence and the contact
 - [0049: Fail on photo and document metadata and offer cleanup](0049-photo-and-document-metadata.md) — Accepted; PDF cleanup library remains open
+- [0050: A blueprint pattern-grid logo for mustertrol](0050-mustertrol-logo.md) — Accepted (owner, 2026-11-29); mark, wordmark and social preview

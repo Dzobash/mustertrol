@@ -1,5 +1,12 @@
 # mustertrol
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/mustertrol-logo-dark.svg">
+    <img src="docs/assets/brand/mustertrol-logo.svg" alt="mustertrol" height="72">
+  </picture>
+</p>
+
 Start a repository with an AI interview and a small set of tested files.
 Tell your AI to follow [KICKOFF.md](KICKOFF.md), then answer four questions:
 what you are making, where it lives, who can see it, and which AI tools you use.
