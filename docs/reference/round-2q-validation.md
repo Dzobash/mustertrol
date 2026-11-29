@@ -26,21 +26,28 @@ so a red commit would not show a missing behavior.
 | U6: personal rules read and written as UTF-8 | `9583e3d` | `d03d627` |
 | U7: case-folded names and `.mz` / `.s2` | `c02155a` | already present |
 
-The documentation commit on this branch adds ADR 0043, the known limits, the
-ADR 0042 corrections, the round-2p page corrections and `round-2q-v1`.
+`77fbeab` adds ADR 0043, the known limits, the ADR 0042 corrections, the
+round-2p page corrections and `round-2q-v1`. `1b5b753` marks ADR 0043 Proposed:
+the council decided round 2q while the owner was on full auto, and it awaits
+the owner's confirmation. `c0a414f` adds the failing canary-match tests. The
+commit that adds this sentence makes the canary path match exact, leaves a
+report `findings()` must reject unchanged, and corrects the history-name and
+`TMPDIR` wording below.
 
 ## Suite
 
 `python3 -m unittest discover -s tests` from this worktree, with a temporary
 `PROJECT_PRIVACY_FILE` and Git config pointed at `/dev/null`:
 
-- Without `HISTORY_REAL_SCANNER`: **260 tests, OK, skipped=27**.
+- Without `HISTORY_REAL_SCANNER`: **262 tests, OK, skipped=28**.
 - With the reused Betterleaks v1.10.1 binary on `PATH` and in
-  `HISTORY_REAL_SCANNER`: **260 tests, OK, skipped=2**.
+  `HISTORY_REAL_SCANNER`: **262 tests, OK, skipped=3**.
 
-The two remaining skips are the scanner-double-only canary tests on the real
+The three remaining skips are the scanner-double-only canary tests on the real
 class. Twenty-five opt-in tests run only when the binary is set. The same
-pair of runs was repeated on the documentation tree before this commit.
+pair of runs was repeated on this tree before the canary-match fix commit.
+The earlier documentation tree, `77fbeab` and `1b5b753`, was 260 tests
+(skipped 27 without the binary, 2 with it).
 
 ## Real binary, items 1–3
 
@@ -92,6 +99,7 @@ Design material, the container runner and recipes are unchanged.
 helper use; a real `git push` or hook timing; Git below 2.36; arm64, macOS
 and Windows; a new scanner download, signature check or dependency review;
 hosted CI, containers, deployment and publication. The merge message
-`bd86b4e` was not rewritten. History patches of type-named text files stay a
-known limit, not a code change. No local result closes the container approval
+`bd86b4e` was not rewritten. History patches of image, font, document and
+`.bin`/`.gem` names stay a known limit, not a code change; archive-named
+history patches are scanned. No local result closes the container approval
 gate or authorizes publication.

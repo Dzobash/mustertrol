@@ -163,8 +163,10 @@ covers the scan-copy canary. Further scanner findings go to this page unless
 they are high severity or let a whole tier report PASS without scanning.
 
 **History names.** Tier 1 does not secret-scan history patches of text files
-named like binary, media, document or archive files (`.svg`, `.bin`, `.png`
-and the same kind of suffix). `make check` still scans their current content.
+named like images, fonts, documents, or `.bin` and `.gem` types. Those names
+are upstream's path allowlist. Archive-named history patches are scanned:
+`notes.zip`, `notes.gz`, `secret.mz` and `notes.tar.md` are found in git mode.
+`make check` still scans the current content of a skipped name.
 If such a file ever held text that was later changed or deleted, review
 `git log -p --all -- <file>` by hand before pushing, and treat any secret
 found there as leaked.
@@ -183,6 +185,12 @@ file by hand. Tier 1 will not scan a matching path.
 **Unread scan copy.** If tier 1 prints `tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)`
 and fails, the scanner did not read the temporary copy. That happens when
 `TMPDIR` is under a dependency or virtual-environment folder (`node_modules/`,
-`venv/lib/` and similar). Point `TMPDIR` at an ordinary temporary directory
-and run the check again. That stop is not a pass.
+`venv/lib/` and similar), or the path contains `gitleaks.toml`,
+`verification-metadata.xml`, a `Database.refactorlog`-like name, or
+`*.dist-info`. Point `TMPDIR` at an ordinary temporary directory and run the
+check again. That stop is not a pass.
 [Round-2q evidence](round-2q-validation.md).
+
+**Notes.** Under `PYTHONUTF8=0` and a C locale, a generated repository's `make check` fails in `tools/catalogue.py` (`read_text()` without encoding).
+Under the same locale, `check.py` `structure()` skips non-ASCII files.
+Both line translators use Python `strip()`, which also strips `\x1c`–`\x1f`, where Go's `TrimSpace` does not.

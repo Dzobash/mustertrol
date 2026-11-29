@@ -94,9 +94,11 @@ Upstream skips empty files; empty messages are valid input. Padding does not
 change Git patch scanning or remove the other detection limits. A pass is not
 proof of complete detection.
 
-History patches of text files whose names look like binary, media, document or
-archive files (`.svg`, `.bin`, `.png` and the same kind of suffix) are not
-secret-scanned by tier 1. `make check` still scans their current content.
+History patches of text files named like images, fonts, documents, or
+`.bin` and `.gem` types, are not secret-scanned by tier 1. Those names are
+upstream's path allowlist. Archive-named history patches are scanned:
+`notes.zip`, `notes.gz`, `secret.mz` and `notes.tar.md` are found in git mode.
+`make check` still scans the current content of a skipped name.
 If such a file ever held text that was later changed or deleted, review
 `git log -p --all -- <file>` by hand before pushing, and treat any secret
 found there as leaked.
@@ -110,8 +112,10 @@ treat the check as covering it.
 If tier 1 stops with `tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)`,
 the scanner did not read the temporary copy, so the check did not run. This
 happens when `TMPDIR` sits under a dependency or virtual-environment folder,
-such as `node_modules/` or `venv/lib/`. Point `TMPDIR` at an ordinary temporary
-directory and run the check again. Do not read that stop as a pass.
+such as `node_modules/` or `venv/lib/`. It also happens when that path contains
+`gitleaks.toml`, `verification-metadata.xml`, a `Database.refactorlog`-like
+name, or `*.dist-info`. Point `TMPDIR` at an ordinary temporary directory and
+run the check again. Do not read that stop as a pass.
 
 For a verified false secret finding in the worktree, use a language-appropriate
 inline `gitleaks:allow` / `betterleaks:allow` comment, or a repository ignore entry:

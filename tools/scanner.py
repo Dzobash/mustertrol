@@ -419,27 +419,30 @@ def _finding_is_canary(item, target, canary):
         try:
             path = path.relative_to(target)
         except ValueError:
-            return path.name == canary
-    relative = path.as_posix()
-    return relative == canary or relative.endswith('/' + canary)
+            return False
+    return path.as_posix() == canary
 
 
 def _without_canary(result, target, canary):
+    # Leave a report findings() must reject, so the scanner error stays a
+    # scanner error instead of the unread-copy stop.
+    code = result.returncode
+    stderr = result.stderr or b''
+    if code not in (0, 1) or stderr.strip():
+        return result
     try:
         report = json.loads(result.stdout)
     except (ValueError, TypeError):
         return result
-    if not isinstance(report, list):
+    if not isinstance(report, list) or (code == 0 and report):
         return result
     hits = [item for item in report
             if _finding_is_canary(item, target, canary) and item.get('RuleID') == 'github-pat']
     if len(hits) != 1:
         raise ValueError('tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)')
     kept = [item for item in report if not _finding_is_canary(item, target, canary)]
-    code = result.returncode
-    stderr = result.stderr or b''
-    if not stderr.strip() and code in (0, 1):
-        code = 1 if kept else 0
+    if code == 1 and not kept:
+        code = 0
     stdout = json.dumps(kept)
     if isinstance(result.stdout, bytes):
         stdout = stdout.encode()
