@@ -74,3 +74,52 @@ class BatchTests(padding.PaddingTests):
         self.assertEqual(len(readers),1)
         self.assertIsNotNone(readers[0].poll())
         self.assertNotIn('synthetic-private-diagnostic',output.getvalue())
+
+    def test_reader_cleanup_errors_reach_wait_and_preserve_original_refusal(self):
+        from unittest.mock import Mock
+        for failing in ('kill', 'stdin', 'stdout'):
+            with self.subTest(failing=failing):
+                reader = messages.GitObjects.__new__(messages.GitObjects)
+                reader.process = Mock()
+                reader.process.wait.return_value = 1
+                action = reader.process.kill if failing == 'kill' else getattr(reader.process, failing).close
+                action.side_effect = BrokenPipeError('synthetic-private-cleanup')
+                refusal = ValueError('history messages NOT RUN: synthetic object refusal')
+                with self.assertRaises(ValueError) as raised:
+                    with reader:
+                        raise refusal
+                self.assertIs(raised.exception, refusal)
+                reader.process.wait.assert_called_once_with()
+                reader.process.stdin.close.assert_called_once_with()
+                reader.process.stdout.close.assert_called_once_with()
+
+    def test_reader_close_failure_without_prior_refusal_is_sanitized_not_run(self):
+        from unittest.mock import Mock
+        reader = messages.GitObjects.__new__(messages.GitObjects)
+        reader.process = Mock()
+        reader.process.wait.return_value = 0
+        reader.process.stdin.close.side_effect = BrokenPipeError('synthetic-private-cleanup')
+        with self.assertRaisesRegex(ValueError, '^history messages NOT RUN: Git batch reader failed$'):
+            with reader:
+                pass
+        reader.process.wait.assert_called_once_with()
+
+    def test_cleanup_does_not_lose_earlier_patch_failure_summary(self):
+        from unittest.mock import Mock
+        import history_scan as history
+        reader = messages.GitObjects.__new__(messages.GitObjects)
+        reader.process = Mock()
+        reader.process.wait.return_value = 1
+        reader.process.kill.side_effect = ProcessLookupError('synthetic-private-cleanup')
+        reader.process.stdin.close.side_effect = BrokenPipeError('synthetic-private-cleanup')
+        def refuse(*args):
+            with reader:
+                raise ValueError('history messages NOT RUN: synthetic object refusal')
+        with patch.dict(os.environ, self.env), patch.object(history, 'load_rules', return_value='rules = []\n'), \
+                patch.object(history, 'run_scan', side_effect=[ValueError('tier 1 FAIL: earlier patch'), None]), \
+                patch.object(history, 'scan_messages', side_effect=refuse), \
+                patch.object(history.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'false\n', '')):
+            with self.assertRaises(ValueError) as raised:
+                history.scan_history(self.repo)
+        self.assertEqual(str(raised.exception), 'tier 1 FAIL: earlier patch; history messages NOT RUN: synthetic object refusal')
+        reader.process.wait.assert_called_once_with()
