@@ -14,6 +14,7 @@ and an infrastructure file check (tier 3); both scans run even when
 the first reports findings. Set `PROJECT_PRIVACY_FILE` to a file
 outside every repository, never commit its path or contents, and
 fill it by running `make privacy-init` yourself.
+For a step-by-step guide, see [personal-rules.md](personal-rules.md).
 
 Run `make history-scan` to run both scans over all reachable history:
 every commit, tag and message reachable from your local refs. The

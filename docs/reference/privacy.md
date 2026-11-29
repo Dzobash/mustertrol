@@ -38,6 +38,8 @@ The helper validates before writes, refuses unsafe destinations and saves
 atomically in mode 0600. New directories use 0700. Refusals name the specific
 permissions, owner, path, format, changed-file or terminal problem in fixed text
 without paths or values. The user chooses storage/sync.
+A user guide for the helper is in the copied
+`docs/reference/personal-rules.md` (`template/files/docs/reference/`).
 
 Rules use only category-number IDs, category descriptions and escaped
 case-insensitive literal regexes, with ASCII word boundaries where appropriate.

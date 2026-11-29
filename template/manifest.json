@@ -94,6 +94,10 @@
       "target": "docs/reference/checks.md"
     },
     {
+      "source": "files/docs/reference/personal-rules.md",
+      "target": "docs/reference/personal-rules.md"
+    },
+    {
       "source": "files/docs/reference/scanner-details.md",
       "target": "docs/reference/scanner-details.md"
     },

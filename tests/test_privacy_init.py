@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -407,3 +408,72 @@ class HelperTests(unittest.TestCase):
                     self.assertNotIn(value,out.getvalue())
                     self.assertEqual(rules,[])
                     helper.local_candidates.assert_not_called()
+
+    def seed_folder(self):
+        self.path.parent.mkdir(mode=0o700)
+
+    def test_interrupt_during_save_is_held_until_the_summary_is_printed(self):
+        import signal
+        self.seed_folder()
+        before = signal.getsignal(signal.SIGINT)
+        def interrupted(folder):
+            os.kill(os.getpid(), signal.SIGINT)
+            return True
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(helper, 'sync_folder', side_effect=interrupted):
+            helper.save(self.path, self.root, None, [])
+        self.assertIn('Saved personal rules by category:', out.getvalue())
+        self.assertEqual(parse_rules(self.path.read_text()), [])
+        self.assertIs(signal.getsignal(signal.SIGINT), before)
+
+    def test_interrupt_handler_is_restored_after_a_refused_save(self):
+        import signal
+        self.seed_folder()
+        before = signal.getsignal(signal.SIGINT)
+        self.path.write_text('# synthetic concurrent creation\n')
+        self.path.chmod(0o600)
+        with self.assertRaises(helper.InitRefusal):
+            helper.save(self.path, self.root, None, [])
+        self.assertIs(signal.getsignal(signal.SIGINT), before)
+
+    def test_leftovers_are_removed_by_exact_prefix_only_and_counted_not_named(self):
+        self.seed_folder()
+        folder = self.path.parent
+        for name in ('.personal-rules-aaa', '.personal-rules-bbb'):
+            (folder / name).write_text('synthetic')
+        (folder / 'other.tmp').write_text('keep')
+        (folder / 'x.personal-rules-ccc').write_text('keep')
+        target = self.base / 'target.txt'
+        target.write_text('keep')
+        (folder / '.personal-rules-link').symlink_to(target)
+        (folder / '.personal-rules-dir').mkdir()
+        out, _ = self.interview(['q'], [], opening=['q'])
+        self.assertIn('Removed 2 leftover temporary files', out)
+        self.assertNotIn('aaa', out)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         ['.personal-rules-dir', '.personal-rules-link', 'other.tmp', 'x.personal-rules-ccc'])
+        self.assertEqual(target.read_text(), 'keep')
+
+    def test_no_leftover_line_when_nothing_to_remove(self):
+        self.seed_folder()
+        out, _ = self.interview(['q'], [], opening=['q'])
+        self.assertNotIn('Removed', out)
+
+    def test_folder_is_synced_after_the_file_is_in_place(self):
+        self.seed_folder()
+        calls = []
+        real = os.fsync
+        def spy(fd):
+            calls.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+            return real(fd)
+        with contextlib.redirect_stdout(io.StringIO()), patch.object(helper.os, 'fsync', side_effect=spy):
+            helper.save(self.path, self.root, None, [])
+        self.assertEqual(calls, [False, True])
+
+    def test_failed_folder_sync_is_reported_without_claiming_it_is_durable(self):
+        self.seed_folder()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), patch.object(helper, 'sync_folder', return_value=False):
+            helper.save(self.path, self.root, None, [])
+        self.assertIn('could not confirm', out.getvalue())
+        self.assertTrue(self.path.exists())
