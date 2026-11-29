@@ -20,11 +20,11 @@ date. Sources in this directory record what was checked, not live capability.
 - [0012: Use forge-appropriate dependency automation](0012-dependency-updates.md) — Accepted
 - [0013: Keep release evidence portable](0013-portable-artifacts.md) — Accepted
 - [0014: Offer visual identity as an optional module](0014-visual-identity.md) — Superseded in stated scope by 0029 (v1 module delivery); other decisions retained
-- [0015: Choose the source and asset licences](0015-licence.md) — Proposed
+- [0015: Choose the source and asset licences](0015-licence.md) — Accepted; MIT for this template's code and docs; publication still needs the owner
 - [0016: Choose a mustertrol identity](0016-mustertrol-identity.md) — Proposed
 - [0017: Keep supplied design material out of distribution](0017-implementation-boundary.md) — Accepted
 - [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Superseded in stated scope by 0028 (creation); 0026 (development runner); other decisions retained
-- [0019: Choose the disclosure route](0019-security-contact.md) — Proposed
+- [0019: Choose the disclosure route](0019-security-contact.md) — Accepted; GitHub private vulnerability reporting; nothing is published yet
 - [0020: Keep this build free of infrastructure spend](0020-no-spend-build.md) — Accepted
 - [0021: Apply risk-scaled dependency trust](0021-dependency-trust.md) — Superseded in stated scope by 0027 (consumer scheduled scan only); other decisions retained
 - [0022: Keep rules only in AGENTS.md](0022-instruction-sources.md) — Accepted
@@ -33,7 +33,7 @@ date. Sources in this directory record what was checked, not live capability.
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
 - [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d reviewed at 4699606 with G1 remaining ([known issue](../reference/known-issues.md)); [approval gate](../../AGENTS.md#container-boundary-round-2c)
 - [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Starter initialization superseded by 0034; other decisions retained
-- [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted
+- [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted; the update-guide deferral is superseded by 0044
 - [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained
 - [0030: Keep structured logging in seven starter standards](0030-seven-starter-standards.md) — Applicability wording superseded by 0032; other decisions retained
 - [0031: Use upstream Betterleaks v1.10.0 with its known detection limit](0031-betterleaks-new-maintenance-flag.md) — Pin superseded by 0034; known detection limit and update triggers retained
@@ -48,5 +48,9 @@ date. Sources in this directory record what was checked, not live capability.
 - [0040: Scan scoped history message bodies](0040-scoped-history-message-bodies.md) — Text transport and scope amended by 0041; other decisions retained
 - [0041: Pad scanner text inputs and preserve original lines](0041-pad-scanner-text-inputs.md) — Padding, names and message ignores amended by 0042; other decisions retained
 - [0042: Close remaining text-scan skip paths](0042-close-text-scan-skip-paths.md) — ISO citation and small-archive sentence corrected 2026-11-29; decision retained
-- [0043: Refuse a tier-1 pass when the scan copy is unread](0043-scan-copy-canary-and-scanner-stop.md) — Proposed; scanner work stops here except high severity or a silent PASS
-- [0044: Update repositories with a reviewed copy plan](0044-reviewed-template-updates.md) — Proposed; council-based, awaits the owner; supersedes only 0028's update-guide deferral if accepted
+- [0043: Refuse a tier-1 pass when the scan copy is unread](0043-scan-copy-canary-and-scanner-stop.md) — Accepted (owner, 2026-11-29); scanner work stops here except high severity or a silent PASS
+- [0044: Update repositories with a reviewed copy plan](0044-reviewed-template-updates.md) — Accepted (owner, 2026-11-29); records `template_commit` and the candidate-commit rule; supersedes only 0028's update-guide deferral
+- [0045: Bump the template version when fixed files change](0045-template-version-scheme.md) — Accepted; bump `template_version` on every fixed-file or selection change; tags mark published releases
+- [0046: Tailor gitignore and mise.toml](0046-tailored-gitignore-and-mise.md) — Accepted; `.gitignore` and `mise.toml` are tailored from `round-2s-v1`
+- [0047: Keep a missing tool as NOT RUN and explain install routes](0047-missing-dependency-install-help.md) — Accepted; a missing tool stays NOT RUN unless the user accepts an ADR
+- [0048: Recommend MIT and private security reporting for new repositories](0048-new-repository-licence.md) — Accepted; the user still chooses the licence and the contact

@@ -117,3 +117,35 @@ class AssemblyTests(unittest.TestCase):
         changed['standards'][0]['evidence'] = 'Invented evidence'
         with self.assertRaises(ValueError):
             render(changed)
+
+    def test_runtime_sample_log_is_flat_and_fails_on_nesting(self):
+        name, answers = samples.samples()[0]
+        self.assertTrue(answers['produces_runtime'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / name
+            samples.assemble(root, answers)
+            source = (root / 'sample.py').read_text()
+            for forbidden in ('Body', 'SeverityText', 'Attributes', 'Resource'):
+                self.assertNotIn(forbidden, source)
+            result = samples.command(
+                root, dict(os.environ, PYTHONDONTWRITEBYTECODE='1'),
+                [sys.executable, 'sample.py'])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            record = json.loads(result.stdout)
+            self.assertEqual(record, {
+                'time': '2026-09-30T13:45:56.412+02:00',
+                'level': 'info',
+                'msg': 'skipped',
+                'decision': 'skip',
+                'reason': 'no-work',
+            })
+            self.assertTrue(all(not isinstance(value, (dict, list)) for value in record.values()))
+            nested = {
+                'Body': 'Work skipped',
+                'SeverityText': 'INFO',
+                'Attributes': {'decision': 'skip', 'reason': 'no-work'},
+            }
+            self.assertTrue(any(isinstance(value, dict) for value in nested.values()))
+            self.assertNotEqual(record, nested)
+            for name in ('Body', 'SeverityText', 'Attributes'):
+                self.assertNotIn(name, record)
