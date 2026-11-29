@@ -98,6 +98,10 @@
       "target": "docs/reference/checks.md"
     },
     {
+      "source": "files/docs/reference/scanner-details.md",
+      "target": "docs/reference/scanner-details.md"
+    },
+    {
       "source": "files/docs/reference/standards.md",
       "target": "docs/reference/standards.md"
     },

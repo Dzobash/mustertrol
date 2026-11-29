@@ -38,6 +38,11 @@ class AssemblyTests(unittest.TestCase):
                     samples.assemble(dest, answers, bad)
                 self.assertFalse(dest.exists())
 
+    def test_checks_page_stays_a_short_user_page(self):
+        page = (samples.TEMPLATE / 'files/docs/reference/checks.md').read_text()
+        self.assertLessEqual(len(page.splitlines()), 120,
+                             'checks.md must stay a short user page')
+
     def test_all_samples_with_scanner_double_and_negative_checks(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
