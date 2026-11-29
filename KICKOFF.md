@@ -127,7 +127,7 @@ blocks the check even if PATH has the right one. Missing or mismatched scanners 
 The check never downloads. A different scanner requires a separately reviewed
 implementation; do not rewrite fixed files during kickoff.
 
-Explain the [known scanner limit](template/files/docs/reference/checks.md):
+Explain the [known scanner limit](template/files/docs/reference/scanner-details.md#scanner-setup-and-accepted-limits):
 the unchanged v1.10.1 filter can miss a secret containing `false`, starting
 with `true` or ending with `null`, regardless of case. There is no local
 correction. The template owner accepted that limit and the three dependency

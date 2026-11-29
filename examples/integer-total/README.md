@@ -18,7 +18,7 @@ integers return exit code 2 without logging the rejected input. The
 Run `python3 tools/project_checks.py` to check the CPython 3.14 release line,
 syntax and program tests. Run `make check` for the complete repository gate,
 including privacy and secret scanning. First supply your external personal-pattern
-file and obtain the pinned scanner using the [checks guide](docs/reference/checks.md).
+file and obtain the pinned scanner using the [scanner setup guide](docs/reference/scanner-details.md#scanner-setup-and-accepted-limits).
 Run `make privacy-init` yourself to add personal values or confirm a blank file,
 leaving identifiers unchecked while secrets and infrastructure are still checked.
 Existing rules can be kept and extended or replaced after final confirmation;
@@ -54,7 +54,7 @@ Current limits:
 
 - Without the user-managed privacy file or pinned scanner, the full check stops;
   the checks behind that stop are **NOT RUN**. The scanner also has a known
-  detection limit described in the checks guide.
+  detection limit described in the [scanner details](docs/reference/scanner-details.md#scanner-setup-and-accepted-limits).
 - Passing the runtime check does not establish security patch status or approve
   an installation; [maintenance approval](docs/adr/0002-language-and-maintenance.md)
   remains Proposed.

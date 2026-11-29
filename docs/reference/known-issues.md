@@ -29,29 +29,64 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
 ## Template checkpoint limits
 
 - Licence, mustertrol identity and disclosure route remain Proposed; no publication.
-- Fixed files, answer policy and stdlib assembly tests exist; actual language
-  setup, structured-logging instrumentation and real-project kickoff trials
-  still need user-specific choices and execution. Logging is not applicable when nothing runs, for any profile.
-- Round 2i's development-gate NOT RUN result is historical. Round 2p runs the
+- Fixed files, answer policy and stdlib assembly tests exist. Language setup
+  and structured-logging instrumentation still need user-specific choices and
+  execution. The two limited kickoff trials are recorded below. Logging is
+  not applicable when nothing runs, for any profile.
+- Round 2i's development-gate NOT RUN result is historical. Round 2r runs the
   gate with the reused real binary and blank synthetic personal rules; fixture
   probes use synthetic values. Blank rules check no real identity. See
-  [round-2p validation](round-2p-validation.md); no owner's rules or data were used.
+  [round-2r validation](round-2r-validation.md); no owner's rules or data were used.
 - Tier-3 detection is heuristic; URLs, single-label hosts and encoded data need
   human review. Unfilled external starter patterns warn and protect no real identity.
 - Full dependency vulnerability/licence scans, real-owner history, external links,
   Markdown anchors and comprehensive Python style checks remain NOT RUN.
-- A standard-library example and introductory README now ship. Fixed stacks,
-  forge files, the consumer container module and update guide remain deferred.
+- A standard-library example, introductory README and
+  [update guide](../../UPDATING.md) now ship. The guide's
+  [ADR 0044](../adr/0044-reviewed-template-updates.md) remains Proposed.
+  Fixed stacks, forge files and the consumer container module remain deferred.
   The example language check is separate from the synthetic scanner evidence.
   Hosted CI/native security,
   live enforcement, deployment, restore and cross-platform behavior are NOT RUN.
 - Fixed imports cover the existing Claude/Gemini adapters only. Other tools and
   memory opt-in need current documentation and separately reviewed adapters;
   tool files alone never enforce data permissions or command boundaries.
+- No Git tags identify template versions yet. Finding an old template commit
+  means searching Git history and checking its manifest, not resolving a
+  version tag. No real update trial has tested the guide. Licence remains
+  Proposed, and G1 and its container approval gate remain open.
 
 Fixes need reproducing checks. Upstream workarounds require a tested ADR
 exception with owner role and removal condition. Never weaken a refusal to
 turn an unavailable check into a pass.
+
+## Kickoff trial 1: K1–K5 fixed
+
+On 2026-11-29, the coordinator played a new user while Gemini 4 Neon and
+Mistral Large 4 created repositories from `round-2q-v1` (`efcd530`). Their
+first passing `make check` took about 10 and 8 minutes respectively. Both
+`make history-scan` runs passed. The coordinator compared fixed files: bytes
+and modes matched, 33/33 for Gemini and 32/32 for Mistral.
+
+The trial used a blank synthetic personal-rules file supplied by the
+coordinator. It did not test `make privacy-init` with a real user or establish
+protection of real personal data. It also did not test scanner downloads,
+forges, remote pushes, the full interview, strict/full-auto autonomy,
+Claude adapters, third-party application dependencies or macOS.
+
+Round 2r fixes the five wording findings in [KICKOFF](../../KICKOFF.md):
+
+- K1: an unanswered scanner route is an explicit open question; the AI never
+  supplies it silently.
+- K2: the commit trailer names the model, with a placeholder example.
+- K3: amend is limited to local commits neither pushed nor reviewed; a fix
+  after either event is a new commit and needs a new review.
+- K4: open questions come first, with one line per plan item; maintenance
+  evidence goes in ADRs.
+- K5: open questions use plain text that allows a free answer.
+
+These are documentation fixes. A repeat kickoff trial of `round-2r-v1` has
+not run; the older trial does not prove the new wording prevents recurrence.
 
 ## S1: Betterleaks v1 secret-filter limit (accepted)
 
@@ -107,7 +142,7 @@ commits, including later values at that location: upstream checks this global
 fingerprint before the commit-qualified fingerprint. Use the latter when only
 one reviewed commit should be dismissed. Neutral scan-copy names in round 2p do
 not change this history behavior. See the
-[copied checks page](../../template/files/docs/reference/checks.md).
+[copied scanner details](../../template/files/docs/reference/scanner-details.md#worktree-secret-dismissals-in-depth).
 
 ## S2: Git identities and remaining message limits
 

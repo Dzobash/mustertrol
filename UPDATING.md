@@ -29,8 +29,9 @@ per version and its validation limits. The existing pages are
 [round 2m](docs/reference/round-2m-validation.md),
 [round 2n](docs/reference/round-2n-validation.md),
 [round 2o](docs/reference/round-2o-validation.md),
-[round 2p](docs/reference/round-2p-validation.md) and
-[round 2q](docs/reference/round-2q-validation.md). Their evidence and changed-file
+[round 2p](docs/reference/round-2p-validation.md),
+[round 2q](docs/reference/round-2q-validation.md) and
+[round 2r](docs/reference/round-2r-validation.md). Their evidence and changed-file
 lists describe those versions; use Git comparisons for the chosen pair.
 The new manifest, rather than an old inventory, determines what to copy.
 

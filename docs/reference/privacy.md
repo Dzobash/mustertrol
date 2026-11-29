@@ -63,7 +63,7 @@ and annotated-tag message bodies are scanned in the same scopes as patches. See
 [ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md). No scanner
 command passes `--trust-local-git-config`.
 
-The [copied checks guide](../../template/files/docs/reference/checks.md) explains
+The [copied scanner details](../../template/files/docs/reference/scanner-details.md#scanner-setup-and-accepted-limits) explain
 setup, the unchanged secret-filter limit and other coverage limits.
 [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md) records the pin
 and owner decision. CI must supply only approved files outside the checkout;
