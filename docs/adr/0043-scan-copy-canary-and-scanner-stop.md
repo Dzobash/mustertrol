@@ -1,6 +1,6 @@
 # 0043: Refuse a tier-1 pass when the scan copy is unread
 
-Status: Accepted (owner's round-2q brief, 2026-11-29)
+Status: Proposed (council decision 2026-11-29, owner on full auto; awaits the owner's confirmation)
 
 ## Context
 

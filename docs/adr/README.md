@@ -48,4 +48,4 @@ date. Sources in this directory record what was checked, not live capability.
 - [0040: Scan scoped history message bodies](0040-scoped-history-message-bodies.md) — Text transport and scope amended by 0041; other decisions retained
 - [0041: Pad scanner text inputs and preserve original lines](0041-pad-scanner-text-inputs.md) — Padding, names and message ignores amended by 0042; other decisions retained
 - [0042: Close remaining text-scan skip paths](0042-close-text-scan-skip-paths.md) — ISO citation and small-archive sentence corrected 2026-11-29; decision retained
-- [0043: Refuse a tier-1 pass when the scan copy is unread](0043-scan-copy-canary-and-scanner-stop.md) — Accepted; scanner work stops here except high severity or a silent PASS
+- [0043: Refuse a tier-1 pass when the scan copy is unread](0043-scan-copy-canary-and-scanner-stop.md) — Proposed; scanner work stops here except high severity or a silent PASS
