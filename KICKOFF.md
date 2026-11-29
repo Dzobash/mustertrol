@@ -88,7 +88,7 @@ decision. Age alone does not decide. Repeat this check on updates and the
 chosen scan schedule; scan transitive dependency lockfiles too. Missing scans
 are NOT RUN. Project-local installs need the user's OK. Agents never run
 `sudo`, `apt` or global installs; offer those only as user-run commands after
-the maintenance check. Never offer STD-32's never-list routes, including
+the maintenance check. Never use, run or offer STD-32's never-list routes, including
 `curl | sh` or unpinned `latest`, to anyone.
 
 ### Let the user choose how to obtain the scanner
@@ -341,7 +341,7 @@ maintenance evidence or relax the check without a user-accepted ADR.
 The AI may run a project-local install only after the user's OK, inside an
 ignored path such as `.venv/` or `node_modules/`. Check the tailored `.gitignore`
 first. Agents never run `sudo`, `apt` or global installs; offer those only as
-user-run commands after the maintenance check. Never offer STD-32's never-list
+user-run commands after the maintenance check. Never use, run or offer STD-32's never-list
 routes, including `curl | sh` or unpinned `latest`, to anyone.
 
 Initialize Git and the chosen task branch in the new repository. Run

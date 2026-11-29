@@ -68,7 +68,7 @@ ADR. Recheck on updates and independently scheduled local scans. Direct
 dependencies need this human check; automated lockfile scans cover transitives.
 Follow STD-32: safe practical defaults, risk-scaled judgement, no agent-run
 host installs (`sudo`, `apt` or global installs). Offer those only as user-run
-commands after the maintenance check. Never offer STD-32's
+commands after the maintenance check. Never use, run or offer STD-32's
 never-list routes, including `curl | sh` or unpinned `latest`, to anyone.
 Prefer locally built isolated containers for host tools.
 
