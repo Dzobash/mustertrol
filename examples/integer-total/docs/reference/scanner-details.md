@@ -316,9 +316,13 @@ This separate standard-library check reads worktree files and index blobs,
 including Git-binary files. Pre-commit runs both; pre-push also reads added or
 changed blobs of commits the push target does not have yet, including
 intermediate commits; unrelated staged files are not re-checked there. Git
-passes the hook the remote name. A new branch trusts only that remote's own
-tracking refs (`--remotes=<name>`). A URL, an unknown name, a glob character or
-a nested remote name trusts nothing, and every pushed commit is checked. The
+passes the hook the remote name and push URL. A new branch trusts only that
+remote's own tracking refs (`--remotes=<name>`), and only when the push URL is
+the remote's single effective fetch URL and no separate pushurl is set. A bare
+URL, an unknown name, a name with `/` or a glob character, a name another remote
+nests under, a pushurl or a changed URL trusts nothing; every pushed commit is
+then checked. Commits skipped through trusted refs are counted in a WARN line,
+because the refs are not re-verified. Each commit that adds a flagged version is named. The
 same pushed blobs get the tier-3 infrastructure check; public projects fail
 and private projects warn, as for worktree files. A finding in a pushed commit
 names the commit that added the file; only rewriting that commit removes it. Unchanged versions are parsed once per run. Detection uses content,

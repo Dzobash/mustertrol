@@ -112,7 +112,9 @@ MEDIA_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff", ".h
 
 
 def tier3_designated(root, config):
-    designated = config.get("tier3_files", [])
+    designated = config.get("tier3_files") or []
+    if not isinstance(designated, list) or not all(isinstance(name, str) for name in designated):
+        raise ValueError("tier3_files must be a list of exact paths")
     if designated:
         adr = config.get("tier3_adr")
         if not adr or not (root / adr).is_file():
@@ -129,18 +131,33 @@ def tier3_designated(root, config):
     return designated
 
 
+def shown(name):
+    """A file name safe to print: no control characters, undecodable bytes escaped."""
+    text = name.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return re.sub(r"[\x00-\x1f\x7f]", lambda match: f"\\x{ord(match.group()):02x}", text)
+
+
 def media_hint(name, data):
     """Binary media often carries the value in metadata, e.g. Inkscape's PNG note."""
-    if Path(name).suffix.lower() in MEDIA_SUFFIXES or b"\0" in data[:8000]:
+    suffix = Path(name).suffix.lower()
+    if suffix == ".pdf" or data.startswith(b"%PDF-"):
+        return ("Fix: the value may be in the PDF's metadata; export a clean copy "
+                "from your PDF program")
+    if suffix in MEDIA_SUFFIXES:
         return ("Fix: the value may be in the file's metadata (Inkscape PNGs carry "
-                f"a software note); clean it with make strip-metadata FILE={shlex.quote(name)}")
+                f"a software note); clean it with make strip-metadata FILE={shlex.quote(shown(name))}")
+    if b"\0" in data[:8000]:
+        return ("Fix: the value is inside this binary file; remove it at the source "
+                "and do not commit build output")
     return None
 
 
-def tier3_flagged(entries, designated, config, source=None):
+def tier3_flagged(entries, designated, config, source=None, on_hit=None):
     """Print one redacted line per hit; return the entries that fail the gate.
 
-    Entries are (name, data, ...) tuples; extra fields are returned unchanged.
+    Entries are (name, data, ...) tuples. Hits are returned without their data,
+    as (name, ...), so a large push does not keep flagged contents in memory.
+    on_hit(entry) runs right after each finding's lines, for extra remedies.
     Anything but an explicit private visibility is treated as public.
     """
     public = config.get("visibility") != "private"
@@ -150,12 +167,15 @@ def tier3_flagged(entries, designated, config, source=None):
         if name in designated or not site_values(data.decode("utf-8", errors="ignore")):
             continue
         label = f" [{source}]" if source else ""
-        print(f"{'FAIL' if public else 'WARNING'} tier 3: {name} (value redacted){label}")
-        hint = media_hint(name, data)
+        print(f"{'FAIL' if public else 'WARNING'} tier 3: {shown(name)} (value redacted){label}")
+        # A pushed version is fixed by a rewrite, not by cleaning today's file.
+        hint = None if source else media_hint(name, data)
         if hint:
             print(hint)
+        if on_hit:
+            on_hit(entry)
         if public:
-            failed.append(entry)
+            failed.append((name, *entry[2:]))
     return failed
 
 

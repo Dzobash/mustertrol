@@ -126,6 +126,10 @@ this exact commit.
 
 ## Round-2t fix 2: gate and docs (builder S)
 
+Superseded in part by [ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)
+(round-2t-v5 and -v6): only the push target's refs count, and the fix line quoted below
+was replaced. This record keeps the original wording.
+
 Pre-push checks only blobs of commits not yet on any remote (`git rev-list <tips>
 --not --remotes`); with no known remote it checks every pushed commit. An old dirty blob
 already on a remote no longer blocks new branches. The hook sets

@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
 # Read the update list once for history, changed-blob metadata and tier-3 scans.
-# "$1" names the push target, so only its tracking refs count as already pushed.
+# Git passes the remote name and push URL; only that target's tracking refs count.
 python3 tools/strip_metadata.py --pre-push "$@"
 exec env MUSTERTROL_PRE_PUSH=1 make check

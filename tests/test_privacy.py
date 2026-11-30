@@ -125,6 +125,35 @@ class PrivacyTests(unittest.TestCase):
         with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
             scan(self.root, self.patterns, [self.file], self.config)
         self.assertNotIn("strip-metadata", output.getvalue())
+        pdf = self.root / "report.pdf"
+        pdf.write_bytes(b"%PDF-1.4\n/Producer (host." + b"internal)\n")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [pdf], self.config)
+        self.assertIn("export a clean copy from your PDF program", output.getvalue())
+        self.assertNotIn("strip-metadata", output.getvalue())
+
+    def test_tier3_binary_without_metadata_gets_a_source_remedy(self):
+        self.patterns.touch(mode=0o600)
+        build = self.root / "module.pyc"
+        build.write_bytes(b"\0\0compiled host." + b"internal")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [build], self.config)
+        self.assertIn("remove it at the source", output.getvalue())
+        self.assertNotIn("strip-metadata", output.getvalue())
+
+    def test_tier3_files_must_be_a_list(self):
+        for value in ("sample.txt", 1, ["sample.txt", 2]):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "tier3_files"):
+                consumer.tier3_designated(self.root, {"tier3_files": value})
+        self.assertEqual(consumer.tier3_designated(self.root, {"tier3_files": None}), [])
+
+    def test_tier3_hits_do_not_keep_file_contents(self):
+        entries = [("a.txt", b"host." + b"internal " * 1000, "pushed blob", "c" * 40)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            hits = consumer.tier3_flagged(entries, [], self.config, "pushed blob")
+        self.assertEqual(hits, [("a.txt", "pushed blob", "c" * 40)])
 
     def test_tier3_designation_requires_exact_adr_path(self):
         self.patterns.touch(mode=0o600)

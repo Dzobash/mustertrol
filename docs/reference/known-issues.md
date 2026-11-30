@@ -185,9 +185,15 @@ independent verifiers reproduced them on `0c4975e`. Fixed in round-2t-v5 per
 - Minor: an Inkscape PNG failed tier 3 with no remedy. Metadata now runs first
   and tier 3 points media files to `make strip-metadata`.
 
+Five independent reviews of `b7703e3` (Sol, GLM, Opus, DeepSeek, Mistral) led to
+round-2t-v6: trust needs the push URL to equal the remote's only fetch URL, nested
+remote names are refused, every commit adding a flagged version is named, finding
+lines escape file names, and `tier3_files` must be a list.
+
 Remaining limits: commit and tag messages get no tier-3 scan; a remote's
 tracking refs are trusted as they are (stale or hand-set refs are not
-re-verified); a project's first push may flag tier-3 values in old history.
+re-verified; a WARN line counts the commits they exempt); a project's first push
+may flag tier-3 values in old history.
 
 ## T2-4: Copied file and documentation volume (open)
 

@@ -55,3 +55,16 @@ or hand-set ref can still hide a commit the target lacks. Commit and tag
 messages get no tier-3 scan. Verification: `tests/test_strip_metadata.py`,
 `tests/test_privacy.py` and `tests/test_check.py` cases fail without the change.
 Exit cost: revert the hook argument, the scope helper and the tier-3 call.
+
+## Note (2026-11-30, review of b7703e3)
+
+Tracking refs are filled by fetching `remote.<name>.url`, so they only show what
+the push target has when Git's push URL equals that single URL and no
+`pushurl` is set (both compared after URL rewriting); otherwise nothing is
+trusted. Remote names containing `/`, and a name another remote nests under,
+are not trusted. Pushed-blob fix lines name the file and every commit that adds
+that version, and pushed tier-3 findings omit the cleanup hint for today's file.
+Commits skipped through trusted refs are counted in a WARN line. Finding lines
+escape control characters and undecodable bytes in file names. Pre-push I/O
+roughly doubles, since each pushed blob is read for both checks. `tier3_files`
+must be a list of exact paths; anything else fails as a named error.
