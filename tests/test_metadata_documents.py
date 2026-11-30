@@ -553,7 +553,7 @@ class OoxmlTests(unittest.TestCase):
     def test_each_external_rels_target_form_is_judged_alone(self):
         cases = [("C:/you/templates/logo.png", "External", True), ("d:\\you\\logo.png", "External", True),
                  ("file:///home/you/logo.png", "external", True), ("ftp://example.com/logo.png", "External", False),
-                 ("https://example.com/c:/logo.png", "External", False)]
+                 ("https://example.com/c:/logo.png", "External", False), ("-c:\\you\\logo.png", "External", True)]
         for target, mode, flagged in cases:
             rels = ('<Relationships xmlns="' + REL + '"><Relationship Id="rId1" Type="' + WREL
                     + '/image" Target="' + target + '" TargetMode="' + mode + '"/></Relationships>').encode()
@@ -561,6 +561,9 @@ class OoxmlTests(unittest.TestCase):
             rows = [row for row in md.findings("synthetic.xlsx", data) if row[2].startswith("xl/_rels/")]
             with self.subTest(target=target, mode=mode):
                 self.assertEqual(bool(rows), flagged)
+                if flagged:  # Cleanup uses the same rule as the finding.
+                    stripped = md.strip("synthetic.xlsx", data)
+                    self.assertNotIn(target, read_zip(stripped).read("xl/_rels/workbook.xml.rels").decode())
 
     def test_rels_targets_are_flagged_and_emptied(self):
         external = ('<Relationships xmlns="' + REL + '">'
@@ -829,6 +832,17 @@ class PdfTests(unittest.TestCase):
                 members.append((6, b"<< /Type /Annot /Subtype /Text /T (Example User) >>"))
                 self.assertIn(("fail", "comment", "PDF annotation /T"),
                               md.findings("synthetic.pdf", object_stream_pdf(members, compress)))
+                # Comments, escapes and no whitespace still give a subtype.
+                for body in (b"<< /Subtype % note\n/Text /T (Example User) >>",
+                             b"<< /Subtyp#65 /Text /T (Example User) >>",
+                             b"<< /Subtype/#54ext /T (Example User) >>"):
+                    members[-1] = (6, body)
+                    self.assertIn(("fail", "comment", "PDF annotation /T"),
+                                  md.findings("synthetic.pdf", object_stream_pdf(members, compress)))
+        # An empty /Annots list next to a tagged-PDF /T is not an annotation.
+        tagged = [(3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [] >>"),
+                  (4, b"<< /Type /StructElem /S /P /T (Heading) >>")]
+        self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(tagged)), [])
 
     def test_annotation_titles_are_comments_in_any_layout(self):
         indirect = minimal_pdf_pages(

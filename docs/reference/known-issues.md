@@ -157,12 +157,14 @@ Low findings from both round-2t reviews and both delta reviews, in one list:
 - Ctrl-C held during a helper save is dropped rather than re-delivered.
 - The `privacy.md` link wording needs a documentation follow-up.
 
-Final-check findings (round 2t, `1d198c8`), not fixed:
+Final-check findings (round 2t, `1d198c8`); open unless marked fixed:
 
 - Fixed in round-2t-v7 (was Medium): a clean PDF form whose page and widget share one
   object stream failed as "PDF annotation /T"; subtypes now count only after `/Subtype`.
 - Fixed in round-2t-v7 (was Medium): an external `.rels` path written as `C:/…` passed;
   drive letters now take either slash.
+- Low (round-2t-v8): an annotation whose `/Subtype` is an indirect reference, in an
+  object or object stream that also holds a `/Widget`, is not reported.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
   `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
   remote-tracking ref already had; it now trusts only the push target's refs.

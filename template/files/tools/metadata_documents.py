@@ -82,8 +82,9 @@ _ODF_ZIP_SUFFIXES = (".odt", ".ods", ".odp", ".odg", ".odm", ".odi", ".odf",
 _OLD_OFFICE_SUFFIXES = (".doc", ".xls", ".ppt")
 _EMBEDDING_DIRS = ("word/embeddings/", "xl/embeddings/", "ppt/embeddings/")
 _ODF_EMBEDDINGS = re.compile(r"(Object \d+/)")
-# A drive letter takes either slash; it must not end a URL scheme (ftp://).
-_EXTERNAL_PATH = re.compile(r"~[/\\]|(?<![a-z0-9+.-])[a-z]:[\\/]|/users/|\\users\\|/home/")
+# A drive letter takes either slash; it must not end a word such as a URL
+# scheme (ftp://).
+_EXTERNAL_PATH = re.compile(r"~[/\\]|\b[a-z]:[\\/]|/users/|\\users\\|/home/")
 
 _LOCAL_SIG = b"PK\x03\x04"
 _CENTRAL_SIG = b"PK\x01\x02"
@@ -109,7 +110,7 @@ _PDF_INSPECTED_FILTERS = (b"/FlateDecode", b"/DCTDecode")
 _PDF_SCANNED_FILTERS = (b"/JBIG2Decode", b"/CCITTFaxDecode")
 # Anchored to /Subtype: an object stream can hold a page whose
 # /ProcSet [/PDF /Text] would otherwise look like a /Text annotation.
-_PDF_ANNOT_SUBTYPES = re.compile(rb"/Subtype[\s\x00]*/(?:Text|FreeText|Line|Square|Circle|Polygon|PolyLine|"
+_PDF_ANNOT_SUBTYPES = re.compile(rb"/Subtype(?:[\s\x00]|%[^\r\n]*[\r\n])*/(?:Text|FreeText|Line|Square|Circle|Polygon|PolyLine|"
                                  rb"Highlight|Underline|Squiggly|StrikeOut|Stamp|Caret|Ink|"
                                  rb"Popup|FileAttachment|Sound|Movie|Screen|PrinterMark|"
                                  rb"TrapNet|Watermark|RichMedia|Redact)\b")
@@ -867,7 +868,8 @@ def _pdf_annotation(body):
         return False
     if _PDF_ANNOT_SUBTYPES.search(body):
         return True
-    return b"/Widget" not in body and b"/Annot" in body
+    # /Annots (a page's annotation list) is not an annotation.
+    return b"/Widget" not in body and re.search(rb"/Annot\b", body) is not None
 
 
 def _pdf_stream_blobs(data, start, end, state):
