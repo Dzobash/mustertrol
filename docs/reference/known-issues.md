@@ -159,16 +159,16 @@ Low findings from both round-2t reviews and both delta reviews, in one list:
 
 Final-check findings (round 2t, `1d198c8`), not fixed:
 
-- Medium: a clean PDF form whose page and widget share one object stream can fail as
-  "PDF annotation /T" (subtype names are matched across the whole object stream). Workaround:
-  exempt the exact file through an accepted ADR, or save the PDF without object streams.
-- Medium: an external `.rels` path written as `C:/…` (forward slashes, no `file:`) passes.
+- Fixed in round-2t-v7 (was Medium): a clean PDF form whose page and widget share one
+  object stream failed as "PDF annotation /T"; subtypes now count only after `/Subtype`.
+- Fixed in round-2t-v7 (was Medium): an external `.rels` path written as `C:/…` passed;
+  drive letters now take either slash.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
   `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
   remote-tracking ref already had; it now trusts only the push target's refs.
 - Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
-  marker; WARN-only pushed files still print a fix line; `TargetMode` is matched
-  case-sensitively; raw U+FEFF characters in two source files.
+  marker; WARN-only pushed files still print a fix line; `TargetMode` was matched
+  case-sensitively (fixed in round-2t-v7); raw U+FEFF characters in two source files.
 
 ## Round 2t review 3: push-history gaps (round-2t-v5)
 

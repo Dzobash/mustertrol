@@ -82,7 +82,8 @@ _ODF_ZIP_SUFFIXES = (".odt", ".ods", ".odp", ".odg", ".odm", ".odi", ".odf",
 _OLD_OFFICE_SUFFIXES = (".doc", ".xls", ".ppt")
 _EMBEDDING_DIRS = ("word/embeddings/", "xl/embeddings/", "ppt/embeddings/")
 _ODF_EMBEDDINGS = re.compile(r"(Object \d+/)")
-_EXTERNAL_PATH = re.compile(r"~[/\\]|[a-z]:\\|/users/|\\users\\|/home/")
+# A drive letter takes either slash; it must not end a URL scheme (ftp://).
+_EXTERNAL_PATH = re.compile(r"~[/\\]|(?<![a-z0-9+.-])[a-z]:[\\/]|/users/|\\users\\|/home/")
 
 _LOCAL_SIG = b"PK\x03\x04"
 _CENTRAL_SIG = b"PK\x01\x02"
@@ -106,7 +107,9 @@ _PDF_INDIRECT = re.compile(rb"\d+\s+\d+\s+R\b")
 _PDF_NAME_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
 _PDF_INSPECTED_FILTERS = (b"/FlateDecode", b"/DCTDecode")
 _PDF_SCANNED_FILTERS = (b"/JBIG2Decode", b"/CCITTFaxDecode")
-_PDF_ANNOT_SUBTYPES = re.compile(rb"/(?:Text|FreeText|Line|Square|Circle|Polygon|PolyLine|"
+# Anchored to /Subtype: an object stream can hold a page whose
+# /ProcSet [/PDF /Text] would otherwise look like a /Text annotation.
+_PDF_ANNOT_SUBTYPES = re.compile(rb"/Subtype[\s\x00]*/(?:Text|FreeText|Line|Square|Circle|Polygon|PolyLine|"
                                  rb"Highlight|Underline|Squiggly|StrikeOut|Stamp|Caret|Ink|"
                                  rb"Popup|FileAttachment|Sound|Movie|Screen|PrinterMark|"
                                  rb"TrapNet|Watermark|RichMedia|Redact)\b")
@@ -347,7 +350,7 @@ def _rels_target_finding(name, element):
     out = []
     if attached and target:
         out.append(("fail", "software-path", name + " attachedTemplate"))
-    if (element.get("TargetMode") or "") == "External" and _external_path_target(target):
+    if (element.get("TargetMode") or "").lower() == "external" and _external_path_target(target):
         out.append(("fail", "software-path", name + " external target"))
     return out
 
