@@ -11,20 +11,22 @@ files for negations; it may refuse harmless exceptions under ignored parents (T2
 The privacy check runs a secret scan with the pinned upstream secret
 rules (tier 1), a personal scan with only your own rules (tier 2)
 and an infrastructure file check (tier 3); both scans run even when
-the first reports findings. Set `PROJECT_PRIVACY_FILE` to a file
-outside every repository, never commit its path or contents, and
-fill it by running `make privacy-init` yourself.
+the first reports findings. Set `PROJECT_PRIVACY_FILE` to a file outside every
+repository, never commit its path or contents, and run `make privacy-init` yourself.
 For a step-by-step guide, see [personal-rules.md](personal-rules.md).
 
-Run `make history-scan` to run both scans over all reachable history:
-every commit, tag and message reachable from your local refs. The
-pre-push hook scans what you push and then runs `make check`.
+`make history-scan` runs both scans over every commit, tag and message reachable
+from your local refs. Pre-push scans what you push (tier 3 too), then runs
+`make check`. Tier 3 on an image (such as an Inkscape PNG) often means metadata:
+run `make strip-metadata FILE=path`.
 
 ## Photo and document metadata
 
 The gate checks worktree files (tracked and nonignored untracked) plus index
 blobs, including binary files. Pre-commit uses that gate; pre-push also checks
-added/changed blobs of commits not yet on any remote, even when later cleaned or deleted.
+added/changed blobs of commits the push target lacks (another remote, such as a
+backup, does not count), even when later cleaned or deleted. A cleanup commit
+cannot clear that: rewrite the named commit (reviewed ones need the owner's OK).
 JPEG, PNG, WebP, GIF, SVG, Office/ODF and PDF findings show kinds/places only.
 Unsupported photos and old binary Office files (`.doc`, `.xls`, `.ppt`) fail;
 save old Office files as modern Office or PDF first.
@@ -36,7 +38,7 @@ GIF: remove the comment in your editor. SVG: export as plain SVG. PDF: export a
 clean copy from your PDF program. Resolve document comments, tracked
 changes and embedded packages in the application; embedded packages are not stripped.
 Not checked: files inside `.zip` archives; SVG data-URI images; video/audio;
-visible document text; metadata in history already on a remote; PDF Info keys
+visible document text; metadata in history already on the push target; PDF Info keys
 that are not standard (not read); inline images in PDFs. PDF scanned-image
 streams (such as JBIG2 or CCITT) cannot be parsed and give a WARN.
 History cleanup needs owner approval. PDF cleanup here awaits a reviewed library.

@@ -38,6 +38,21 @@ class CheckTests(unittest.TestCase):
                     consumer.main()
                 secrets.assert_not_called()
 
+    def test_metadata_check_runs_before_privacy_scan(self):
+        # A PNG's software note trips both checks; the metadata fix line names
+        # the cause, so it must come first.
+        calls = []
+        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
+            (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "public"}')
+            with patch.object(consumer, 'source_files', return_value=[]), patch.object(consumer, 'validate'), \
+                    patch.object(consumer, 'required_ignores'), patch.object(consumer, 'structure'), \
+                    patch.object(consumer, 'instruction_check'), patch.object(consumer, 'pattern_path'), \
+                    patch.object(consumer, 'metadata_check', side_effect=lambda *a, **k: calls.append('metadata')), \
+                    patch.object(consumer, 'scan', side_effect=ValueError('stop')):
+                with self.assertRaisesRegex(ValueError, 'stop'):
+                    consumer.main()
+        self.assertEqual(calls, ['metadata'])
+
 
 class RequiredIgnoreTests(unittest.TestCase):
     def setUp(self):

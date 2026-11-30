@@ -127,12 +127,12 @@ global or sudo host installs. The combined tree is `round-2s-v4`. See
 metadata checks and approved cleanup, with exact-path ADR exemptions. See
 [validation](round-2t-validation.md) and [user help](../../template/files/docs/reference/checks.md#photo-and-document-metadata).
 Worktree and index metadata are checked; pre-push adds changed blobs of commits
-not yet on any remote. Limits:
+the push target does not have yet ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)). Limits:
 
 - Visible document text, plain ZIP contents, SVG data-URI images and video/audio
   are not checked.
-- Metadata already in history on a remote is not checked; cleaning it needs an
-  owner-approved history rewrite.
+- Metadata already in history on the push target is not checked; cleaning it
+  needs an owner-approved history rewrite.
 - Old binary Office formats and unsupported photos fail; convert them first.
 - PDF cleanup is not offered; export a clean copy from your PDF program.
 - Non-standard PDF Info keys (for example `/Company`) are not read by the check.
@@ -164,10 +164,30 @@ Final-check findings (round 2t, `1d198c8`), not fixed:
   exempt the exact file through an accepted ADR, or save the PDF without object streams.
 - Medium: an external `.rels` path written as `C:/…` (forward slashes, no `file:`) passes.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
-  `--no-verify`); a new branch trusts commits any remote-tracking ref already has.
+  `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
+  remote-tracking ref already had; it now trusts only the push target's refs.
 - Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
   marker; WARN-only pushed files still print a fix line; `TargetMode` is matched
   case-sensitively; raw U+FEFF characters in two source files.
+
+## Round 2t review 3: push-history gaps (round-2t-v5)
+
+An outside review (Sol, review round 3) and the owner found four gaps; eight
+independent verifiers reproduced them on `0c4975e`. Fixed in round-2t-v5 per
+[ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md):
+
+- Major: tier 3 read only current files, so a value removed by a later commit
+  was still pushed. Pre-push now runs tier 3 over pushed blobs.
+- Low (rated Major by the review): a new branch skipped commits on any remote,
+  so a private backup could exempt a public first push. Only the target counts now.
+- Minor: the pushed-blob fix line suggested "amend or add a commit"; a cleanup
+  commit never clears it. The line now names the commit to rewrite.
+- Minor: an Inkscape PNG failed tier 3 with no remedy. Metadata now runs first
+  and tier 3 points media files to `make strip-metadata`.
+
+Remaining limits: commit and tag messages get no tier-3 scan; a remote's
+tracking refs are trusted as they are (stale or hand-set refs are not
+re-verified); a project's first push may flag tier-3 values in old history.
 
 ## T2-4: Copied file and documentation volume (open)
 

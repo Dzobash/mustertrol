@@ -110,6 +110,22 @@ class PrivacyTests(unittest.TestCase):
             scan(self.root, self.patterns, [self.file], self.config)
         self.assertIn("WARNING tier 3", output.getvalue())
 
+    def test_tier3_points_media_files_to_metadata_cleanup(self):
+        self.patterns.touch(mode=0o600)
+        image = self.root / "logo.png"
+        # A PNG text chunk such as Inkscape's software note, built from parts.
+        image.write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\x1ctEXtSoftware\0www." + b"inkscape" + b".org")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [image], self.config)
+        self.assertIn("FAIL tier 3: logo.png (value redacted)", output.getvalue())
+        self.assertIn("make strip-metadata FILE=logo.png", output.getvalue())
+        self.file.write_text("address = " + "10." + "23.45.67\n")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            scan(self.root, self.patterns, [self.file], self.config)
+        self.assertNotIn("strip-metadata", output.getvalue())
+
     def test_tier3_designation_requires_exact_adr_path(self):
         self.patterns.touch(mode=0o600)
         self.file.write_text("address = " + "10." + "23.45.67\n")

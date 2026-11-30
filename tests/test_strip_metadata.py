@@ -233,13 +233,13 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.image = self.repo / 'picture.png'
         self.image.write_bytes(synthetic_png(True))
 
-    def check(self, *, updates=None):
+    def check(self, *, updates=None, remote=None):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             if updates is None:
                 sm.check(self.repo, [self.image] if self.image.exists() else [], {}, index=True)
             else:
-                sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, updates), 'pushed blob'), [])
+                sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, updates, remote), 'pushed blob'), [])
         return output.getvalue()
 
     def test_real_commit_refuses_dirty_index_after_worktree_cleanup(self):
@@ -341,19 +341,119 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
         self.assertFalse((self.repo / 'check-ran').exists())
 
-    def test_new_branch_skips_blobs_already_on_a_remote_ref(self):
+    def test_new_branch_skips_only_blobs_the_target_remote_has(self):
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: synthetic dirty image')
         dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        for name in ('origin', 'backup', 'public'):
+            self.git('remote', 'add', name, f'https://example.com/{name}.git')
         self.git('update-ref', 'refs/remotes/origin/main', dirty)
+        self.git('update-ref', 'refs/remotes/backup/main', dirty)
         self.image.write_bytes(synthetic_png())
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: clean synthetic image')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        self.assertEqual(self.check(updates=[(pushed, '0' * 40)]), '')
-        self.git('update-ref', '-d', 'refs/remotes/origin/main')
+        # The target already has the dirty commit: an old blob does not block.
+        self.assertEqual(self.check(updates=[(pushed, '0' * 40)], remote='origin'), '')
+        # A private backup having it proves nothing about a public target.
+        for remote in ('public', None, 'https://example.com/public.git', 'o*', 'missing'):
+            with self.subTest(remote=remote), self.assertRaisesRegex(ValueError, 'metadata findings'):
+                self.check(updates=[(pushed, '0' * 40)], remote=remote)
+
+    def test_nested_remote_name_does_not_trust_another_remote(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('remote', 'add', 'origin', 'https://example.com/origin.git')
+        # Git refuses this name in `git remote add`; a hand-edited config can hold it.
+        self.git('config', 'remote.origin/backup.url', 'https://example.com/backup.git')
+        self.git('update-ref', 'refs/remotes/origin/backup/main', dirty)
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
         with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)])
+            self.check(updates=[(pushed, '0' * 40)], remote='origin')
+
+    def test_fix_line_names_the_commit_that_added_the_dirty_blob(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.repo / 'other.txt').write_text('later\n')
+        self.git('add', 'other.txt')
+        self.git('commit', '-m', 'test: later change')
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, [(pushed, remote)]), 'pushed blob'),
+                      [], self.repo)
+        self.assertIn(f'commit {dirty[:12]}', output.getvalue())
+        self.assertIn('later cleanup commit does not help', output.getvalue())
+        self.assertNotIn('amend or add a commit', output.getvalue())
+
+    def test_pushed_tier3_value_removed_later_still_blocks_public_push(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
+        self.git('add', 'inventory.txt')
+        self.git('commit', '-m', 'test: synthetic inventory')
+        bad = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('rm', 'inventory.txt')
+        self.git('commit', '-m', 'test: remove synthetic inventory')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        entries = list(sm.pushed_entries(self.repo, [(pushed, remote)]))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, 'tier-3'):
+            sm.tier3_pushed(self.repo, entries, {'visibility': 'public'})
+        self.assertIn('FAIL tier 3: inventory.txt (value redacted) [pushed blob]', output.getvalue())
+        self.assertIn(f'commit {bad[:12]}', output.getvalue())
+        self.assertNotIn('10.23', output.getvalue())
+        # Unknown visibility is treated as public; private warns only.
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            sm.tier3_pushed(self.repo, entries, {})
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            sm.tier3_pushed(self.repo, entries, {'visibility': 'private'})
+        self.assertIn('WARNING tier 3: inventory.txt', output.getvalue())
+        # An exact path accepted by an ADR stays exempt in history too.
+        (self.repo / 'decision.md').write_text('Status: Accepted\nAccept `inventory.txt`.\n')
+        with contextlib.redirect_stdout(io.StringIO()):
+            sm.tier3_pushed(self.repo, entries, {'visibility': 'public', 'tier3_files': ['inventory.txt'],
+                                                 'tier3_adr': 'decision.md'})
+
+    def test_pre_push_hook_uses_the_named_target_remote(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        for name in ('backup', 'public'):
+            self.git('remote', 'add', name, f'https://example.com/{name}.git')
+        self.git('update-ref', 'refs/remotes/backup/main', dirty)
+        shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
+        tool = self.repo / '.tools/betterleaks/betterleaks'
+        tool.parent.mkdir(parents=True)
+        tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+        tool.chmod(0o700)
+        (self.repo / 'project.json').write_text('{"visibility": "public"}\n')
+        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        hook = str(ROOT / 'template/files/.githooks/pre-push')
+        line = f'refs/heads/main {pushed} refs/heads/main {"0" * 40}\n'
+        result = subprocess.run([hook, 'public', 'https://example.com/public.git'], cwd=self.repo,
+                                env=self.env, text=True, capture_output=True, input=line)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
+        self.assertFalse((self.repo / 'check-ran').exists())
+        result = subprocess.run([hook, 'backup', 'https://example.com/backup.git'], cwd=self.repo,
+                                env=self.env, text=True, capture_output=True, input=line)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.repo / 'check-ran').exists())
 
     def test_pushed_blob_fix_lines(self):
         data = synthetic_png(True)
@@ -361,7 +461,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(ValueError):
             sm.report([('picture.png', data, 'pushed blob')], [], self.repo)
-        self.assertIn('dirty in an unpushed commit', out.getvalue())
+        self.assertIn('rewrite that commit', out.getvalue())
         self.assertNotIn('strip-metadata', out.getvalue())  # worktree copy is clean
         self.image.write_bytes(data)
         out = io.StringIO()

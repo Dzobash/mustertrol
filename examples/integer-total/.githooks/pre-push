@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
-# Read the update list once for history and changed-blob metadata scans.
-python3 tools/strip_metadata.py --pre-push
+# Read the update list once for history, changed-blob metadata and tier-3 scans.
+# "$1" names the push target, so only its tracking refs count as already pushed.
+python3 tools/strip_metadata.py --pre-push "$@"
 exec env MUSTERTROL_PRE_PUSH=1 make check

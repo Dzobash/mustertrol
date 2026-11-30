@@ -58,7 +58,10 @@ See [ADR 0037](../adr/0037-direct-personal-history-and-ignore-entries.md).
 `make history-scan` runs both tiers over all reachable local refs, with merge
 patches, and fails on unborn or shallow history. The consumer hook scans every
 non-deletion pushed ref: all local refs plus pushed IDs when any ref is new,
-otherwise each line's new commits. It then runs `make check`. Use the full manual
+otherwise each line's new commits. The tier-3 infrastructure heuristics also
+run over the added or changed blobs of pushed commits the target remote does
+not have yet ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)).
+It then runs `make check`. Use the full manual
 scan in the chosen schedule. Unreachable objects not explicitly pushed, reflogs,
 author, committer and tagger identity fields are outside the claim. Commit
 and annotated-tag message bodies are scanned in the same scopes as patches. See

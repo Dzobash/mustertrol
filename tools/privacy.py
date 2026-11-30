@@ -3,6 +3,7 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -106,7 +107,11 @@ def scan(root, path, files, config):
     print("PASS: privacy tiers 1, 2 and 3 (heuristic coverage; not proof of absence)")
 
 
-def tier3(root, files, config):
+MEDIA_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff", ".heic",
+                  ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"}
+
+
+def tier3_designated(root, config):
     designated = config.get("tier3_files", [])
     if designated:
         adr = config.get("tier3_adr")
@@ -121,15 +126,43 @@ def tier3(root, files, config):
         for name in designated:
             if Path(name).is_absolute() or ".." in Path(name).parts or any(c in name for c in "*?[") or f"`{name}`" not in record:
                 raise ValueError("tier-3 file must be an exact path named in the ADR")
-    failures = 0
-    for path in files:
-        data = path.read_bytes()
-        name = path.relative_to(root).as_posix()
-        text = data.decode("utf-8", errors="ignore")
-        if name not in designated and site_values(text):
-            public = config["visibility"] == "public"
-            print(f"{'FAIL' if public else 'WARNING'} tier 3: {name} (value redacted)")
-            failures += int(public)
+    return designated
+
+
+def media_hint(name, data):
+    """Binary media often carries the value in metadata, e.g. Inkscape's PNG note."""
+    if Path(name).suffix.lower() in MEDIA_SUFFIXES or b"\0" in data[:8000]:
+        return ("Fix: the value may be in the file's metadata (Inkscape PNGs carry "
+                f"a software note); clean it with make strip-metadata FILE={shlex.quote(name)}")
+    return None
+
+
+def tier3_flagged(entries, designated, config, source=None):
+    """Print one redacted line per hit; return the entries that fail the gate.
+
+    Entries are (name, data, ...) tuples; extra fields are returned unchanged.
+    Anything but an explicit private visibility is treated as public.
+    """
+    public = config.get("visibility") != "private"
+    failed = []
+    for entry in entries:
+        name, data = entry[0], entry[1]
+        if name in designated or not site_values(data.decode("utf-8", errors="ignore")):
+            continue
+        label = f" [{source}]" if source else ""
+        print(f"{'FAIL' if public else 'WARNING'} tier 3: {name} (value redacted){label}")
+        hint = media_hint(name, data)
+        if hint:
+            print(hint)
+        if public:
+            failed.append(entry)
+    return failed
+
+
+def tier3(root, files, config):
+    designated = tier3_designated(root, config)
+    entries = ((path.relative_to(root).as_posix(), path.read_bytes()) for path in files)
+    failures = len(tier3_flagged(entries, designated, config))
     if failures:
         raise ValueError(f"privacy gate failed: {failures} finding(s)")
     print("PASS: privacy tier 3 (heuristic coverage; not proof of absence)")

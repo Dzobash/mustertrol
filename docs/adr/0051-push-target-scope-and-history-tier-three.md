@@ -1,0 +1,57 @@
+# 0051: Check pushed history for tier 3 and trust only the push target
+
+Status: Accepted (owner, 2026-11-30)
+
+This amends [ADR 0049](0049-photo-and-document-metadata.md) for the pushed-blob
+scope and [ADR 0007](0007-tier-three.md) for where tier 3 runs.
+
+## Context
+
+Review round 3 (Sol) and the owner reported four gaps; eight independent
+verifiers from five providers reproduced them on `0c4975e` with synthetic data:
+
+1. Tier 3 read only current files. A value committed and removed by a later
+   commit passed every check, but the push still sent the old commit.
+2. For a new branch, the metadata scan excluded commits reachable from any
+   remote-tracking ref. A dirty image already on a private backup remote could
+   reach a public remote unchecked on its first push. The round-2t decision to
+   stop old dirty blobs from blocking new branches is still wanted.
+3. The pushed-blob fix line said "amend or add a commit". A cleanup commit never
+   clears the finding, and amending reviewed commits is not allowed.
+4. An Inkscape PNG failed tier 3 (its software note names Inkscape's website)
+   with no remedy, because the privacy scan ran before the metadata check.
+
+## Decision
+
+- Pre-push runs tier 3 over the same added or changed blobs as the metadata
+  scan. Public projects fail, private projects warn, unknown visibility counts
+  as public, and accepted exact `tier3_files` stay exempt.
+- The hook passes Git's remote name to the scan. A new branch excludes only
+  commits reachable from that remote's tracking refs (`--remotes=<name>`). A
+  URL, unknown name, glob character or nested remote name excludes nothing.
+- Pushed findings name the commit that added the blob and say that only a
+  rewrite removes it; a reviewed commit needs the owner's OK and a new review.
+- `make check` runs the metadata check before the privacy scan, and tier 3 adds
+  a `make strip-metadata` hint for media and binary files.
+
+## Rejected options
+
+- Tier-3 patterns as extra Betterleaks rules: no added cost, but the rules
+  cannot express documentation ranges and reserved names, so they would flood
+  with false findings. Exit cost: remove the rules.
+- Check every pushed commit on a new branch: simplest, but old dirty blobs
+  already public would again block every new branch (the round-2t problem).
+- Document the gaps only: no work, but values and metadata could still leak.
+- Allowlist Inkscape's website: weakens tier 3 for every file; stripping the
+  metadata is the actual fix.
+
+## Consequences
+
+Pre-push reads each pushed blob twice (metadata, tier 3); no new dependency or
+cost. A project's first push, or a push to a URL, may now report tier-3 values
+or metadata in older history; the remedy is an owner-approved rewrite or an
+accepted exact-path exemption. Tracking refs are trusted as they are; a stale
+or hand-set ref can still hide a commit the target lacks. Commit and tag
+messages get no tier-3 scan. Verification: `tests/test_strip_metadata.py`,
+`tests/test_privacy.py` and `tests/test_check.py` cases fail without the change.
+Exit cost: revert the hook argument, the scope helper and the tier-3 call.

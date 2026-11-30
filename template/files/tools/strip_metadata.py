@@ -112,15 +112,33 @@ def index_entries(root):
             yield name.decode('utf-8'), oid
 
 
-def pushed_scopes(root, updates):
-    """Revision scopes for commits not yet on any remote."""
+def target_tracking(root, remote_name):
+    """`--remotes=<name>` for a configured push target, else None.
+
+    Only the target's own tracking refs prove it already has a commit. Another
+    remote, such as a private backup, proves nothing about a public target.
+    A URL, an unknown name, a glob character or a nested remote name gives
+    None, and every pushed commit is then checked.
+    """
+    if not remote_name or any(c in remote_name for c in '*?[\\'):
+        return None
+    names = git(root, 'remote').decode('utf-8', errors='replace').split()
+    if remote_name not in names or any(n.startswith(remote_name + '/') for n in names):
+        return None
+    return '--remotes=' + remote_name
+
+
+def pushed_scopes(root, updates, remote_name=None):
+    """Revision scopes for commits the push target does not have yet."""
     from history_scan import commit_exists
+    trusted = None
     scopes = []
     for local, remote in dict.fromkeys(updates):
         if set(remote) == {'0'}:
-            # New ref: skip commits a remote-tracking ref already has; with
-            # none known, every pushed commit is checked.
-            scopes.append((local, '--not', '--remotes'))
+            # New ref: skip only commits the target's tracking refs already
+            # have; with none known, every pushed commit is checked.
+            trusted = trusted or target_tracking(root, remote_name) or ''
+            scopes.append((local, '--not', trusted) if trusted else (local,))
         elif commit_exists(root, remote):
             scopes.append((local, '^' + remote))
         else:
@@ -128,27 +146,43 @@ def pushed_scopes(root, updates):
     return scopes
 
 
-def pushed_entries(root, updates):
+def pushed_entries(root, updates, remote_name=None):
+    """Yield (name, blob ID, commit ID) for blobs the pushed commits add or change.
+
+    Oldest commits come first, so a repeated blob names the commit that added it.
+    """
     from history_scan import push_scopes
     push_scopes(root, updates)  # Validates every pushed object ID first.
-    for scope in pushed_scopes(root, updates):
-        fields = iter(git(root, 'log', '--format=', '--raw', '-z', '--no-abbrev',
+    for scope in pushed_scopes(root, updates, remote_name):
+        fields = iter(git(root, 'log', '--format=%H', '--reverse', '--raw', '-z', '--no-abbrev',
                           '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
                           '--full-history', '--diff-merges=first-parent', *scope, '--').split(b'\0'))
+        commit = None
         for header in fields:
-            if not header.strip():
+            header = header.strip()
+            if not header:
                 continue
-            oldmode, mode, old, oid, status = header.strip().split()
+            if not header.startswith(b':'):
+                if not object_id(header.decode('ascii', errors='replace')):
+                    raise ValueError('metadata NOT RUN: unexpected Git log output')
+                commit = header.decode('ascii')
+                continue
+            oldmode, mode, old, oid, status = header[1:].split()
             name = next(fields).decode('utf-8')
             if status != b'D' and mode in {b'100644', b'100755', b'120000'}:
-                yield name, oid.decode('ascii')
+                yield name, oid.decode('ascii'), commit
 
 
 def blobs(root, entries, source):
     # A persistent reader avoids one Git process per file. Repeated versions
     # (including overlapping push ranges) are read only once per path.
+    # Entries are (name, oid) or (name, oid, commit); a commit is passed on.
+    seen = set()
     with GitObjects(root) as objects:
-        for name, oid in dict.fromkeys(entries):
+        for name, oid, *commit in entries:
+            if (name, oid) in seen:
+                continue
+            seen.add((name, oid))
             if not object_id(oid):
                 raise ValueError('metadata NOT RUN: invalid blob ID')
             kind, size = objects.header(b'contents', oid)
@@ -157,12 +191,17 @@ def blobs(root, entries, source):
             data = objects.process.stdout.read(size)
             if len(data) != size or objects.process.stdout.read(1) != b'\n':
                 raise ValueError('metadata NOT RUN: incomplete blob')
-            yield name, data, source
+            yield (name, data, source, *commit)
 
 
 TEXT_SUFFIXES = {'.md', '.markdown', '.txt', '.text'}
-UNPUSHED = ('Fix: this file is dirty in an unpushed commit: clean it, `git add`, '
-            'and amend or add a commit before pushing')
+def rewrite_line(commit=None):
+    """Remedy for a finding in a pushed commit: only a rewrite removes it."""
+    where = f'commit {commit[:12]}' if commit else 'a commit'
+    return (f'Fix: this version is in {where}, which the push target does not have yet. '
+            'A later cleanup commit does not help: the old version is still pushed. '
+            'Clean the file, then rewrite that commit before pushing (for example with '
+            '`git rebase -i`); rewriting a reviewed commit needs the owner\'s OK and a new review')
 
 
 def worktree_dirty(root, name):
@@ -196,7 +235,7 @@ def fix_line(name, data, rows):
 def report(entries, names, root=None):
     failed = False
     seen = set()
-    for name, data, source in entries:
+    for name, data, source, *commit in entries:
         if name in names:
             continue
         key = name, hashlib.sha256(data).digest()
@@ -217,7 +256,7 @@ def report(entries, names, root=None):
         if not (pushed and strip) or (root is not None and worktree_dirty(root, name)):
             print(line)
         if pushed:
-            print(UNPUSHED)
+            print(rewrite_line(*commit))
         if any(kind in {'comment', 'tracked-change'} for _, kind, _ in rows):
             print('Fix: resolve the comments or changes in the program')
     if failed:
@@ -241,14 +280,36 @@ def check(root, files, config, *, index=False):
     print('PASS: photo and document metadata (worktree' + (' and index)' if index else ')'))
 
 
-def pre_push(root):
+def tier3_pushed(root, entries, config):
+    """Infrastructure values in pushed blobs, even when a later commit removed them."""
+    from privacy import tier3_designated, tier3_flagged
+    hits = tier3_flagged(blobs(root, entries, 'pushed blob'), tier3_designated(root, config),
+                         config, 'pushed blob')
+    for _name, _data, _source, *commit in hits:
+        print(rewrite_line(*commit))
+    if hits:
+        raise ValueError(f'privacy gate failed: {len(hits)} tier-3 finding(s) in pushed commits')
+    print('PASS: privacy tier 3 in pushed commit changes (heuristic coverage; not proof of absence)')
+
+
+def pre_push(root, remote_name=None):
     from history_scan import pushed_updates, scan_history
     try:
         updates = pushed_updates(sys.stdin)
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            report(blobs(root, pushed_entries(root, updates), 'pushed blob'), exemptions(root, config), root)
+            entries = list(pushed_entries(root, updates, remote_name))
+            failures = []
+            # Run both checks so one push shows every finding.
+            for run in (lambda: report(blobs(root, entries, 'pushed blob'), exemptions(root, config), root),
+                        lambda: tier3_pushed(root, entries, config)):
+                try:
+                    run()
+                except ValueError as error:
+                    failures.append(str(error))
+            if failures:
+                raise ValueError('; '.join(failures))
             print('PASS: photo and document metadata in pushed commit changes')
     except (OSError, UnicodeError):
         print('metadata/history NOT RUN: required command or input unavailable')
@@ -311,8 +372,9 @@ def strip_file(root, value):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    if sys.argv[1:] == ['--pre-push']:
-        return pre_push(root)
+    if sys.argv[1:2] == ['--pre-push'] and len(sys.argv) <= 4:
+        # Git passes the remote name (or URL) and URL to the pre-push hook.
+        return pre_push(root, sys.argv[2] if len(sys.argv) > 2 else None)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('files', nargs='+')
     args = parser.parse_args()

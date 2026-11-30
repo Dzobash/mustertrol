@@ -314,9 +314,14 @@ evidence. Unavailable checks are never passes.
 
 This separate standard-library check reads worktree files and index blobs,
 including Git-binary files. Pre-commit runs both; pre-push also reads added or
-changed blobs of commits not yet on any remote (a new branch checks all its
-commits when no remote is known), including intermediate commits; unrelated
-staged files are not re-checked there. Unchanged versions are parsed once per run. Detection uses content,
+changed blobs of commits the push target does not have yet, including
+intermediate commits; unrelated staged files are not re-checked there. Git
+passes the hook the remote name. A new branch trusts only that remote's own
+tracking refs (`--remotes=<name>`). A URL, an unknown name, a glob character or
+a nested remote name trusts nothing, and every pushed commit is checked. The
+same pushed blobs get the tier-3 infrastructure check; public projects fail
+and private projects warn, as for worktree files. A finding in a pushed commit
+names the commit that added the file; only rewriting that commit removes it. Unchanged versions are parsed once per run. Detection uses content,
 with the name as a hint. JPEG, PNG and WebP support cleanup; EXIF orientation
 and colour data stay. GIF/SVG metadata is fail-only: remove it in your editor,
 for example export as plain SVG. HEIC/HEIF, AVIF, TIFF and unhandled ISO-BMFF
@@ -353,7 +358,7 @@ exceptions use `[]` and `null`. Invalid fields or an unaccepted record fail;
 valid exceptions warn on every run and exempt only this metadata check.
 
 Not checked: files inside plain `.zip` archives, SVG data-URI images,
-video/audio, visible document text, metadata in history already on a remote,
+video/audio, visible document text, metadata in history already on the push target,
 inline images in PDFs, non-standard PDF Info keys (not reported when dropped),
 scanned-image streams in PDFs (WARN only), and broader binary/encoded content. `make history-scan` remains
 a secret/personal history scan, not a full binary metadata scan.
