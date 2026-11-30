@@ -19,6 +19,8 @@ from files import source_files
 from test_metadata_documents import synthetic_png, minimal_pdf_pages
 from history_fixtures import HistoryRepository
 
+sm_git = sm.git
+
 
 class MetadataGateTests(unittest.TestCase):
     def setUp(self):
@@ -341,40 +343,100 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
         self.assertFalse((self.repo / 'check-ran').exists())
 
-    def test_new_branch_skips_only_blobs_the_target_remote_has(self):
+    def bare(self, name, commit=None):
+        """A local bare repository as a push target, optionally holding commit."""
+        path = self.base / f'{name}.git'
+        subprocess.run(['git', 'init', '-q', '--bare', str(path)], env=self.env, check=True)
+        if commit:
+            self.git('push', '-q', str(path), f'{commit}:refs/heads/main')
+        return str(path)
+
+    def test_new_branch_skips_only_blobs_the_target_advertises(self):
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: synthetic dirty image')
         dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        for name in ('origin', 'backup', 'public'):
-            self.git('remote', 'add', name, f'https://example.com/{name}.git')
-        self.git('update-ref', 'refs/remotes/origin/main', dirty)
-        self.git('update-ref', 'refs/remotes/backup/main', dirty)
+        origin_url, backup_url, public_url = self.bare('origin', dirty), self.bare('backup', dirty), self.bare('public')
+        for name, url in (('origin', origin_url), ('backup', backup_url), ('public', public_url)):
+            self.git('remote', 'add', name, url)
+        self.git('fetch', '-q', 'origin')
+        self.git('fetch', '-q', 'backup')
         self.image.write_bytes(synthetic_png())
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: clean synthetic image')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        # The target already has the dirty commit: an old blob does not block.
-        origin = ('origin', 'https://example.com/origin.git')
-        # Trusted refs are not re-verified, so the skip is reported.
-        self.assertEqual(self.check(updates=[(pushed, '0' * 40)], target=origin),
-                         'WARN: 2 pushed commit(s) not re-checked: refs/remotes/origin/ already has them\n')
-        # A glob name a hand-edited config can hold must not widen the trust.
-        self.git('config', 'remote.o*.url', url := 'https://example.com/o.git')
-        with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)], target=('o*', url))
+        new = [(pushed, '0' * 40)]
+        # The target advertises the dirty commit: an old blob does not block.
+        self.assertEqual(self.check(updates=new, target=('origin', origin_url)),
+                         'WARN: 2 pushed commit(s) not re-checked: the push target already has them\n')
         # A private backup having it proves nothing about a public target.
-        url = 'https://example.com/public.git'
-        for target in (('public', url), None, (url, url), ('o*', url), ('missing', url), ('origin',),
-                       ('origin', 'https://example.com/elsewhere.git')):
+        for target in (('public', public_url), None, (public_url, public_url), ('missing', public_url),
+                       ('origin',), ('origin', public_url)):
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'metadata findings'):
-                self.check(updates=[(pushed, '0' * 40)], target=target)
-        # Tracking refs come from fetching remote.<name>.url; a separate
-        # pushurl (or a changed url) means they say nothing about the target.
-        self.git('remote', 'set-url', '--push', 'origin', url)
+                self.check(updates=new, target=target)
+        # Glob and option-like names never widen trust, even when configured.
+        for name in ('o*', '-origin'):
+            self.git('config', f'remote.{name}.url', origin_url)
+            self.git('update-ref', f'refs/remotes/{name}/main', dirty, check=False)  # '*' is no ref name
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'metadata findings'):
+                self.check(updates=new, target=(name, origin_url))
+        # A separate push URL means the tracking refs say nothing about it.
+        self.git('remote', 'set-url', '--push', 'origin', public_url)
         with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)], target=('origin', url))
+            self.check(updates=new, target=('origin', public_url))
+
+    def test_set_url_to_a_new_target_does_not_trust_old_tracking_refs(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('remote', 'add', 'origin', self.bare('private', dirty))
+        self.git('fetch', '-q', 'origin')
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        # The usual way to go public: point origin at a new, empty repository.
+        public = self.bare('public')
+        self.git('remote', 'set-url', 'origin', public)
         with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)], target=origin)
+            self.check(updates=[(pushed, '0' * 40)], target=('origin', public))
+
+    def test_unanswered_target_query_checks_every_commit(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        url = self.bare('origin', dirty)
+        self.git('remote', 'add', 'origin', url)
+        self.git('fetch', '-q', 'origin')
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        real_run = subprocess.run
+
+        def broken(command, *args, **kwargs):
+            if 'ls-remote' in command:
+                if failure == 'timeout':
+                    raise subprocess.TimeoutExpired(command, sm.LS_REMOTE_TIMEOUT)
+                return subprocess.CompletedProcess(command, failure == 'exit', stdout=failure_output, stderr=b'')
+            return real_run(command, *args, **kwargs)
+
+        for failure, failure_output in (('timeout', b''), ('exit', b''), ('garbage', b'not an id\trefs/heads/main\n')):
+            with self.subTest(failure=failure), patch.object(sm.subprocess, 'run', side_effect=broken), \
+                    self.assertRaisesRegex(ValueError, 'metadata findings'):
+                output = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(output):
+                        sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, [(pushed, '0' * 40)],
+                                                                        ('origin', url)), 'pushed blob'), [])
+                finally:
+                    self.assertIn('checking every pushed commit', output.getvalue())
+        # No query at all when the tracking refs would exempt nothing.
+        with patch.object(sm.subprocess, 'run', wraps=real_run) as calls:
+            self.git('update-ref', '-d', 'refs/remotes/origin/main')
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+                list(sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, [(pushed, '0' * 40)],
+                                                                     ('origin', url)), 'pushed blob'), []))
+        self.assertFalse([c for c in calls.call_args_list if 'ls-remote' in c.args[0]])
 
     def test_nested_remote_name_does_not_trust_another_remote(self):
         self.git('add', 'picture.png')
@@ -405,8 +467,36 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, 'tier-3'):
             sm.tier3_pushed(self.repo, list(sm.pushed_entries(self.repo, [(pushed, remote)])),
                             {'visibility': 'public'})
-        self.assertIn('FAIL tier 3: x\\x0aPASS: fine\\xff.txt (value redacted) [pushed blob]', output.getvalue())
+        self.assertIn('FAIL tier 3: x\\u000aPASS: fine\\xff.txt (value redacted) [pushed blob]', output.getvalue())
         self.assertFalse(any(line.startswith('PASS') for line in output.getvalue().splitlines()))
+
+    def test_url_comparison_is_byte_exact(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        url = 'https://example.com/origin.git'
+        # A carriage return is part of a configured URL, not a line ending.
+        self.git('config', 'remote.origin.url', url + '\r')
+        self.git('update-ref', 'refs/remotes/origin/main', dirty)
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        with self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, '0' * 40)], target=('origin', url))
+
+    def test_truncated_log_output_fails_closed(self):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        real = sm.git(self.repo, 'log', '--format=%H', '--reverse', '--raw', '-z', '--no-abbrev',
+                      '--no-renames', '--root', pushed, '^' + remote, '--')
+        for broken in (real[:-1], real[:real.rindex(b'\0', 0, len(real) - 1) + 1], real[real.index(b'\0') + 1:]):
+            with self.subTest(broken=broken[-12:]), \
+                    patch.object(sm, 'git', side_effect=lambda *a, **k: broken if 'log' in a else sm_git(*a, **k)), \
+                    self.assertRaisesRegex(ValueError, 'NOT RUN'):
+                list(sm.pushed_entries(self.repo, [(pushed, remote)]))
 
     def test_tier3_fix_line_follows_its_own_finding(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -498,9 +588,10 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: clean synthetic image')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        for name in ('backup', 'public'):
-            self.git('remote', 'add', name, f'https://example.com/{name}.git')
-        self.git('update-ref', 'refs/remotes/backup/main', dirty)
+        urls = {'backup': self.bare('backup', dirty), 'public': self.bare('public')}
+        for name, url in urls.items():
+            self.git('remote', 'add', name, url)
+        self.git('fetch', '-q', 'backup')
         shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
         tool = self.repo / '.tools/betterleaks/betterleaks'
         tool.parent.mkdir(parents=True)
@@ -511,12 +602,12 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
         hook = str(ROOT / 'template/files/.githooks/pre-push')
         line = f'refs/heads/main {pushed} refs/heads/main {"0" * 40}\n'
-        result = subprocess.run([hook, 'public', 'https://example.com/public.git'], cwd=self.repo,
+        result = subprocess.run([hook, 'public', urls['public']], cwd=self.repo,
                                 env=self.env, text=True, capture_output=True, input=line)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
         self.assertFalse((self.repo / 'check-ran').exists())
-        result = subprocess.run([hook, 'backup', 'https://example.com/backup.git'], cwd=self.repo,
+        result = subprocess.run([hook, 'backup', urls['backup']], cwd=self.repo,
                                 env=self.env, text=True, capture_output=True, input=line)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.repo / 'check-ran').exists())

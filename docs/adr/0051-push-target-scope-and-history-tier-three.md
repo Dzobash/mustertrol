@@ -68,3 +68,21 @@ Commits skipped through trusted refs are counted in a WARN line. Finding lines
 escape control characters and undecodable bytes in file names. Pre-push I/O
 roughly doubles, since each pushed blob is read for both checks. `tier3_files`
 must be a list of exact paths; anything else fails as a named error.
+
+## Note (2026-12-01, council on the re-review of 62d2385)
+
+Sol's re-review showed that tracking refs cannot prove where they were fetched
+from: after `git remote set-url origin <new public repository>` the old private
+refs stay and the URLs match. The owner was away and had authorized a council
+decision. Options: (A) ask the push target with `git ls-remote`; (B) never
+trust tracking refs, checking every pushed commit of a new branch; (C) keep the
+trust and document the residual. Opus and Mistral Large chose a gated A, Sol
+chose B (no second connection that might prompt). Decision, by majority, with
+Sol's concern contained: local tracking refs only decide whether asking is
+worthwhile. When they would exempt commits, the hook runs `git ls-remote` on
+Git's push URL without credential helpers, terminal or SSH passphrase prompts,
+with empty input and a 30-second timeout, and skips only commits reachable from
+advertised tips present locally. Any failure checks every pushed commit. This
+replaces the earlier "tracking refs are trusted as they are" consequence. Cost:
+one network round trip on such pushes; exit cost: remove the call, which makes
+every new branch fully checked (option B).
