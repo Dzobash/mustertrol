@@ -144,10 +144,17 @@ class PrivacyTests(unittest.TestCase):
         self.assertNotIn("strip-metadata", output.getvalue())
 
     def test_tier3_files_must_be_a_list(self):
-        for value in ("sample.txt", 1, ["sample.txt", 2]):
+        for value in ("sample.txt", 1, ["sample.txt", 2], False, 0, "", {}):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "tier3_files"):
                 consumer.tier3_designated(self.root, {"tier3_files": value})
         self.assertEqual(consumer.tier3_designated(self.root, {"tier3_files": None}), [])
+
+    def test_names_print_on_one_line_and_format_remedies_fit(self):
+        for name in ("a\x85b", "a\u2028b", "a\nb", "a\x7fb"):
+            self.assertEqual(len(consumer.shown(name).splitlines()), 1, name)
+        self.assertIn("editor", consumer.media_hint("anim.gif", b"GIF89a"))
+        self.assertIn("convert", consumer.media_hint("scan.tiff", b"II*\0"))
+        self.assertNotIn("FILE='a", consumer.media_hint("a\nb.png", b"\x89PNG"))
 
     def test_tier3_hits_do_not_keep_file_contents(self):
         entries = [("a.txt", b"host." + b"internal " * 1000, "pushed blob", "c" * 40)]

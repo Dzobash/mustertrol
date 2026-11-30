@@ -316,13 +316,15 @@ This separate standard-library check reads worktree files and index blobs,
 including Git-binary files. Pre-commit runs both; pre-push also reads added or
 changed blobs of commits the push target does not have yet, including
 intermediate commits; unrelated staged files are not re-checked there. Git
-passes the hook the remote name and push URL. A new branch trusts only that
-remote's own tracking refs (`--remotes=<name>`), and only when the push URL is
-the remote's single effective fetch URL and no separate pushurl is set. A bare
-URL, an unknown name, a name with `/` or a glob character, a name another remote
-nests under, a pushurl or a changed URL trusts nothing; every pushed commit is
-then checked. Commits skipped through trusted refs are counted in a WARN line,
-because the refs are not re-verified. Each commit that adds a flagged version is named. The
+passes the hook the remote name and push URL. A new branch has no old commit to
+compare with. When that remote's tracking refs would exempt commits (the push URL
+is its single effective fetch URL, no other push URL is set, the name has no `/`
+or glob character and no other remote nests under it), the hook asks the push
+target with `git ls-remote` and skips only commits reachable from tips it
+advertises; a WARN line counts them. The query never prompts (no credential
+helper, terminal or SSH passphrase prompt) and times out after 30 seconds. In
+every other case, including a URL changed with `git remote set-url` or a failed
+query, every pushed commit is checked. Each commit that adds a flagged version is named. The
 same pushed blobs get the tier-3 infrastructure check; public projects fail
 and private projects warn, as for worktree files. A finding in a pushed commit
 names the commit that added the file; only rewriting that commit removes it. Unchanged versions are parsed once per run. Detection uses content,

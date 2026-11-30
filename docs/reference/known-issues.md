@@ -167,7 +167,7 @@ Final-check findings (round 2t, `1d198c8`); open unless marked fixed:
   object or object stream that also holds a `/Widget`, is not reported.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
   `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
-  remote-tracking ref already had; it now trusts only the push target's refs.
+  remote-tracking ref already had; it now skips only what the push target advertises.
 - Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
   marker; WARN-only pushed files still print a fix line; `TargetMode` was matched
   case-sensitively (fixed in round-2t-v7); raw U+FEFF characters in two source files.
@@ -192,10 +192,18 @@ round-2t-v6: trust needs the push URL to equal the remote's only fetch URL, nest
 remote names are refused, every commit adding a flagged version is named, finding
 lines escape file names, and `tier3_files` must be a list.
 
-Remaining limits: commit and tag messages get no tier-3 scan; a remote's
-tracking refs are trusted as they are (stale or hand-set refs are not
-re-verified; a WARN line counts the commits they exempt); a project's first push
-may flag tier-3 values in old history.
+A council (Opus, Mistral Large; Sol preferred scanning every commit) then chose
+to ask the push target with `git ls-remote` before skipping commits, because a
+remote moved with `git remote set-url` kept trusted private tracking refs.
+
+Remaining limits: commit and tag messages get no tier-3 scan; a push target that
+advertises commits it lacks could exempt them; a new branch whose tracking refs
+would exempt commits costs one prompt-free `git ls-remote` call (failure means a
+full check); a project's first push may flag tier-3 values in old history.
+
+Version note: the push-history branch (`e5c6fcf`) and the metadata branch
+(`0bbe7a5`) both used `round-2t-v7` for different contents; `round-2t-v8` is the
+metadata branch alone and `round-2t-v9` is their merge.
 
 ## T2-4: Copied file and documentation volume (open)
 

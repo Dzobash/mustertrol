@@ -114,10 +114,16 @@ def index_entries(root):
 
 
 def remote_urls(root, name, *push):
-    """Effective fetch (or push) URLs of a remote, after URL rewriting; [] if unknown."""
+    """Effective fetch (or push) URLs as exact bytes, after URL rewriting; [] if unknown.
+
+    Git ends each URL with LF; any other byte, a carriage return included,
+    stays part of the URL so distinct URLs never compare equal.
+    """
     result = subprocess.run(['git', 'remote', 'get-url', '--all', *push, '--', name], cwd=root,
                             env=environment(), capture_output=True)
-    return result.stdout.decode('utf-8', errors='replace').splitlines() if result.returncode == 0 else []
+    if result.returncode or not result.stdout.endswith(b'\n'):
+        return []
+    return result.stdout[:-1].split(b'\n')
 
 
 def target_tracking(root, target):
@@ -137,29 +143,90 @@ def target_tracking(root, target):
     names = git(root, 'remote').decode('utf-8', errors='replace').split()
     if name not in names or any(other.startswith(name + '/') for other in names):
         return None
-    if remote_urls(root, name) != [url] or remote_urls(root, name, '--push') != [url]:
+    raw = os.fsencode(url)
+    if remote_urls(root, name) != [raw] or remote_urls(root, name, '--push') != [raw]:
         return None
     return '--remotes=' + name
 
 
+LS_REMOTE_TIMEOUT = 30
+
+
+def advertised_tips(root, url):
+    """Object IDs the push target advertises and this repository has, or (None, reason).
+
+    Never prompts: credential helpers, terminal prompts and SSH passphrase
+    prompts are off, stdin is empty and the call times out. Any failure
+    means the caller trusts nothing.
+    """
+    env = environment()
+    env.update(GIT_TERMINAL_PROMPT='0', GIT_SSH_COMMAND='ssh -o BatchMode=yes')
+    try:
+        result = subprocess.run(['git', '-c', 'credential.helper=', 'ls-remote', '--', url],
+                                cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                                timeout=LS_REMOTE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, 'the push target did not answer in time'
+    except OSError:
+        return None, 'the push target could not be asked'
+    if result.returncode:
+        return None, 'the push target could not be asked'
+    advertised = []
+    for line in result.stdout.split(b'\n'):
+        if not line:
+            continue
+        oid, tab, _ref = line.partition(b'\t')
+        oid = oid.decode('ascii', errors='replace')
+        if not tab or not object_id(oid):
+            return None, 'the push target gave unexpected output'
+        advertised.append(oid)
+    if not advertised:
+        return [], None
+    # One batch query keeps only objects present here (commits or tags).
+    check = subprocess.run(['git', 'cat-file', '--batch-check=%(objectname) %(objecttype)'],
+                           cwd=root, env=environment(), capture_output=True,
+                           input=('\n'.join(dict.fromkeys(advertised)) + '\n').encode('ascii'))
+    if check.returncode:
+        return None, 'local objects could not be checked'
+    present = []
+    for line in check.stdout.decode('ascii', errors='replace').splitlines():
+        fields = line.split()
+        if len(fields) == 2 and object_id(fields[0]) and fields[1] in ('commit', 'tag'):
+            present.append(fields[0])
+    return present, None
+
+
 def pushed_scopes(root, updates, target=None):
-    """Revision scopes for commits the push target does not have yet."""
+    """Revision scopes for commits the push target does not have yet.
+
+    A new ref has no old ID to diff against. Local tracking refs only decide
+    whether asking the target is worthwhile: when they would exempt commits,
+    `git ls-remote` asks the push target what it really has, and only commits
+    reachable from tips it advertises are skipped. Otherwise, or on any
+    failure, every pushed commit is checked.
+    """
     from history_scan import commit_exists
     updates = list(dict.fromkeys(updates))
-    # New ref: skip only commits the target's tracking refs already have;
-    # with none trusted, every pushed commit is checked.
-    trusted = target_tracking(root, target) if any(set(r) == {'0'} for _, r in updates) else None
+    url = (tuple(target) + (None, None))[1] if target else None
+    count = lambda *scope: int(git(root, 'rev-list', '--count', *scope, '--'))
+    tips = None  # Asked once per push, and only when it can matter.
     scopes = []
     for local, remote in updates:
         if set(remote) == {'0'}:
-            scopes.append((local, '--not', trusted) if trusted else (local,))
-            if trusted:
-                # Trusted refs are not re-verified; say what they exempted.
-                count = lambda *scope: int(git(root, 'rev-list', '--count', *scope, '--'))
-                skipped = count(local) - count(local, '--not', trusted)
+            trusted = target_tracking(root, target)
+            if trusted and tips is None and count(local) - count(local, '--not', trusted):
+                tips, reason = advertised_tips(root, url)
+                if tips is None:
+                    tips = []
+                    print(f'WARN: {reason}; checking every pushed commit')
+            if trusted and tips:
+                scopes.append((local, '--not', *tips))
+                skipped = count(local) - count(local, '--not', *tips)
                 if skipped:
-                    print(f'WARN: {skipped} pushed commit(s) not re-checked: '
-                          f'refs/remotes/{trusted[10:]}/ already has them')
+                    print(f'WARN: {skipped} pushed commit(s) not re-checked: the push target '
+                          'already has them')
+            else:
+                scopes.append((local,))
         elif commit_exists(root, remote):
             scopes.append((local, '^' + remote))
         else:
@@ -175,9 +242,12 @@ def pushed_entries(root, updates, target=None):
     from history_scan import push_scopes
     push_scopes(root, updates)  # Validates every pushed object ID first.
     for scope in pushed_scopes(root, updates, target):
-        fields = iter(git(root, 'log', '--format=%H', '--reverse', '--raw', '-z', '--no-abbrev',
-                          '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
-                          '--full-history', '--diff-merges=first-parent', *scope, '--').split(b'\0'))
+        output = git(root, 'log', '--format=%H', '--reverse', '--raw', '-z', '--no-abbrev',
+                     '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
+                     '--full-history', '--diff-merges=first-parent', *scope, '--')
+        if output and not output.endswith(b'\0'):
+            raise ValueError('metadata NOT RUN: unexpected Git log output')
+        fields = iter(output.split(b'\0'))
         commit = None
         for header in fields:
             header = header.strip()
@@ -191,7 +261,7 @@ def pushed_entries(root, updates, target=None):
             oldmode, mode, old, oid, status = header[1:].split()
             # Undecodable names stay checkable; output escapes them.
             name = next(fields, None)
-            if name is None:
+            if not name or commit is None:
                 raise ValueError('metadata NOT RUN: unexpected Git log output')
             name = name.decode('utf-8', 'surrogateescape')
             if status != b'D' and mode in {b'100644', b'100755', b'120000'}:
@@ -224,7 +294,8 @@ def blobs(root, entries, source):
 TEXT_SUFFIXES = {'.md', '.markdown', '.txt', '.text'}
 def rewrite_line(name, *commits):
     """Remedy for a finding in pushed commits: only a rewrite removes it."""
-    where = ('commit ' + ', '.join(c[:12] for c in commits)) if commits else 'a pushed commit'
+    listed = ', '.join(c[:12] for c in commits[:10]) + (f' and {len(commits) - 10} more' if len(commits) > 10 else '')
+    where = f'commit {listed}' if commits else 'a pushed commit'
     return (f'Fix: {shlex.quote(shown(name))} gets this version in {where}, which this push '
             'sends. A later cleanup commit does not help: the old version is still '
             'pushed. Rewrite each named commit before pushing and clean the file there (for example '
@@ -256,7 +327,9 @@ def fix_line(name, data, rows):
         return 'Fix: export as plain SVG'
     if data.startswith(b'PK\x03\x04') and 'embedded-file' in kinds:
         return 'Fix: re-save without embedded packages, or use an accepted file exemption'
-    return f'Fix: make strip-metadata FILE={shlex.quote(shown(name))}'
+    if shown(name) != name:
+        return 'Fix: rename the file to plain characters, then run make strip-metadata FILE=<new name>'
+    return f'Fix: make strip-metadata FILE={shlex.quote(name)}'
 
 
 def report(entries, names, root=None):

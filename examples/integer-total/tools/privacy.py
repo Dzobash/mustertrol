@@ -7,6 +7,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from files import source_files
@@ -112,7 +113,9 @@ MEDIA_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff", ".h
 
 
 def tier3_designated(root, config):
-    designated = config.get("tier3_files") or []
+    designated = config.get("tier3_files")
+    if designated is None:  # missing or explicit null
+        designated = []
     if not isinstance(designated, list) or not all(isinstance(name, str) for name in designated):
         raise ValueError("tier3_files must be a list of exact paths")
     if designated:
@@ -132,9 +135,11 @@ def tier3_designated(root, config):
 
 
 def shown(name):
-    """A file name safe to print: no control characters, undecodable bytes escaped."""
+    """A file name safe to print on one line: controls, line separators and
+    undecodable bytes are escaped. Never use the result as a file argument."""
     text = name.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
-    return re.sub(r"[\x00-\x1f\x7f]", lambda match: f"\\x{ord(match.group()):02x}", text)
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in ("Cc", "Zl", "Zp") else c
+                   for c in text)
 
 
 def media_hint(name, data):
@@ -143,9 +148,15 @@ def media_hint(name, data):
     if suffix == ".pdf" or data.startswith(b"%PDF-"):
         return ("Fix: the value may be in the PDF's metadata; export a clean copy "
                 "from your PDF program")
+    if suffix == ".gif":
+        return "Fix: the value may be in the GIF comment; remove the comment in your editor"
+    if suffix in {".tif", ".tiff", ".heic"}:
+        return "Fix: the value may be in the file's metadata; convert it to a clean PNG or JPEG"
     if suffix in MEDIA_SUFFIXES:
+        target = (f"FILE={shlex.quote(name)}" if shown(name) == name
+                  else "FILE=<new name> after renaming the file to plain characters")
         return ("Fix: the value may be in the file's metadata (Inkscape PNGs carry "
-                f"a software note); clean it with make strip-metadata FILE={shlex.quote(shown(name))}")
+                f"a software note); clean it with make strip-metadata {target}")
     if b"\0" in data[:8000]:
         return ("Fix: the value is inside this binary file; remove it at the source "
                 "and do not commit build output")

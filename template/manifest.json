@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "template_version": "round-2t-v8",
+  "template_version": "round-2t-v9",
   "platforms": {
     "tested": [
       "linux"
