@@ -553,7 +553,8 @@ class OoxmlTests(unittest.TestCase):
     def test_each_external_rels_target_form_is_judged_alone(self):
         cases = [("C:/you/templates/logo.png", "External", True), ("d:\\you\\logo.png", "External", True),
                  ("file:///home/you/logo.png", "external", True), ("ftp://example.com/logo.png", "External", False),
-                 ("https://example.com/c:/logo.png", "External", False), ("-c:\\you\\logo.png", "External", True)]
+                 ("https://example.com/c:/logo.png", "External", False), ("-c:\\you\\logo.png", "External", True),
+                 ("a_c:/you/logo.png", "External", True), ("_c:\\you\\logo.png", "External", True)]
         for target, mode, flagged in cases:
             rels = ('<Relationships xmlns="' + REL + '"><Relationship Id="rId1" Type="' + WREL
                     + '/image" Target="' + target + '" TargetMode="' + mode + '"/></Relationships>').encode()
@@ -843,6 +844,11 @@ class PdfTests(unittest.TestCase):
         tagged = [(3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [] >>"),
                   (4, b"<< /Type /StructElem /S /P /T (Heading) >>")]
         self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(tagged)), [])
+        # Without /Type /Annot, a listed subtype is still needed: Link and 3D count.
+        for body in (b"<< /Subtype /Link /T (Example User) /Rect [0 0 5 5] >>",
+                     b"<< /Subtype /3D /T (Example User) >>"):
+            self.assertIn(("fail", "comment", "PDF annotation /T"),
+                          md.findings("synthetic.pdf", object_stream_pdf(tagged + [(6, body)])))
 
     def test_annotation_titles_are_comments_in_any_layout(self):
         indirect = minimal_pdf_pages(

@@ -163,8 +163,9 @@ Final-check findings (round 2t, `1d198c8`); open unless marked fixed:
   object stream failed as "PDF annotation /T"; subtypes now count only after `/Subtype`.
 - Fixed in round-2t-v7 (was Medium): an external `.rels` path written as `C:/…` passed;
   drive letters now take either slash.
-- Low (round-2t-v8): an annotation whose `/Subtype` is an indirect reference, in an
-  object or object stream that also holds a `/Widget`, is not reported.
+- Low (since round-2t-v7): an annotation whose `/Subtype` is an indirect reference or
+  an unlisted name is reported only when its object (or object stream) holds a
+  literal `/Annot` token and no `/Widget`; a page's `/Annots` list no longer counts.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
   `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
   remote-tracking ref already had; it now skips only what the push target advertises.
@@ -203,7 +204,8 @@ full check); a project's first push may flag tier-3 values in old history.
 
 Version note: the push-history branch (`e5c6fcf`) and the metadata branch
 (`0bbe7a5`) both used `round-2t-v7` for different contents; `round-2t-v8` is the
-metadata branch alone and `round-2t-v9` is their merge.
+metadata branch alone and `round-2t-v9` is their merge. `round-2t-v10` is the
+push-history branch's next fix and `round-2t-v11` the metadata branch's.
 
 ## T2-4: Copied file and documentation volume (open)
 
