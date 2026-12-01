@@ -14,7 +14,7 @@ from pathlib import Path
 import metadata_documents
 import metadata_images
 from history_messages import GitObjects
-from policy import metadata_paths
+from policy import metadata_paths, published_blobs
 from privacy import shown
 from scanner import environment, object_id
 
@@ -88,6 +88,23 @@ def exemptions(root, config):
     for name in names:
         print(f'WARN metadata: {name}: exempt ({adr})')
     return names
+
+
+def unpublished(root, entries, config):
+    """Pushed entries minus exact versions an accepted ADR lists as already
+    public (ADR 0052). The ADR must name each blob ID; any other version of
+    the same path is still checked."""
+    pairs, adr = published_blobs(config)
+    if pairs:
+        record = regular_path(root, adr).read_text(encoding='utf-8')
+        if not re.search(r'^Status: Accepted(?:\s|$)', record, re.M):
+            raise ValueError('published blob exemption requires an accepted ADR')
+        if any('`' + blob + '`' not in record for _, blob in pairs):
+            raise ValueError('published blob must be named exactly in the ADR')
+    for name, blob in pairs:
+        print(f'WARN pushed: {shown(name)} {blob[:12]}: already published, exempt ({adr})')
+    exempt = set(pairs)
+    return [entry for entry in entries if (entry[0], entry[1]) not in exempt]
 
 
 def git(root, *args, index=False):
@@ -199,8 +216,9 @@ def rewrite_line(name, *commits):
             'sends. A later cleanup commit does not help: the old version is still '
             'pushed. Rewrite every commit that adds this version before pushing and clean the file '
             'there (for example with `git rebase -i`); rewriting a reviewed commit needs the owner\'s '
-            'OK and a new review. If the target already has that commit, use an exact-path '
-            'exemption accepted in an ADR instead')
+            'OK and a new review. If the target already has that commit, list this exact version '
+            '(path and `git rev-parse <commit>:<path>`) in published_blobs with an accepted ADR, '
+            'or use an exact-path exemption accepted in an ADR instead')
 
 
 def worktree_dirty(root, name):
@@ -299,7 +317,7 @@ def pre_push(root):
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            entries = list(pushed_entries(root, updates))
+            entries = unpublished(root, list(pushed_entries(root, updates)), config)
             failures = []
             # Run both checks so one push shows every finding.
             for run in (lambda: report(blobs(root, entries, 'pushed blob'), exemptions(root, config), root),

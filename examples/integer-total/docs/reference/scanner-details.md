@@ -319,8 +319,12 @@ unrelated staged files are not re-checked there. An updated branch is checked
 from its previous commit on. A new branch has no previous commit, and nothing
 local proves what the target already holds, so every commit reachable from it
 is checked, whichever remote it goes to. Old findings already on the target
-therefore block a new branch until an owner-approved rewrite or an exact-path
-exemption in an ADR. Up to ten commits that add a flagged version are named,
+therefore block a new branch until an owner-approved rewrite, an exact-path
+exemption in an ADR, or an exact-version exemption: `published_blobs` lists
+`{"path", "blob"}` pairs with the full Git blob ID (`git rev-parse
+<commit>:<path>`), and an accepted `published_blobs_adr` names each blob ID.
+Any other version of that path is still checked, and each exempt version
+prints a WARN on every push. Up to ten commits that add a flagged version are named,
 with a count of the rest. The
 same pushed blobs get the tier-3 infrastructure check; public projects fail
 and private projects warn, as for worktree files. A finding in a pushed commit

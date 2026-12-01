@@ -95,6 +95,37 @@ class MetadataGateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     policy.validate(dict(base, **config))
 
+    def test_published_blobs_refuse_invalid_entries_in_gate_and_policy(self):
+        spec = importlib.util.spec_from_file_location('blob_policy', ROOT / 'template/files/tools/policy.py')
+        policy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(policy)
+        base = json.loads((ROOT / 'examples/integer-total/project.json').read_text())
+        blob, adr = 'a' * 40, 'docs/adr/0052-published.md'
+        good = dict(published_blobs=[dict(path='a.txt', blob=blob)], published_blobs_adr=adr)
+        self.assertEqual(policy.published_blobs(good), ([('a.txt', blob)], adr))
+        self.assertEqual(policy.published_blobs({}), ([], None))
+        policy.validate(dict(base, **good))
+        entry = dict(path='a.txt', blob=blob)
+        for config in (dict(published_blobs='a.txt'), dict(published_blobs=[blob]),
+                       dict(published_blobs=[dict(path='a.txt')]),
+                       dict(published_blobs=[dict(entry, note='x')]),
+                       dict(published_blobs=[dict(entry, path='../a.txt')]),
+                       dict(published_blobs=[dict(entry, path='*.txt')]),
+                       dict(published_blobs=[dict(entry, blob='A' * 40)]),
+                       dict(published_blobs=[dict(entry, blob='a' * 39)]),
+                       dict(published_blobs=[dict(entry, blob='a' * 40 + '\n')]),
+                       dict(published_blobs=[entry, entry]),
+                       dict(published_blobs=[entry]),
+                       dict(published_blobs=[entry], published_blobs_adr='notes/0052.md'),
+                       dict(published_blobs=[entry], published_blobs_adr='docs/adr/../x.md'),
+                       dict(published_blobs_adr=adr)):
+            config.setdefault('published_blobs_adr', adr if config.get('published_blobs') not in (None, [entry]) else None)
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    policy.published_blobs(config)
+                with self.assertRaises(ValueError):
+                    policy.validate(dict(base, **config))
+
     def test_document_content_wins_over_image_extension(self):
         from test_metadata_documents import full_docx
         data = full_docx()
@@ -564,6 +595,86 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertIn('FAIL tier 3: inventory.txt (value redacted) [pushed blob]', result.stdout)
         self.assertNotIn('10.23', result.stdout + result.stderr)
         self.assertFalse((self.repo / 'check-ran').exists())
+
+    def published_fixture(self, status='Accepted'):
+        remote = self.git('rev-parse', 'HEAD').stdout.strip()
+        inventory = self.repo / 'inventory.txt'
+        inventory.write_text('server = 10.' + '23.45.67\n')
+        self.git('add', 'inventory.txt')
+        self.git('commit', '-m', 'test: synthetic inventory')
+        first = self.git('rev-parse', 'HEAD').stdout.strip()
+        blob = self.git('rev-parse', f'{first}:inventory.txt').stdout.strip()
+        adr = self.repo / 'docs/adr/0052-published.md'
+        adr.parent.mkdir(parents=True, exist_ok=True)
+        adr.write_text(f'# Published\n\nStatus: {status}\n\n`inventory.txt` version `{blob}` is public.\n')
+        config = {'visibility': 'public', 'published_blobs': [{'path': 'inventory.txt', 'blob': blob}],
+                  'published_blobs_adr': 'docs/adr/0052-published.md'}
+        return remote, first, blob, config
+
+    def test_published_blob_exempts_only_that_exact_version(self):
+        remote, first, blob, config = self.published_fixture()
+        entries = list(sm.pushed_entries(self.repo, [(first, remote)]))
+        self.assertEqual([entry[1] for entry in entries], [blob])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            kept = sm.unpublished(self.repo, entries, config)
+            sm.tier3_pushed(self.repo, kept, config)
+        self.assertEqual(kept, [])
+        self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}: already published, exempt', output.getvalue())
+        # Without the exemption the same version blocks (the check this fix relaxes).
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'tier-3'):
+            sm.tier3_pushed(self.repo, entries, {'visibility': 'public'})
+        # Any other version of the same path is still checked.
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.68\n')
+        self.git('commit', '-am', 'test: change synthetic inventory')
+        second = self.git('rev-parse', 'HEAD').stdout.strip()
+        entries = list(sm.pushed_entries(self.repo, [(second, remote)]))
+        with contextlib.redirect_stdout(io.StringIO()):
+            kept = sm.unpublished(self.repo, entries, config)
+        self.assertEqual([entry[0] for entry in kept], ['inventory.txt'])
+        self.assertNotEqual(kept[0][1], blob)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'tier-3'):
+            sm.tier3_pushed(self.repo, kept, config)
+
+    def test_published_blob_needs_an_accepted_adr_naming_the_blob(self):
+        remote, first, blob, config = self.published_fixture(status='Proposed')
+        entries = list(sm.pushed_entries(self.repo, [(first, remote)]))
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'accepted ADR'):
+            sm.unpublished(self.repo, entries, config)
+        (self.repo / 'docs/adr/0052-published.md').write_text('Status: Accepted\n\n`inventory.txt` only.\n')
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'named exactly'):
+            sm.unpublished(self.repo, entries, config)
+        # A blob ID for another path does not exempt this path.
+        other = dict(config, published_blobs=[{'path': 'other.txt', 'blob': blob}])
+        (self.repo / 'docs/adr/0052-published.md').write_text(f'Status: Accepted\n\n`{blob}`\n')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(len(sm.unpublished(self.repo, entries, other)), 1)
+
+    def test_pre_push_hook_skips_a_published_blob_of_a_new_branch(self):
+        remote, first, blob, config = self.published_fixture()
+        self.git('add', 'docs')
+        self.git('commit', '-m', 'docs: accept the published version')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.image.unlink()
+        shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
+        tool = self.repo / '.tools/betterleaks/betterleaks'
+        tool.parent.mkdir(parents=True)
+        tool.write_text('#!/usr/bin/env python3\nimport sys\n'
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+        tool.chmod(0o700)
+        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        hook = [str(ROOT / 'template/files/.githooks/pre-push'), 'public', 'https://example.com/public.git']
+        line = f'refs/heads/main {pushed} refs/heads/main {"0" * 40}\n'
+        (self.repo / 'project.json').write_text(json.dumps(config))
+        result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}', result.stdout)
+        self.assertTrue((self.repo / 'check-ran').exists())
+        (self.repo / 'project.json').write_text('{"visibility": "public"}\n')
+        result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('FAIL tier 3: inventory.txt (value redacted) [pushed blob]', result.stdout)
+        self.assertNotIn('10.23', result.stdout + result.stderr)
 
     def test_pushed_blob_fix_lines(self):
         data = synthetic_png(True)

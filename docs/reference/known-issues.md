@@ -205,10 +205,10 @@ history it lacks). The council reconsidered (Opus and Sol for checking every
 commit) and a new branch now has every pushed commit checked, with no query.
 
 Remaining limits: commit and tag messages get no tier-3 scan; old findings
-already on the target block a new branch until an owner-approved rewrite or an
-exact-path exemption ([Proposed ADR 0052](../adr/0052-exempt-exact-published-blobs.md)
-would add a narrower blob exemption); a project's first push may flag tier-3
-values in old history.
+already on the target block a new branch until an owner-approved rewrite, an
+exact-path exemption, or an exact-version `published_blobs` exemption
+([ADR 0052](../adr/0052-exempt-exact-published-blobs.md), round-2t-v22); a
+project's first push may flag tier-3 values in old history.
 
 Version note: the push-history branch (`e5c6fcf`) and the metadata branch
 (`0bbe7a5`) both used `round-2t-v7` for different contents; `round-2t-v8` is the
@@ -220,6 +220,7 @@ and `round-2t-v14` the metadata branch's; `round-2t-v15` merges them;
 branch's; `round-2t-v18` is the push-history branch's and `round-2t-v19` the
 metadata branch's after that; `round-2t-v20` (push-history: check every commit of a
 new branch) and `round-2t-v19` merge as `round-2t-v21`.
+`round-2t-v22` adds exact-version `published_blobs` exemptions (ADR 0052).
 
 ## T2-4: Copied file and documentation volume (open)
 

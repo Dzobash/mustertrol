@@ -1,6 +1,6 @@
 # 0052: Exempt exact blobs already published
 
-Status: Proposed
+Status: Accepted (owner, 2026-12-01)
 
 ## Context
 
@@ -13,9 +13,25 @@ of that path too. The council (Opus) suggested a narrower option for the owner.
 
 ## Decision
 
-Open; the owner decides. Proposal: an owner-accepted list of exact Git blob IDs
-(for example `published_blobs` in `project.json`, named in an accepted ADR) that
-pre-push skips. Any change to the file gives a new blob ID and is checked again.
+The owner accepted the proposal on 2026-12-01. `project.json` may list
+`published_blobs`, each an exact `{"path", "blob"}` pair with the full Git blob
+ID, and `published_blobs_adr`, an accepted ADR in `docs/adr/` that names every
+listed blob ID. The pre-push metadata and tier-3 checks skip exactly those
+(path, blob) pairs and print a WARN for each on every push. Any other version
+of the path, or the same blob under another path, is still checked. Both keys
+are optional; missing means none. Worktree, index and secret or personal
+history scans are unchanged.
+
+### Exempt versions in this repository
+
+Both versions have been public on `main` since 2026-11-29. The tier-3 hit is
+a vendored-directory fixture path naming a public code-hosting site, not
+infrastructure; `565bbbe` already replaced it with another public host.
+
+| Path | Blob | Added in |
+| --- | --- | --- |
+| `tests/test_worktree_skips.py` | `ca1ac761c81036796e8d3b828d7219898800c798` | `9e98a01` |
+| `tests/test_worktree_skips.py` | `6bb1ac51004baefbca741e78f161a048a1c15413` | `64c2f1b` |
 
 ## Rejected options
 

@@ -7,5 +7,16 @@
   "tier3_files": [],
   "tier3_adr": null,
   "metadata_files": [],
-  "metadata_adr": null
+  "metadata_adr": null,
+  "published_blobs": [
+    {
+      "path": "tests/test_worktree_skips.py",
+      "blob": "ca1ac761c81036796e8d3b828d7219898800c798"
+    },
+    {
+      "path": "tests/test_worktree_skips.py",
+      "blob": "6bb1ac51004baefbca741e78f161a048a1c15413"
+    }
+  ],
+  "published_blobs_adr": "docs/adr/0052-exempt-exact-published-blobs.md"
 }

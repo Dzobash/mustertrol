@@ -42,8 +42,8 @@ visible document text; metadata in commits an updated branch already had; PDF In
 that are not standard (not read); inline images in PDFs. PDF scanned-image
 streams (such as JBIG2 or CCITT) cannot be parsed and give a WARN.
 History cleanup needs owner approval. PDF cleanup here awaits a reviewed library.
-Only exact `metadata_files` paths covered by an accepted `metadata_adr` are
-exempt; they warn each run. See [details](scanner-details.md#photo-and-document-metadata).
+Exempt with a WARN each run: exact `metadata_files` in an accepted `metadata_adr`; in pushed
+checks, exact `published_blobs` versions in an accepted `published_blobs_adr`. See [details](scanner-details.md#photo-and-document-metadata).
 
 ## Results
 
