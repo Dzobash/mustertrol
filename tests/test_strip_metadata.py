@@ -677,6 +677,65 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         _, kept, _ = self.exempt([(tip, remote)])
         self.assertIn(('inventory.txt', blob), [(entry[0], entry[1]) for entry in kept])
 
+    def test_published_blob_policy_must_be_regular_files_with_a_real_header(self):
+        remote, blob = self.published_fixture()
+        good = f'# Published\n\nStatus: Accepted\n\n`{blob}`\n'
+        # U+2028 is not a Markdown line break: this header says Proposed.
+        tip = self.commit_policy([('inventory.txt', blob)],
+                                 f'# Published\u2028\u2028Status: Accepted\n\nStatus: Proposed\n\n`{blob}`\n')
+        with self.assertRaisesRegex(ValueError, 'accepted ADR'):
+            self.exempt([(tip, remote)])
+        # CRLF line endings are still a valid header.
+        tip = self.commit_policy([('inventory.txt', blob)], good.replace('\n', '\r\n'))
+        _, kept, _ = self.exempt([(tip, remote)])
+        self.assertNotIn(blob, [entry[1] for entry in kept])
+        # A symlinked ADR is not a document, whatever its target text says.
+        tip = self.commit_policy([('inventory.txt', blob)], good)
+        adr = self.repo / self.ADR
+        adr.unlink()
+        adr.symlink_to(good)
+        self.git('add', self.ADR)
+        self.git('commit', '-m', 'test: symlinked ADR')
+        tip = self.git('rev-parse', 'HEAD').stdout.strip()
+        with self.assertRaisesRegex(ValueError, 'accepted ADR'):
+            self.exempt([(tip, remote)])
+        # A symlinked project.json is not a policy file: no exemption at all.
+        self.git('rm', '-q', self.ADR)
+        tip = self.commit_policy([('inventory.txt', blob)], good)
+        config = (self.repo / 'project.json').read_text()
+        (self.repo / 'project.json').unlink()
+        (self.repo / 'project.json').symlink_to(config)
+        self.git('add', 'project.json')
+        self.git('commit', '-m', 'test: symlinked project.json')
+        tip = self.git('rev-parse', 'HEAD').stdout.strip()
+        _, kept, output = self.exempt([(tip, remote)])
+        self.assertIn(blob, [entry[1] for entry in kept])
+        self.assertNotIn('WARN pushed', output)
+        # A project.json that is not an object is a clear policy error.
+        (self.repo / 'project.json').unlink()
+        (self.repo / 'project.json').write_text('[]')
+        self.git('add', 'project.json')
+        self.git('commit', '-m', 'test: list project.json')
+        tip = self.git('rev-parse', 'HEAD').stdout.strip()
+        with self.assertRaisesRegex(ValueError, 'JSON object'):
+            self.exempt([(tip, remote)])
+
+    def test_published_blob_policy_reads_never_fetch_lazily(self):
+        remote, blob = self.published_fixture()
+        tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
+        seen = []
+        real = subprocess.run
+
+        def record(args, **kwargs):
+            if args[:2] in (['git', 'ls-tree'], ['git', 'cat-file']):
+                seen.append(kwargs['env'].get('GIT_NO_LAZY_FETCH'))
+            return real(args, **kwargs)
+
+        with patch.object(sm.subprocess, 'run', record):
+            self.exempt([(tip, remote)])
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {'1'})
+
     def test_published_blob_needs_every_pushed_tip_to_list_it(self):
         remote, blob = self.published_fixture()
         record = f'# Published\n\nStatus: Accepted\n\n`{blob}`\n'

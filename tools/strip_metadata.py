@@ -94,16 +94,33 @@ def accepted_adr(record):
     """True only when the ADR's fixed header says Accepted: a '# ' title line,
     a blank line, then the status line. Nothing later in the file counts, so
     examples, notes or comments cannot change the decision."""
-    lines = record.splitlines()
+    # Only real newlines end a line: str.splitlines() would also split on
+    # Unicode separators such as U+2028 and fake a header inside the title.
+    lines = [line[:-1] if line.endswith('\r') else line for line in record.split('\n')]
     return (len(lines) > 2 and lines[0].startswith('# ') and lines[1] == ''
             and re.fullmatch(r'Status: Accepted(?: .*)?', lines[2]) is not None)
 
 
 def committed(root, commit, name):
-    """A file's bytes in a pushed commit, or None when it has no such blob."""
-    result = subprocess.run(['git', 'cat-file', 'blob', f'{commit}:{name}'], cwd=root,
-                            env=environment(), capture_output=True)
-    return result.stdout if result.returncode == 0 else None
+    """A regular file's bytes in a pushed commit, or None when the commit has
+    no regular file there. A symlink's target text never counts as a file.
+    Reads stay local: a partial clone may not fetch a missing blob."""
+    env = dict(environment(), GIT_NO_LAZY_FETCH='1')
+    listing = subprocess.run(['git', 'ls-tree', '-z', '--full-tree', commit, '--', name], cwd=root,
+                             env=env, capture_output=True)
+    if listing.returncode:
+        raise ValueError('published blob policy NOT RUN: Git inventory unavailable')
+    if not listing.stdout:
+        return None
+    meta, _, found = listing.stdout.rstrip(b'\0').partition(b'\t')
+    mode, kind, oid = meta.split(b' ')
+    if found != name.encode('utf-8', 'surrogateescape') or kind != b'blob' or mode not in (b'100644', b'100755'):
+        return None
+    result = subprocess.run(['git', 'cat-file', 'blob', oid.decode('ascii')], cwd=root,
+                            env=env, capture_output=True)
+    if result.returncode:
+        raise ValueError('published blob policy NOT RUN: blob unavailable locally')
+    return result.stdout
 
 
 def published_pairs(root, commit):
@@ -112,7 +129,10 @@ def published_pairs(root, commit):
     data = committed(root, commit, 'project.json')
     if data is None:
         return set(), None
-    pairs, adr = published_blobs(json.loads(data))
+    config = json.loads(data)
+    if not isinstance(config, dict):
+        raise ValueError('project.json in the pushed commit must be a JSON object')
+    pairs, adr = published_blobs(config)
     if not pairs:
         return set(), None
     record = committed(root, commit, adr)
