@@ -184,7 +184,17 @@ def bounded(command, root, *, data=None):
             os.killpg(process.pid, 9)
         except OSError:
             pass
-        process.communicate()
+        # A child that left the group may keep the pipe open: do not wait for it.
+        for stream in (process.stdin, process.stdout):
+            if stream:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
         return None
     if process.returncode or len(out) > MAX_ADVERTISEMENT:
         return None
@@ -192,16 +202,25 @@ def bounded(command, root, *, data=None):
 
 
 def routed_elsewhere(root):
-    """True when the user sends Git traffic through a proxy or own SSH command.
+    """True when Git traffic is routed in a way the isolated query would not follow.
 
-    The query's isolated environment would drop that global setup and connect
-    directly, so such users get a full check instead of a query.
+    That covers a proxy, an own SSH command, configuration passed through the
+    environment, and per-remote transport settings (proxy, uploadpack,
+    receivepack, vcs) that could send the query to another repository. Such
+    pushes get a full check instead of a query.
     """
-    if any(os.environ.get(key) for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH')):
+    if any(os.environ.get(key) for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH',
+                                           'GIT_CONFIG_PARAMETERS')):
         return True
-    result = subprocess.run(['git', 'config', '--get-regexp',
-                             r'^(http\..*proxy|core\.gitproxy|core\.sshcommand)$'],
-                            cwd=root, capture_output=True)
+    if os.environ.get('GIT_CONFIG_COUNT', '0').strip() not in ('', '0'):
+        return True
+    try:
+        result = subprocess.run(['git', 'config', '--get-regexp',
+                                 r'^(http\..*proxy|core\.gitproxy|core\.sshcommand|'
+                                 r'remote\..*\.(proxy|uploadpack|receivepack|vcs))$'],
+                                cwd=root, capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
     return result.returncode != 1  # 1: none set; anything else counts as set or unknown
 
 

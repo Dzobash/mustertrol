@@ -95,3 +95,6 @@ pushed commit. Council review (Opus): a configured proxy or own SSH command
 skips the query (its isolated environment would connect directly), file names
 escape invisible format characters, and an SSH agent may still ask to confirm
 a key.
+Council round 3 (Sol): a remote's `uploadpack` (or `proxy`, `receivepack`, `vcs`)
+setting and configuration passed through the environment also skip the query,
+and a timed-out query no longer waits for a child that left its process group.

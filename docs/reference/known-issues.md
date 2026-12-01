@@ -209,7 +209,7 @@ Version note: the push-history branch (`e5c6fcf`) and the metadata branch
 metadata branch alone and `round-2t-v9` is their merge. `round-2t-v10` is the
 push-history branch's next fix, `round-2t-v11` the metadata branch's, and
 `round-2t-v12` merges them; `round-2t-v13` is the push-history branch's next fix
-and `round-2t-v14` the metadata branch's.
+and `round-2t-v14` the metadata branch's; `round-2t-v15` merges them.
 
 ## T2-4: Copied file and documentation volume (open)
 
