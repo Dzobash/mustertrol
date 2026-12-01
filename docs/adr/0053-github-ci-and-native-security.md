@@ -24,8 +24,10 @@ third-party Python packages.
 - [CodeQL default setup](https://docs.github.com/en/code-security/code-scanning/enabling-code-scanning/configuring-default-setup-for-code-scanning):
   Python "does not currently require special configuration"; eligibility needs
   Actions enabled and a public repository. It is configured in settings with
-  generated configuration. Triggers are not quoted on that page; the weekly
-  schedule note implies pushes, pull requests and a weekly run.
+  generated configuration. Its triggers are not stated on that page; a note
+  about disabling "the weekly schedule" after six months without pushes and
+  pull requests suggests push, pull-request and weekly runs. This is inferred,
+  not quoted; confirm it in the first runs after switching it on.
 - [Actions billing](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions):
   "The use of standard GitHub-hosted runners is free" in public repositories;
   larger runners are billed.
@@ -36,8 +38,10 @@ third-party Python packages.
   "will not create alerts for actions pinned to SHA values", while version
   updates still open pull requests for new action releases.
 - [Dependabot options](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference):
-  `github-actions` is listed as an ecosystem. The table was read through a
-  summary only; recheck it before writing `dependabot.yml`.
+  `github-actions` is listed as an ecosystem, and "For GitHub Actions, use the
+  value `/`". The ecosystem table was read only through a summary, so its
+  column meanings are unconfirmed; the first Dependabot run confirms the
+  configuration.
 
 ### Repository settings read through the API, 2026-12-01
 
@@ -46,6 +50,14 @@ security updates, private vulnerability reporting, Actions (all actions
 allowed, SHA pinning not required). Disabled: non-provider secret patterns,
 secret validity checks. CodeQL default setup: not configured (Python detected).
 `main` has no branch protection.
+
+### Inventory items without a hosted control here
+
+ADR 0023 also names container scanning and scorecards. This repository ships
+no container image and no workflow builds one, so container scanning has
+nothing to scan; the audited runner in ADR 0026 stays local. OpenSSF Scorecard
+would be a further third-party action and is not part of option A; it needs
+its own maintenance check and owner decision.
 
 ## Decision
 
@@ -57,8 +69,16 @@ protection for `main` stays the owner's separate choice.
 Merge commits on `main` must keep Conventional subjects, because the history
 check reads every subject; edit GitHub's default "Merge pull request" title
 (for example `chore: merge ...`) or rebase-merge. Dependabot uses the `ci`
-prefix for the same reason, and the workflow checks out the pull request head
-instead of GitHub's synthetic merge commit.
+prefix for the same reason.
+
+A pull request run checks GitHub's merge candidate, so the gate judges the tree
+that merging would produce even when `main` has moved. Only the synthetic merge
+commit's subject is replaced, with `chore: merge candidate for CI`; the tree
+and every real commit subject stay as they are.
+
+CI uses the Python version pinned in `mise.toml` (ADR 0003), installed by
+`actions/setup-python` and checked before the gate runs, not the runner
+image's own Python.
 
 ### actions/checkout maintenance check, 2026-12-01
 
@@ -80,6 +100,26 @@ instead of GitHub's synthetic merge commit.
   recommends `contents: read`; the workflow also sets
   `persist-credentials: false`.
 - `SECURITY.md` on `main` returned 503, then 404; not read.
+- OSV search for `actions/checkout` in the GitHub Actions ecosystem: "No
+  results". The search page may render on the client; recheck in a browser
+  if this matters.
+
+### actions/setup-python maintenance check, 2026-12-01
+
+- [Repository](https://github.com/actions/setup-python): not archived; no
+  deprecation, EOL or successor notice.
+- [Releases](https://github.com/actions/setup-python/releases): v7.1.0,
+  2026-10-22, latest and not a pre-release. v7.0.0 removed the `pip-install`
+  input and end-of-life Python versions; v6 moved to node24.
+- [Advisories](https://github.com/actions/setup-python/security/advisories):
+  "There aren't any published security advisories". OSV search: "No results".
+  Reports go through private vulnerability reporting.
+- Release commits carry GitHub's verified signature. Release authors include
+  v-priya-kinthali and v-HarithaVattikuti.
+- Pinned to `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`, the commit the
+  `v7.1.0` tag resolves to through the repository's own API. Python 3.14.10
+  for Ubuntu 24.04 x64 is listed in the `actions/python-versions` manifest
+  that the action downloads from.
 
 ### Option A (recommended): gate workflow plus CodeQL default setup
 
