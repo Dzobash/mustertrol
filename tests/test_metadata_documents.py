@@ -844,6 +844,14 @@ class PdfTests(unittest.TestCase):
         tagged = [(3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [] >>"),
                   (4, b"<< /Type /StructElem /S /P /T (Heading) >>")]
         self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(tagged)), [])
+        # A link without /T beside a form field or tagged title is no comment:
+        # object-stream members are judged one at a time.
+        for neighbour in ((4, b"<< /Type /Annot /Subtype /Widget /T (City) /Rect [0 0 5 5] >>"),
+                          (4, b"<< /Type /StructElem /S /H1 /T (Heading) >>")):
+            for compress in (False, True):
+                members = [tagged[0], neighbour, (6, b"<< /Subtype /Link /Rect [0 0 5 5] >>")]
+                with self.subTest(neighbour=neighbour[1][:30], compress=compress):
+                    self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(members, compress)), [])
         # Without /Type /Annot, a listed subtype is still needed: Link and 3D count.
         for body in (b"<< /Subtype /Link /T (Example User) /Rect [0 0 5 5] >>",
                      b"<< /Subtype /3D /T (Example User) >>"):

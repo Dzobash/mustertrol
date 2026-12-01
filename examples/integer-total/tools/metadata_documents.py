@@ -83,7 +83,7 @@ _OLD_OFFICE_SUFFIXES = (".doc", ".xls", ".ppt")
 _EMBEDDING_DIRS = ("word/embeddings/", "xl/embeddings/", "ppt/embeddings/")
 _ODF_EMBEDDINGS = re.compile(r"(Object \d+/)")
 # A drive letter takes either slash; it must not follow a letter or digit,
-# as the end of a URL scheme does (ftp://). URI schemes never end in - . +
+# as the end of a URL scheme does (ftp://). Schemes ending in - . + are rare.
 _EXTERNAL_PATH = re.compile(r"~[/\\]|(?<![a-z0-9])[a-z]:[\\/]|/users/|\\users\\|/home/")
 
 _LOCAL_SIG = b"PK\x03\x04"
@@ -104,6 +104,9 @@ _PDF_TRAILER = re.compile(rb"trailer\b")
 _PDF_DICT_START = re.compile(rb"\s*<<")
 _PDF_XREF_TYPE = re.compile(rb"/Type\s*/XRef\b")
 _PDF_T_KEY = re.compile(rb"/T\b")
+_PDF_OBJSTM = re.compile(rb"/Type\s*/ObjStm\b")
+_PDF_FIRST = re.compile(rb"/First\s+(\d+)")
+_PDF_COUNT = re.compile(rb"/N\s+(\d+)")
 _PDF_INDIRECT = re.compile(rb"\d+\s+\d+\s+R\b")
 _PDF_NAME_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
 _PDF_INSPECTED_FILTERS = (b"/FlateDecode", b"/DCTDecode")
@@ -751,6 +754,7 @@ def _pdf_scan(data):
     image_rows = []
     for number, start, end in objects:
         body = _pdf_decode_names(data[start:end])
+        content = None
         for kind, blob in _pdf_stream_blobs(data, start, end, state):
             if kind == "image":
                 if images is not None:
@@ -760,7 +764,8 @@ def _pdf_scan(data):
                 decoded = _pdf_decode_names(blob)
                 out += _pdf_markers(decoded)
                 body += decoded
-        if _pdf_annotation(body):
+                content = blob
+        if any(_pdf_annotation(part) for part in _pdf_annotation_units(data, start, end, body, content)):
             out.append(("fail", "comment", "PDF annotation /T"))
     if state["scanned"]:
         out.append(("warn", "unsupported", "scanned image not inspected"))
@@ -860,6 +865,35 @@ def _pdf_decode_names(blob):
     if b"#" not in blob:
         return blob
     return _PDF_NAME_ESCAPE.sub(lambda match: bytes([int(match.group(1), 16)]), blob)
+
+
+def _pdf_annotation_units(data, start, end, body, content):
+    """The bodies to judge one at a time: each member of an object stream, or
+    the whole object. Judging members alone keeps one member's subtype or
+    /Widget from deciding about another; an unreadable stream stays whole."""
+    head = _PDF_STREAM.search(data, start, end)
+    if head is None or _PDF_OBJSTM.search(data, start, head.start()) is None:
+        return [body]
+    dict_bytes = data[start:head.start()]
+    if content is None:  # no filter: the stream bytes are the content
+        content = data[head.end():_stream_stop(data, dict_bytes, head.end(), end)]
+    members = _pdf_objstm_members(dict_bytes, content)
+    return [body] if members is None else [_pdf_decode_names(member) for member in members]
+
+
+def _pdf_objstm_members(dict_bytes, content):
+    first, count = _PDF_FIRST.search(dict_bytes), _PDF_COUNT.search(dict_bytes)
+    if first is None or count is None:
+        return None
+    first, count = int(first.group(1)), int(count.group(1))
+    numbers = content[:first].split()
+    if first > len(content) or len(numbers) != 2 * count or not all(n.isdigit() for n in numbers):
+        return None
+    offsets = [int(n) for n in numbers[1:len(numbers):2]]  # every second token
+    if offsets != sorted(offsets) or (offsets and offsets[-1] > len(content) - first):
+        return None
+    bounds = offsets + [len(content) - first]
+    return [content[first + a:first + b] for a, b in zip(bounds, bounds[1:])]
 
 
 def _pdf_annotation(body):
