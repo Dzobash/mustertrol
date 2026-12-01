@@ -196,15 +196,19 @@ round-2t-v6: trust needs the push URL to equal the remote's only fetch URL, nest
 remote names are refused, every commit adding a flagged version is named, finding
 lines escape file names, and `tier3_files` must be a list.
 
-A council (Opus, Mistral Large; Sol preferred scanning every commit) then chose
+A council (Opus, Mistral Large; Sol preferred scanning every commit) first chose
 to ask the push target with `git ls-remote` before skipping commits, because a
-remote moved with `git remote set-url` kept trusted private tracking refs.
+remote moved with `git remote set-url` kept trusted private tracking refs. Five
+review rounds then found further ways around that query (URL rewriting, askpass,
+transport settings, remote helpers, a shallow target advertising a tip whose
+history it lacks). The council reconsidered (Opus and Sol for checking every
+commit) and a new branch now has every pushed commit checked, with no query.
 
-Remaining limits: commit and tag messages get no tier-3 scan; a push target that
-advertises commits it lacks could exempt them; a new branch whose tracking refs
-would exempt commits costs one `git ls-remote` call without Git prompts (an SSH
-agent may still ask to confirm a key; failure, a proxy or an own SSH command
-means a full check); a project's first push may flag tier-3 values in old history.
+Remaining limits: commit and tag messages get no tier-3 scan; old findings
+already on the target block a new branch until an owner-approved rewrite or an
+exact-path exemption ([Proposed ADR 0052](../adr/0052-exempt-exact-published-blobs.md)
+would add a narrower blob exemption); a project's first push may flag tier-3
+values in old history.
 
 Version note: the push-history branch (`e5c6fcf`) and the metadata branch
 (`0bbe7a5`) both used `round-2t-v7` for different contents; `round-2t-v8` is the
@@ -214,7 +218,8 @@ push-history branch's next fix, `round-2t-v11` the metadata branch's, and
 and `round-2t-v14` the metadata branch's; `round-2t-v15` merges them;
 `round-2t-v16` is the push-history branch's next fix and `round-2t-v17` the metadata
 branch's; `round-2t-v18` is the push-history branch's and `round-2t-v19` the
-metadata branch's after that.
+metadata branch's after that; `round-2t-v20` (push-history: check every commit of a
+new branch) and `round-2t-v19` merge as `round-2t-v21`.
 
 ## T2-4: Copied file and documentation volume (open)
 

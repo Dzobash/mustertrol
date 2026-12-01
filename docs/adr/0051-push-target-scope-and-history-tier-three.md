@@ -98,3 +98,25 @@ a key.
 Council round 3 (Sol): a remote's `uploadpack` (or `proxy`, `receivepack`, `vcs`)
 setting and configuration passed through the environment also skip the query,
 and a timed-out query no longer waits for a child that left its process group.
+Council round 4 (Sol, Opus): an inherited `GIT_CONFIG` or `GIT_NAMESPACE` also
+skips the query, and rerouting keys are read both as the user sees them and as
+the isolated query does.
+Council round 5 (Sol): only plain transports are queried (https, http, ssh, git,
+file, `user@host:path`, absolute paths); a remote helper such as `ext::` can
+route the query and the push to different repositories and gets a full check.
+
+## Note (2026-12-01, council reconsideration after round 6)
+
+Six review rounds found ways for the gated query to skip a commit the receiver
+lacks. The last, demonstrated with local repositories, was a shallow target that
+advertises a tip whose ancestors it does not hold, and an HTTP server may route
+the query and the push to different backends. An advertised tip does not prove
+the target holds its history, so more guards could only narrow this, not close
+it. The council reconsidered: Opus and Sol chose option B. A new branch now has
+every pushed commit checked, whichever remote it goes to; the query, its guards
+and the hook's use of the remote name are removed. An updated branch is still
+checked from its previous commit on. This supersedes the 2026-12-01 decision for
+option A above and its later hardening notes. Cost: findings already on the
+target block new branches until an owner-approved rewrite or an exact-path
+exemption in an ADR; Proposed ADR 0052 offers a narrower, owner-decided
+exemption by exact blob ID. Exit cost: none beyond this note.

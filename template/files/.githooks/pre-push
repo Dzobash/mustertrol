@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
 # Read the update list once for history, changed-blob metadata and tier-3 scans.
-# Git passes the remote name and push URL; only that target's tracking refs count.
+# A new branch gets every pushed commit checked, whichever remote it goes to.
 python3 tools/strip_metadata.py --pre-push "$@"
 exec env MUSTERTROL_PRE_PUSH=1 make check

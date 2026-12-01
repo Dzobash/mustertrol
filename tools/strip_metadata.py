@@ -113,202 +113,32 @@ def index_entries(root):
             yield name.decode('utf-8'), oid
 
 
-def remote_urls(root, name, *push):
-    """Effective fetch (or push) URLs as exact bytes, after URL rewriting; [] if unknown.
+def pushed_scopes(root, updates):
+    """Revision scopes for the commits a push sends.
 
-    Git ends each URL with LF; any other byte, a carriage return included,
-    stays part of the URL so distinct URLs never compare equal.
-    """
-    result = subprocess.run(['git', 'remote', 'get-url', '--all', *push, '--', name], cwd=root,
-                            env=environment(), capture_output=True)
-    if result.returncode or not result.stdout.endswith(b'\n'):
-        return []
-    return result.stdout[:-1].split(b'\n')
-
-
-def target_tracking(root, target):
-    """`--remotes=<name>` when the push target's tracking refs can be trusted.
-
-    target is Git's (remote name, push URL) pair. Tracking refs are filled by
-    fetching from the remote's URL, so they only show what the push target
-    has when that one URL is also the one pushed to (no separate pushurl).
-    Another remote, such as a private backup, proves nothing about a public
-    target. Names with `/` or glob characters, and a name another remote
-    nests under (its refs would share the namespace), are not trusted.
-    Anything else gives None: every pushed commit is checked.
-    """
-    name, url = (tuple(target) + (None, None))[:2] if target else (None, None)
-    if not name or not url or name.startswith('-') or any(c in name for c in '*?[\\/'):
-        return None
-    names = git(root, 'remote').decode('utf-8', errors='replace').split()
-    if name not in names or any(other.startswith(name + '/') for other in names):
-        return None
-    raw = os.fsencode(url)
-    if remote_urls(root, name) != [raw] or remote_urls(root, name, '--push') != [raw]:
-        return None
-    return '--remotes=' + name
-
-
-LS_REMOTE_TIMEOUT = 30
-MAX_ADVERTISEMENT = 4 * 1024 * 1024  # bytes; a larger answer checks every commit
-MAX_TIPS = 2000  # passed as arguments; more would risk E2BIG
-
-
-def quiet_environment():
-    """Git environment for the target query: no prompt of any kind, no lazy fetch."""
-    env = environment()
-    env.update(GIT_TERMINAL_PROMPT='0', GIT_ASKPASS='false', SSH_ASKPASS='false',
-               SSH_ASKPASS_REQUIRE='never', GIT_SSH_COMMAND='ssh -o BatchMode=yes',
-               GIT_NO_LAZY_FETCH='1')
-    return env
-
-
-QUIET_CONFIG = ('-c', 'credential.helper=', '-c', 'core.askPass=false')
-
-
-def bounded(command, root, *, data=None):
-    """Run command in its own process group; kill the whole group on timeout.
-
-    Returns stdout bytes, or None on failure, timeout or an oversized answer.
-    """
-    try:
-        process = subprocess.Popen(command, cwd=root, env=quiet_environment(), start_new_session=True,
-                                   stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    except OSError:
-        return None
-    try:
-        out, _ = process.communicate(data, timeout=LS_REMOTE_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, 9)
-        except OSError:
-            pass
-        # A child that left the group may keep the pipe open: do not wait for it.
-        for stream in (process.stdin, process.stdout):
-            if stream:
-                try:
-                    stream.close()
-                except OSError:
-                    pass
-        try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            pass
-        return None
-    if process.returncode or len(out) > MAX_ADVERTISEMENT:
-        return None
-    return out
-
-
-def routed_elsewhere(root):
-    """True when Git traffic is routed in a way the isolated query would not follow.
-
-    That covers a proxy, an own SSH command, configuration passed through the
-    environment, and per-remote transport settings (proxy, uploadpack,
-    receivepack, vcs) that could send the query to another repository. Such
-    pushes get a full check instead of a query.
-    """
-    if any(os.environ.get(key) for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH',
-                                           'GIT_CONFIG_PARAMETERS')):
-        return True
-    if os.environ.get('GIT_CONFIG_COUNT', '0').strip() not in ('', '0'):
-        return True
-    try:
-        result = subprocess.run(['git', 'config', '--get-regexp',
-                                 r'^(http\..*proxy|core\.gitproxy|core\.sshcommand|'
-                                 r'remote\..*\.(proxy|uploadpack|receivepack|vcs))$'],
-                                cwd=root, capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return True
-    return result.returncode != 1  # 1: none set; anything else counts as set or unknown
-
-
-def advertised_tips(root, name):
-    """Object IDs the push target advertises and this repository has, or (None, reason).
-
-    Queries the remote by name, after target_tracking showed that its fetch
-    and push URLs are both exactly Git's push URL, so URL rewriting is not
-    applied a second time to an already rewritten URL. Never prompts and
-    never fetches; any failure means the caller trusts nothing.
-    """
-    if routed_elsewhere(root):
-        return None, 'Git uses a proxy or its own SSH command here'
-    out = bounded(['git', *QUIET_CONFIG, 'ls-remote', '--', name], root)
-    if out is None:
-        return None, 'the push target could not be asked'
-    advertised = []
-    for line in out.split(b'\n'):
-        if not line:
-            continue
-        oid, tab, _ref = line.partition(b'\t')
-        oid = oid.decode('ascii', errors='replace')
-        if not tab or not object_id(oid):
-            return None, 'the push target gave unexpected output'
-        advertised.append(oid)
-    advertised = list(dict.fromkeys(advertised))
-    if not advertised:
-        return [], None
-    if len(advertised) > MAX_TIPS:
-        return None, 'the push target advertises too many refs'
-    # One batch query keeps only objects present here (commits or tags).
-    out = bounded(['git', *QUIET_CONFIG, 'cat-file', '--batch-check=%(objectname) %(objecttype)'],
-                  root, data=('\n'.join(advertised) + '\n').encode('ascii'))
-    if out is None:
-        return None, 'local objects could not be checked'
-    present = []
-    for line in out.decode('ascii', errors='replace').splitlines():
-        fields = line.split()
-        if len(fields) == 2 and object_id(fields[0]) and fields[1] in ('commit', 'tag'):
-            present.append(fields[0])
-    return present, None
-
-
-def pushed_scopes(root, updates, target=None):
-    """Revision scopes for commits the push target does not have yet.
-
-    A new ref has no old ID to diff against. Local tracking refs only decide
-    whether asking the target is worthwhile: when they would exempt commits,
-    `git ls-remote` asks the push target what it really has, and only commits
-    reachable from tips it advertises are skipped. Otherwise, or on any
-    failure, every pushed commit is checked.
+    An updated ref is diffed against its old commit. A new ref has no old
+    commit, and nothing local proves what the target already holds (tracking
+    refs can be stale, and an advertised tip does not prove its history), so
+    every commit reachable from it is checked (ADR 0051, council 2026-12-01).
     """
     from history_scan import commit_exists
-    updates = list(dict.fromkeys(updates))
-    count = lambda *scope: int(git(root, 'rev-list', '--count', *scope, '--'))
-    tips = None  # Asked once per push, and only when it can matter.
     scopes = []
-    for local, remote in updates:
-        if set(remote) == {'0'}:
-            trusted = target_tracking(root, target)
-            if trusted and tips is None and count(local) - count(local, '--not', trusted):
-                tips, reason = advertised_tips(root, trusted[len('--remotes='):])
-                if tips is None:
-                    tips = []
-                    print(f'WARN: {reason}; checking every pushed commit')
-            if trusted and tips:
-                scopes.append((local, '--not', *tips))
-                skipped = count(local) - count(local, '--not', *tips)
-                if skipped:
-                    print(f'WARN: {skipped} pushed commit(s) not re-checked: the push target '
-                          'already has them')
-            else:
-                scopes.append((local,))
-        elif commit_exists(root, remote):
+    for local, remote in dict.fromkeys(updates):
+        if set(remote) != {'0'} and commit_exists(root, remote):
             scopes.append((local, '^' + remote))
         else:
             scopes.append((local,))
     return scopes
 
 
-def pushed_entries(root, updates, target=None):
+def pushed_entries(root, updates):
     """Yield (name, blob ID, commit ID) for blobs the pushed commits add or change.
 
     Oldest commits come first, so a repeated blob names the commit that added it.
     """
     from history_scan import push_scopes
     push_scopes(root, updates)  # Validates every pushed object ID first.
-    for scope in pushed_scopes(root, updates, target):
+    for scope in pushed_scopes(root, updates):
         output = git(root, 'log', '--format=%H', '--reverse', '--raw', '-z', '--no-abbrev',
                      '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
                      '--full-history', '--diff-merges=first-parent', *scope, '--')
@@ -369,7 +199,8 @@ def rewrite_line(name, *commits):
             'sends. A later cleanup commit does not help: the old version is still '
             'pushed. Rewrite every commit that adds this version before pushing and clean the file '
             'there (for example with `git rebase -i`); rewriting a reviewed commit needs the owner\'s '
-            'OK and a new review')
+            'OK and a new review. If the target already has that commit, use an exact-path '
+            'exemption accepted in an ADR instead')
 
 
 def worktree_dirty(root, name):
@@ -461,14 +292,14 @@ def tier3_pushed(root, entries, config):
     print('PASS: privacy tier 3 in pushed commit changes (heuristic coverage; not proof of absence)')
 
 
-def pre_push(root, target=None):
+def pre_push(root):
     from history_scan import pushed_updates, scan_history
     try:
         updates = pushed_updates(sys.stdin)
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            entries = list(pushed_entries(root, updates, target))
+            entries = list(pushed_entries(root, updates))
             failures = []
             # Run both checks so one push shows every finding.
             for run in (lambda: report(blobs(root, entries, 'pushed blob'), exemptions(root, config), root),
@@ -542,8 +373,8 @@ def strip_file(root, value):
 def main():
     root = Path(__file__).resolve().parents[1]
     if sys.argv[1:2] == ['--pre-push'] and len(sys.argv) <= 4:
-        # Git passes the remote name (or URL) and the push URL to the hook.
-        return pre_push(root, tuple(sys.argv[2:4]))
+        # Git's remote name and URL may follow; the scope does not depend on them.
+        return pre_push(root)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('files', nargs='+')
     args = parser.parse_args()

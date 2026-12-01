@@ -24,9 +24,9 @@ run `make strip-metadata FILE=path`.
 
 The gate checks worktree files (tracked and nonignored untracked) plus index
 blobs, including binary files. Pre-commit uses that gate; pre-push also checks
-added/changed blobs of commits the push target lacks (another remote, such as a
-backup, does not count), even when later cleaned or deleted. A cleanup commit
-cannot clear that: rewrite the named commit (reviewed ones need the owner's OK).
+added/changed blobs of pushed commits (all of a new branch's), even when later
+cleaned or deleted. A cleanup commit cannot clear that: rewrite the named commit
+(reviewed ones need the owner's OK) or exempt the exact path through an ADR.
 JPEG, PNG, WebP, GIF, SVG, Office/ODF and PDF findings show kinds/places only.
 Unsupported photos and old binary Office files (`.doc`, `.xls`, `.ppt`) fail;
 save old Office files as modern Office or PDF first.
@@ -38,7 +38,7 @@ GIF: remove the comment in your editor. SVG: export as plain SVG. PDF: export a
 clean copy from your PDF program. Resolve document comments, tracked
 changes and embedded packages in the application; embedded packages are not stripped.
 Not checked: files inside `.zip` archives; SVG data-URI images; video/audio;
-visible document text; metadata in history already on the push target; PDF Info keys
+visible document text; metadata in commits an updated branch already had; PDF Info keys
 that are not standard (not read); inline images in PDFs. PDF scanned-image
 streams (such as JBIG2 or CCITT) cannot be parsed and give a WARN.
 History cleanup needs owner approval. PDF cleanup here awaits a reviewed library.

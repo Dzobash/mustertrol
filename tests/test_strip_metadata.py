@@ -227,28 +227,34 @@ class MetadataCleanupTests(unittest.TestCase):
 
 class MetadataGitTests(HistoryRepository, unittest.TestCase):
     def setUp(self):
-        super().setUp()
+        # Clean the process environment before the fixture's first commit.
         # The pre-push hook runs the suite with MUSTERTROL_PRE_PUSH=1; these
         # tests set the variable themselves where they need it.
         environment = patch.dict(os.environ)
         environment.start()
         self.addCleanup(environment.stop)
         os.environ.pop('MUSTERTROL_PRE_PUSH', None)
+        for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
+                    'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):
+            os.environ.pop(key, None)
+        super().setUp()
         # The proxy check reads global Git config; keep the machine's out.
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
         for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
-                    'GIT_CONFIG_COUNT'):
+                    'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):
             os.environ.pop(key, None)
+            self.env.pop(key, None)
+        self.env['GIT_CONFIG_COUNT'] = '0'
         self.image = self.repo / 'picture.png'
         self.image.write_bytes(synthetic_png(True))
 
-    def check(self, *, updates=None, target=None):
+    def check(self, *, updates=None):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             if updates is None:
                 sm.check(self.repo, [self.image] if self.image.exists() else [], {}, index=True)
             else:
-                sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, updates, target), 'pushed blob'), [])
+                sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, updates), 'pushed blob'), [])
         return output.getvalue()
 
     def test_real_commit_refuses_dirty_index_after_worktree_cleanup(self):
@@ -358,38 +364,25 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             self.git('push', '-q', str(path), f'{commit}:refs/heads/main')
         return str(path)
 
-    def test_new_branch_skips_only_blobs_the_target_advertises(self):
+    def test_new_branch_checks_every_commit_even_ones_the_target_advertises(self):
+        # A target can advertise a tip whose older history it lacks (a shallow
+        # repository), so nothing local or advertised exempts a commit.
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: synthetic dirty image')
         dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        origin_url, backup_url, public_url = self.bare('origin', dirty), self.bare('backup', dirty), self.bare('public')
-        for name, url in (('origin', origin_url), ('backup', backup_url), ('public', public_url)):
-            self.git('remote', 'add', name, url)
+        self.git('remote', 'add', 'origin', self.bare('origin', dirty))
         self.git('fetch', '-q', 'origin')
-        self.git('fetch', '-q', 'backup')
         self.image.write_bytes(synthetic_png())
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: clean synthetic image')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        new = [(pushed, '0' * 40)]
-        # The target advertises the dirty commit: an old blob does not block.
-        self.assertEqual(self.check(updates=new, target=('origin', origin_url)),
-                         'WARN: 2 pushed commit(s) not re-checked: the push target already has them\n')
-        # A private backup having it proves nothing about a public target.
-        for target in (('public', public_url), None, (public_url, public_url), ('missing', public_url),
-                       ('origin',), ('origin', public_url)):
-            with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'metadata findings'):
-                self.check(updates=new, target=target)
-        # Glob and option-like names never widen trust, even when configured.
-        for name in ('o*', '-origin'):
-            self.git('config', f'remote.{name}.url', origin_url)
-            self.git('update-ref', f'refs/remotes/{name}/main', dirty, check=False)  # '*' is no ref name
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'metadata findings'):
-                self.check(updates=new, target=(name, origin_url))
-        # A separate push URL means the tracking refs say nothing about it.
-        self.git('remote', 'set-url', '--push', 'origin', public_url)
         with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=new, target=('origin', public_url))
+            self.check(updates=[(pushed, '0' * 40)])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
+            sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, [(pushed, '0' * 40)]), 'pushed blob'),
+                      [], self.repo)
+        self.assertIn('exact-path exemption', output.getvalue())
 
     def test_set_url_to_a_new_target_does_not_trust_old_tracking_refs(self):
         self.git('add', 'picture.png')
@@ -405,137 +398,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         public = self.bare('public')
         self.git('remote', 'set-url', 'origin', public)
         with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)], target=('origin', public))
-
-    def test_unanswered_target_query_checks_every_commit(self):
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: synthetic dirty image')
-        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        url = self.bare('origin', dirty)
-        self.git('remote', 'add', 'origin', url)
-        self.git('fetch', '-q', 'origin')
-        self.image.write_bytes(synthetic_png())
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: clean synthetic image')
-        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        real_bounded = sm.bounded
-        new = [(pushed, '0' * 40)]
-
-        def scan():
-            sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, new, ('origin', url)), 'pushed blob'), [])
-
-        for answer in (None, b'not an id\trefs/heads/main\n',
-                       b''.join(b'%040x\trefs/heads/b%d\n' % (n, n) for n in range(sm.MAX_TIPS + 1))):
-            fake = lambda command, root, **kw: answer if 'ls-remote' in command else real_bounded(command, root, **kw)
-            with self.subTest(answer=answer if answer is None else answer[:20]), \
-                    patch.object(sm, 'bounded', side_effect=fake), \
-                    self.assertRaisesRegex(ValueError, 'metadata findings'):
-                output = io.StringIO()
-                try:
-                    with contextlib.redirect_stdout(output):
-                        scan()
-                finally:
-                    self.assertIn('checking every pushed commit', output.getvalue())
-        # No query at all when the tracking refs would exempt nothing.
-        with patch.object(sm, 'bounded', wraps=real_bounded) as calls:
-            self.git('update-ref', '-d', 'refs/remotes/origin/main')
-            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
-                scan()
-        self.assertFalse(calls.call_args_list)
-
-    def test_bounded_kills_the_whole_process_group_on_timeout(self):
-        marker = self.base / 'survivor'
-        script = f'(sleep 2; touch {shlex.quote(str(marker))}) & wait'
-        with patch.object(sm, 'LS_REMOTE_TIMEOUT', 0.3):
-            self.assertIsNone(sm.bounded(['sh', '-c', script], self.repo))
-        time.sleep(2.5)
-        self.assertFalse(marker.exists())
-
-    def test_bounded_does_not_wait_for_a_detached_child(self):
-        script = 'setsid sh -c "sleep 3" & sleep 5'
-        start = time.monotonic()
-        with patch.object(sm, 'LS_REMOTE_TIMEOUT', 0.3):
-            self.assertIsNone(sm.bounded(['sh', '-c', script], self.repo))
-        self.assertLess(time.monotonic() - start, 2.8)
-
-    def test_remote_transport_settings_skip_the_target_query(self):
-        self.assertFalse(sm.routed_elsewhere(self.repo))
-        for key in ('uploadpack', 'receivepack', 'proxy', 'vcs'):
-            with self.subTest(key=key):
-                self.git('config', f'remote.origin.{key}', 'example')
-                self.assertTrue(sm.routed_elsewhere(self.repo))
-                self.git('config', '--unset', f'remote.origin.{key}')
-        with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='remote.origin.proxy',
-                        GIT_CONFIG_VALUE_0='socks5h://proxy.example.com:9050'):
-            self.assertTrue(sm.routed_elsewhere(self.repo))
-
-    def test_target_query_never_runs_an_askpass_program(self):
-        marker = self.base / 'asked'
-        askpass = self.base / 'askpass'
-        askpass.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(marker))}\necho secret\n')
-        askpass.chmod(0o700)
-        self.git('config', 'core.askPass', str(askpass))
-        subprocess.run(['git', *sm.QUIET_CONFIG, 'credential', 'fill'], cwd=self.repo,
-                       env=sm.quiet_environment(), input=b'protocol=https\nhost=example.com\n\n',
-                       capture_output=True, timeout=10)
-        self.assertFalse(marker.exists())
-
-    def test_target_query_settings_rule_out_prompts(self):
-        env = sm.quiet_environment()
-        for key, value in (('GIT_TERMINAL_PROMPT', '0'), ('GIT_ASKPASS', 'false'), ('SSH_ASKPASS', 'false'),
-                           ('SSH_ASKPASS_REQUIRE', 'never'), ('GIT_NO_LAZY_FETCH', '1')):
-            self.assertEqual(env[key], value)
-        self.assertIn('BatchMode=yes', env['GIT_SSH_COMMAND'])
-        self.assertIn('credential.helper=', sm.QUIET_CONFIG)
-        with patch.object(sm.subprocess, 'Popen', wraps=subprocess.Popen) as popen:
-            sm.bounded(['true'], self.repo)
-        self.assertTrue(popen.call_args.kwargs['start_new_session'])
-        self.assertEqual(popen.call_args.kwargs['stdin'], subprocess.DEVNULL)
-
-    def test_proxy_or_own_ssh_command_skips_the_target_query(self):
-        with patch.object(sm, 'routed_elsewhere', return_value=False):
-            self.assertEqual(sm.advertised_tips(self.repo, 'missing')[0], None)  # unreachable, not routed
-        self.git('config', 'http.proxy', 'socks5h://proxy.example.com:9050')
-        self.assertTrue(sm.routed_elsewhere(self.repo))
-        tips, reason = sm.advertised_tips(self.repo, 'origin')
-        self.assertIsNone(tips)
-        self.assertIn('proxy', reason)
-
-    def test_target_is_queried_by_name_so_urls_are_not_rewritten_twice(self):
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: synthetic dirty image')
-        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        public, other = self.bare('public'), self.bare('other', dirty)
-        alias = 'example-alias:origin'
-        self.git('remote', 'add', 'origin', alias)
-        # alias -> public for this remote; public -> other only if rewritten again.
-        self.git('config', f'url.{public}.insteadOf', alias)
-        self.git('config', f'url.{other}.insteadOf', public)
-        self.git('update-ref', 'refs/remotes/origin/main', dirty)
-        self.image.write_bytes(synthetic_png())
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: clean synthetic image')
-        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)], target=('origin', public))
-
-    def test_nested_remote_name_does_not_trust_another_remote(self):
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: synthetic dirty image')
-        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        self.git('remote', 'add', 'origin', 'https://example.com/origin.git')
-        # Git refuses this name in `git remote add`; a hand-edited config can hold it.
-        self.git('config', 'remote.origin/backup.url', 'https://example.com/backup.git')
-        self.git('update-ref', 'refs/remotes/origin/backup/main', dirty)
-        self.image.write_bytes(synthetic_png())
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: clean synthetic image')
-        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        for target in (('origin/backup', 'https://example.com/backup.git'),
-                       # origin's namespace also holds origin/backup's refs.
-                       ('origin', 'https://example.com/origin.git')):
-            with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'metadata findings'):
-                self.check(updates=[(pushed, '0' * 40)], target=target)
+            self.check(updates=[(pushed, '0' * 40)])
 
     def test_control_and_undecodable_names_are_escaped_and_still_checked(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -550,21 +413,6 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
                             {'visibility': 'public'})
         self.assertIn('FAIL tier 3: x\\u000aPASS: fine\\xff.txt (value redacted) [pushed blob]', output.getvalue())
         self.assertFalse(any(line.startswith('PASS') for line in output.getvalue().splitlines()))
-
-    def test_url_comparison_is_byte_exact(self):
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: synthetic dirty image')
-        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        url = 'https://example.com/origin.git'
-        # A carriage return is part of a configured URL, not a line ending.
-        self.git('config', 'remote.origin.url', url + '\r')
-        self.git('update-ref', 'refs/remotes/origin/main', dirty)
-        self.image.write_bytes(synthetic_png())
-        self.git('add', 'picture.png')
-        self.git('commit', '-m', 'test: clean synthetic image')
-        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            self.check(updates=[(pushed, '0' * 40)], target=('origin', url))
 
     def test_truncated_log_output_fails_closed(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -661,7 +509,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             sm.tier3_pushed(self.repo, entries, {'visibility': 'public', 'tier3_files': ['inventory.txt'],
                                                  'tier3_adr': 'decision.md'})
 
-    def test_pre_push_hook_uses_the_named_target_remote(self):
+    def test_pre_push_hook_checks_every_commit_of_a_new_branch_for_any_remote(self):
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: synthetic dirty image')
         dirty = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -688,10 +536,11 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
         self.assertFalse((self.repo / 'check-ran').exists())
+        # Even the remote that already holds the dirty commit gets a full check.
         result = subprocess.run([hook, 'backup', urls['backup']], cwd=self.repo,
                                 env=self.env, text=True, capture_output=True, input=line)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue((self.repo / 'check-ran').exists())
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.repo / 'check-ran').exists())
 
     def test_pre_push_hook_blocks_tier3_value_removed_in_a_later_commit(self):
         (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')

@@ -99,8 +99,8 @@ guard, tailored pins and ignore rules, sample logging and current gate results.
 
 [Round-2t evidence](round-2t-validation.md) records metadata wiring, embedded
 image tests and safe cleanup. The round-2t-fix gate checks worktree bytes and
-index blobs through `make check`; pre-push also checks changed blobs of commits
-the push target does not have yet, and runs tier 3 over the same blobs
+index blobs through `make check`; pre-push also checks changed blobs of
+every pushed commit (all of a new branch's), and runs tier 3 over the same blobs
 ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)). The original round-2t-v1 hook claim covered worktree bytes
 only and missed dirty staged/pushed versions. Visible document text and
 historical metadata outside the push scopes remain outside this metadata check.

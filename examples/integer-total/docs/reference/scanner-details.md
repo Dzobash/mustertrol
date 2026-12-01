@@ -314,24 +314,14 @@ evidence. Unavailable checks are never passes.
 
 This separate standard-library check reads worktree files and index blobs,
 including Git-binary files. Pre-commit runs both; pre-push also reads added or
-changed blobs of commits the push target does not have yet, including
-intermediate commits; unrelated staged files are not re-checked there. Git
-passes the hook the remote name and push URL. A new branch has no old commit to
-compare with. When that remote's tracking refs would exempt commits (the push URL
-is its single effective fetch URL, no other push URL is set, the name has no `/`
-or glob character and no other remote nests under it), the hook asks that remote
-by name with `git ls-remote` and skips only commits reachable from tips it
-advertises; a WARN line counts them. Git itself shows no prompt (no credential
-helper, askpass, terminal or SSH passphrase prompt), though an SSH agent may ask
-to confirm a key; the query never fetches missing objects, times out after 30
-seconds and uses at most 4 MiB and 2,000 distinct tips. With a proxy, an own SSH
-command, Git configuration passed through the environment, a remote `proxy`,
-`uploadpack`, `receivepack` or `vcs` setting, or URL rewriting only in your
-global Git config (the URLs then differ), the hook does not query and checks
-every pushed commit.
-In every other case, including a URL changed with `git remote set-url` or a
-failed query, every pushed commit is checked. Up to ten commits that add a
-flagged version are named, with a count of the rest. The
+changed blobs of the pushed commits, including intermediate commits;
+unrelated staged files are not re-checked there. An updated branch is checked
+from its previous commit on. A new branch has no previous commit, and nothing
+local proves what the target already holds, so every commit reachable from it
+is checked, whichever remote it goes to. Old findings already on the target
+therefore block a new branch until an owner-approved rewrite or an exact-path
+exemption in an ADR. Up to ten commits that add a flagged version are named,
+with a count of the rest. The
 same pushed blobs get the tier-3 infrastructure check; public projects fail
 and private projects warn, as for worktree files. A finding in a pushed commit
 names the commit that added the file; only rewriting that commit removes it. Unchanged versions are parsed once per run. Detection uses content,
@@ -371,7 +361,7 @@ exceptions use `[]` and `null`. Invalid fields or an unaccepted record fail;
 valid exceptions warn on every run and exempt only this metadata check.
 
 Not checked: files inside plain `.zip` archives, SVG data-URI images,
-video/audio, visible document text, metadata in history already on the push target,
+video/audio, visible document text, metadata in commits an updated branch already had,
 inline images in PDFs, non-standard PDF Info keys (not reported when dropped),
 scanned-image streams in PDFs (WARN only), and broader binary/encoded content. `make history-scan` remains
 a secret/personal history scan, not a full binary metadata scan.
