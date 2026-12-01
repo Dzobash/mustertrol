@@ -319,12 +319,17 @@ intermediate commits; unrelated staged files are not re-checked there. Git
 passes the hook the remote name and push URL. A new branch has no old commit to
 compare with. When that remote's tracking refs would exempt commits (the push URL
 is its single effective fetch URL, no other push URL is set, the name has no `/`
-or glob character and no other remote nests under it), the hook asks the push
-target with `git ls-remote` and skips only commits reachable from tips it
-advertises; a WARN line counts them. The query never prompts (no credential
-helper, terminal or SSH passphrase prompt) and times out after 30 seconds. In
-every other case, including a URL changed with `git remote set-url` or a failed
-query, every pushed commit is checked. Each commit that adds a flagged version is named. The
+or glob character and no other remote nests under it), the hook asks that remote
+by name with `git ls-remote` and skips only commits reachable from tips it
+advertises; a WARN line counts them. Git itself shows no prompt (no credential
+helper, askpass, terminal or SSH passphrase prompt), though an SSH agent may ask
+to confirm a key; the query never fetches missing objects, times out after 30
+seconds and accepts at most 4 MiB and 2,000 refs. With a proxy or own SSH command
+configured, or with URL rewriting only in your global Git config (the URLs then
+differ), the hook does not query and checks every pushed commit.
+In every other case, including a URL changed with `git remote set-url` or a
+failed query, every pushed commit is checked. Up to ten commits that add a
+flagged version are named, with a count of the rest. The
 same pushed blobs get the tier-3 infrastructure check; public projects fail
 and private projects warn, as for worktree files. A finding in a pushed commit
 names the commit that added the file; only rewriting that commit removes it. Unchanged versions are parsed once per run. Detection uses content,

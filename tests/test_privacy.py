@@ -150,6 +150,7 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(consumer.tier3_designated(self.root, {"tier3_files": None}), [])
 
     def test_names_print_on_one_line_and_format_remedies_fit(self):
+        self.assertNotIn("\u202e", consumer.shown("a\u202egnp.exe"))
         for name in ("a\x85b", "a\u2028b", "a\nb", "a\x7fb"):
             self.assertEqual(len(consumer.shown(name).splitlines()), 1, name)
         self.assertIn("editor", consumer.media_hint("anim.gif", b"GIF89a"))

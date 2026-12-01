@@ -86,3 +86,12 @@ advertised tips present locally. Any failure checks every pushed commit. This
 replaces the earlier "tracking refs are trusted as they are" consequence. Cost:
 one network round trip on such pushes; exit cost: remove the call, which makes
 every new branch fully checked (option B).
+
+Council review of e5c6fcf (Sol): the query uses the remote's name, not Git's
+already rewritten push URL, so URL rewriting is not applied twice; askpass
+programs and lazy fetching are disabled; the query runs in its own process
+group, which is killed on timeout; answers over 4 MiB or 2,000 refs check every
+pushed commit. Council review (Opus): a configured proxy or own SSH command
+skips the query (its isolated environment would connect directly), file names
+escape invisible format characters, and an SSH agent may still ask to confirm
+a key.
