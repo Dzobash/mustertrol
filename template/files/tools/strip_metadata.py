@@ -126,6 +126,11 @@ def remote_urls(root, name, *push):
     return result.stdout[:-1].split(b'\n')
 
 
+# https, http, ssh, git and file URLs, scp-like user@host:path (no "::"), or
+# an absolute local path. Remote helpers (transport::address) never qualify.
+PLAIN_TRANSPORT = re.compile(r'(?:(?:https?|ssh|git|file)://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:(?!:)|/)(?!.*::)')
+
+
 def target_tracking(root, target):
     """`--remotes=<name>` when the push target's tracking refs can be trusted.
 
@@ -135,10 +140,14 @@ def target_tracking(root, target):
     Another remote, such as a private backup, proves nothing about a public
     target. Names with `/` or glob characters, and a name another remote
     nests under (its refs would share the namespace), are not trusted.
+    Only plain transports qualify: a remote helper such as ext:: can send
+    the query and the push to different repositories through one URL.
     Anything else gives None: every pushed commit is checked.
     """
     name, url = (tuple(target) + (None, None))[:2] if target else (None, None)
     if not name or not url or name.startswith('-') or any(c in name for c in '*?[\\/'):
+        return None
+    if not PLAIN_TRANSPORT.match(url):
         return None
     names = git(root, 'remote').decode('utf-8', errors='replace').split()
     if name not in names or any(other.startswith(name + '/') for other in names):

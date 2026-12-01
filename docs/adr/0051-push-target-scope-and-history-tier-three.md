@@ -101,3 +101,6 @@ and a timed-out query no longer waits for a child that left its process group.
 Council round 4 (Sol, Opus): an inherited `GIT_CONFIG` or `GIT_NAMESPACE` also
 skips the query, and rerouting keys are read both as the user sees them and as
 the isolated query does.
+Council round 5 (Sol): only plain transports are queried (https, http, ssh, git,
+file, `user@host:path`, absolute paths); a remote helper such as `ext::` can
+route the query and the push to different repositories and gets a full check.

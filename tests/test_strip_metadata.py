@@ -227,13 +227,17 @@ class MetadataCleanupTests(unittest.TestCase):
 
 class MetadataGitTests(HistoryRepository, unittest.TestCase):
     def setUp(self):
-        super().setUp()
+        # Clean the process environment before the fixture's first commit.
         # The pre-push hook runs the suite with MUSTERTROL_PRE_PUSH=1; these
         # tests set the variable themselves where they need it.
         environment = patch.dict(os.environ)
         environment.start()
         self.addCleanup(environment.stop)
         os.environ.pop('MUSTERTROL_PRE_PUSH', None)
+        for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
+                    'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):
+            os.environ.pop(key, None)
+        super().setUp()
         # The proxy check reads global Git config; keep the machine's out.
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
         for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
@@ -392,6 +396,22 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.git('remote', 'set-url', '--push', 'origin', public_url)
         with self.assertRaisesRegex(ValueError, 'metadata findings'):
             self.check(updates=new, target=('origin', public_url))
+
+    def test_only_plain_transports_are_queried(self):
+        for url in ('https://example.com/a.git', 'ssh://git@example.com/a.git', 'git@example.com:a.git',
+                    'file:///srv/a.git', '/srv/a.git'):
+            self.assertTrue(sm.PLAIN_TRANSPORT.match(url), url)
+        for url in ('ext::sh -c "git %s /srv/a.git"', 'fd::x', 'gcrypt::https://example.com/a.git',
+                    'example::x', 'https://example.com/ext::x', 'relative/path', 'git@example.com::x'):
+            self.assertIsNone(sm.PLAIN_TRANSPORT.match(url), url)
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        helper = 'ext::git %s ' + self.bare('ext', dirty)
+        self.git('config', 'protocol.ext.allow', 'always')
+        self.git('remote', 'add', 'origin', helper)
+        self.git('update-ref', 'refs/remotes/origin/main', dirty)
+        self.assertIsNone(sm.target_tracking(self.repo, ('origin', helper)))
 
     def test_set_url_to_a_new_target_does_not_trust_old_tracking_refs(self):
         self.git('add', 'picture.png')
