@@ -322,7 +322,10 @@ is checked, whichever remote it goes to. Old findings already on the target
 therefore block a new branch until an owner-approved rewrite, an exact-path
 exemption in an ADR, or an exact-version exemption: `published_blobs` lists
 `{"path", "blob"}` pairs with the full Git blob ID (`git rev-parse
-<commit>:<path>`), and an accepted `published_blobs_adr` names each blob ID.
+<commit>:<path>`) of a version already in a public repository. The
+`published_blobs_adr` must have `Status: Accepted` as its first status line and
+name each path and blob ID together in one table row; fenced code blocks do
+not count.
 Any other version of that path is still checked, and each exempt version
 prints a WARN on every push. Up to ten commits that add a flagged version are named,
 with a count of the rest. The

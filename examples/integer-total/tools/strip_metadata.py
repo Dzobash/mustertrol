@@ -90,19 +90,33 @@ def exemptions(root, config):
     return names
 
 
+def adr_lines(record):
+    """ADR lines outside fenced code blocks, so examples never count."""
+    fenced = False
+    for line in record.splitlines():
+        if line.lstrip().startswith(('```', '~~~')):
+            fenced = not fenced
+        elif not fenced:
+            yield line
+
+
 def unpublished(root, entries, config):
     """Pushed entries minus exact versions an accepted ADR lists as already
-    public (ADR 0052). The ADR must name each blob ID; any other version of
-    the same path is still checked."""
+    public (ADR 0052). The ADR's own status line must say Accepted, and a table
+    row must name each path and blob ID together; any other version of the
+    same path is still checked."""
     pairs, adr = published_blobs(config)
     if pairs:
-        record = regular_path(root, adr).read_text(encoding='utf-8')
-        if not re.search(r'^Status: Accepted(?:\s|$)', record, re.M):
+        lines = list(adr_lines(regular_path(root, adr).read_text(encoding='utf-8')))
+        status = next((line for line in lines if line.startswith('Status:')), '')
+        if not re.match(r'Status: Accepted(?:\s|$)', status):
             raise ValueError('published blob exemption requires an accepted ADR')
-        if any('`' + blob + '`' not in record for _, blob in pairs):
-            raise ValueError('published blob must be named exactly in the ADR')
+        rows = [line for line in lines if line.lstrip().startswith('|')]
+        for name, blob in pairs:
+            if not any(f'`{name}`' in row and f'`{blob}`' in row for row in rows):
+                raise ValueError('published blob must be listed with its path in an ADR table row')
     for name, blob in pairs:
-        print(f'WARN pushed: {shown(name)} {blob[:12]}: already published, exempt ({adr})')
+        print(f'WARN pushed: {shown(name)} {blob[:12]}: already published, exempt ({shown(adr)})')
     exempt = set(pairs)
     return [entry for entry in entries if (entry[0], entry[1]) not in exempt]
 
@@ -216,9 +230,9 @@ def rewrite_line(name, *commits):
             'sends. A later cleanup commit does not help: the old version is still '
             'pushed. Rewrite every commit that adds this version before pushing and clean the file '
             'there (for example with `git rebase -i`); rewriting a reviewed commit needs the owner\'s '
-            'OK and a new review. If the target already has that commit, list this exact version '
-            '(path and `git rev-parse <commit>:<path>`) in published_blobs with an accepted ADR, '
-            'or use an exact-path exemption accepted in an ADR instead')
+            'OK and a new review. If a public repository already has that commit, list this exact '
+            'version (path and `git rev-parse <commit>:<path>`) in published_blobs with an accepted '
+            'ADR; otherwise an exact-path exemption accepted in an ADR is the alternative')
 
 
 def worktree_dirty(root, name):

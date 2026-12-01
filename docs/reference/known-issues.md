@@ -220,7 +220,8 @@ and `round-2t-v14` the metadata branch's; `round-2t-v15` merges them;
 branch's; `round-2t-v18` is the push-history branch's and `round-2t-v19` the
 metadata branch's after that; `round-2t-v20` (push-history: check every commit of a
 new branch) and `round-2t-v19` merge as `round-2t-v21`.
-`round-2t-v22` adds exact-version `published_blobs` exemptions (ADR 0052).
+`round-2t-v22` adds exact-version `published_blobs` exemptions (ADR 0052);
+`round-2t-v23` reads their ADR status and table rows outside fenced code.
 
 ## T2-4: Copied file and documentation volume (open)
 

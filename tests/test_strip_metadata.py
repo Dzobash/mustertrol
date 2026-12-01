@@ -606,7 +606,8 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         blob = self.git('rev-parse', f'{first}:inventory.txt').stdout.strip()
         adr = self.repo / 'docs/adr/0052-published.md'
         adr.parent.mkdir(parents=True, exist_ok=True)
-        adr.write_text(f'# Published\n\nStatus: {status}\n\n`inventory.txt` version `{blob}` is public.\n')
+        adr.write_text(f'# Published\n\nStatus: {status}\n\n| Path | Blob |\n| --- | --- |\n'
+                       f'| `inventory.txt` | `{blob}` |\n')
         config = {'visibility': 'public', 'published_blobs': [{'path': 'inventory.txt', 'blob': blob}],
                   'published_blobs_adr': 'docs/adr/0052-published.md'}
         return remote, first, blob, config
@@ -641,17 +642,53 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         entries = list(sm.pushed_entries(self.repo, [(first, remote)]))
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'accepted ADR'):
             sm.unpublished(self.repo, entries, config)
-        (self.repo / 'docs/adr/0052-published.md').write_text('Status: Accepted\n\n`inventory.txt` only.\n')
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'named exactly'):
-            sm.unpublished(self.repo, entries, config)
-        # A blob ID for another path does not exempt this path.
+        record = self.repo / 'docs/adr/0052-published.md'
+        row = f'| `inventory.txt` | `{blob}` |\n'
+        refused = {
+            # A fenced example cannot turn a Proposed ADR into an accepted one.
+            'accepted ADR': f'Status: Proposed\n\n```\nStatus: Accepted (example)\n{row}```\n',
+            'table row': [
+                # IDs only inside a fenced example, or only in prose, do not count.
+                f'Status: Accepted\n\n```\n{row}```\n',
+                f'Status: Accepted\n\n`inventory.txt` version `{blob}` is public.\n',
+                # Path and blob must share one row.
+                f'Status: Accepted\n\n| `inventory.txt` | x |\n| y | `{blob}` |\n',
+            ],
+        }
+        for message, texts in refused.items():
+            for text in [texts] if isinstance(texts, str) else texts:
+                with self.subTest(text=text):
+                    record.write_text(text)
+                    with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, message):
+                        sm.unpublished(self.repo, entries, config)
+        # A blob ID listed for another path does not exempt this path.
+        record.write_text(f'Status: Accepted\n\n| `other.txt` | `{blob}` |\n')
         other = dict(config, published_blobs=[{'path': 'other.txt', 'blob': blob}])
-        (self.repo / 'docs/adr/0052-published.md').write_text(f'Status: Accepted\n\n`{blob}`\n')
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(len(sm.unpublished(self.repo, entries, other)), 1)
+        # The ADR path is escaped in the warning.
+        odd = self.repo / 'docs/adr/0052-\x1b.md'
+        odd.write_text(f'Status: Accepted\n\n{row}')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            sm.unpublished(self.repo, entries, dict(config, published_blobs_adr='docs/adr/0052-\x1b.md'))
+        self.assertIn('\\u001b.md', output.getvalue())
+        self.assertNotIn('\x1b', output.getvalue())
 
     def test_pre_push_hook_skips_a_published_blob_of_a_new_branch(self):
         remote, first, blob, config = self.published_fixture()
+        # An old image with failing metadata, removed later, covers the
+        # metadata consumer of the filtered entries.
+        old = self.repo / 'old.png'
+        old.write_bytes(synthetic_png(True))
+        self.git('add', 'old.png')
+        self.git('commit', '-m', 'test: synthetic image with metadata')
+        image = self.git('rev-parse', 'HEAD:old.png').stdout.strip()
+        self.git('rm', '-q', 'old.png')
+        self.git('commit', '-m', 'test: remove synthetic image')
+        record = self.repo / 'docs/adr/0052-published.md'
+        record.write_text(record.read_text() + f'| `old.png` | `{image}` |\n')
+        config['published_blobs'].append({'path': 'old.png', 'blob': image})
         self.git('add', 'docs')
         self.git('commit', '-m', 'docs: accept the published version')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -670,6 +707,13 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}', result.stdout)
         self.assertTrue((self.repo / 'check-ran').exists())
+        self.assertIn(f'WARN pushed: old.png {image[:12]}', result.stdout)
+        # Without the image entry, its pushed metadata blocks again.
+        (self.repo / 'project.json').write_text(json.dumps(dict(config, published_blobs=config['published_blobs'][:1])))
+        result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('FAIL metadata: old.png', result.stdout)
+        self.assertNotIn('FAIL tier 3: inventory.txt', result.stdout)
         (self.repo / 'project.json').write_text('{"visibility": "public"}\n')
         result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
