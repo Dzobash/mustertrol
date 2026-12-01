@@ -852,6 +852,19 @@ class PdfTests(unittest.TestCase):
                 members = [tagged[0], neighbour, (6, b"<< /Subtype /Link /Rect [0 0 5 5] >>")]
                 with self.subTest(neighbour=neighbour[1][:30], compress=compress):
                     self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(members, compress)), [])
+        # A crafted member table cannot cut an annotation into harmless pieces.
+        annotation = b"<< /Type /Annot /Subtype /Link /T (Example User) /Rect [0 0 5 5] >>"
+        cut = annotation.index(b"/T (")
+        header = b"3 0 4 %d 5 %d\n" % (cut, len(annotation) - 2)
+        body = annotation
+        objstm = (b"5 0 obj\n<< /Type /ObjStm /N 3 /First %d /Length %d >>\nstream\n"
+                  % (len(header), len(header) + len(body))) + header + body + b"\nendstream\nendobj\n"
+        pdf = (b"%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+               b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" + objstm
+               + b"trailer\n<< /Root 1 0 R >>\n%%EOF\n")
+        self.assertIn(("fail", "comment", "PDF annotation /T"), md.findings("synthetic.pdf", pdf))
+        empty = pdf.replace(b"/N 3 /First %d" % len(header), b"/N 0 /First 0")
+        self.assertIn(("fail", "comment", "PDF annotation /T"), md.findings("synthetic.pdf", empty))
         # Without /Type /Annot, a listed subtype is still needed: Link and 3D count.
         for body in (b"<< /Subtype /Link /T (Example User) /Rect [0 0 5 5] >>",
                      b"<< /Subtype /3D /T (Example User) >>"):

@@ -890,10 +890,17 @@ def _pdf_objstm_members(dict_bytes, content):
     if first > len(content) or len(numbers) != 2 * count or not all(n.isdigit() for n in numbers):
         return None
     offsets = [int(n) for n in numbers[1:len(numbers):2]]  # every second token
-    if offsets != sorted(offsets) or (offsets and offsets[-1] > len(content) - first):
+    if (count < 1 or offsets[0] != 0 or offsets != sorted(offsets)
+            or offsets[-1] > len(content) - first):
         return None
     bounds = offsets + [len(content) - first]
-    return [content[first + a:first + b] for a, b in zip(bounds, bounds[1:])]
+    members = [content[first + a:first + b] for a, b in zip(bounds, bounds[1:])]
+    # A crafted table could cut one dictionary into pieces so that no piece
+    # looks like an annotation. Trust the split only when every member is a
+    # whole, balanced object; otherwise the whole stream is judged.
+    if any(not member.strip() or member.count(b"<<") != member.count(b">>") for member in members):
+        return None
+    return members
 
 
 def _pdf_annotation(body):
