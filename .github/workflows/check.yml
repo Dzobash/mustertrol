@@ -41,9 +41,10 @@ jobs:
 
       - name: Read the Python pin from mise.toml
         id: pin
+        # Parsed as TOML by the runner's own Python, so only [tools].python counts.
         run: |
-          version=$(sed -n 's/^python = "\([0-9.]*\)"$/\1/p' mise.toml)
-          test -n "$version"
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("mise.toml", "rb"))["tools"]["python"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "python=$version" >> "$GITHUB_OUTPUT"
 
       # actions/setup-python v7.1.0, maintenance check in ADR 0053.

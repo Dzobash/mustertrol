@@ -100,9 +100,10 @@ image's own Python.
   recommends `contents: read`; the workflow also sets
   `persist-credentials: false`.
 - `SECURITY.md` on `main` returned 503, then 404; not read.
-- OSV search for `actions/checkout` in the GitHub Actions ecosystem: "No
-  results". The search page may render on the client; recheck in a browser
-  if this matters.
+- OSV: `POST https://api.osv.dev/v1/query` with package `actions/checkout`,
+  ecosystem `GitHub Actions`, returned no vulnerabilities (`{}`) on
+  2026-12-01. The same query for `tj-actions/changed-files` returned
+  GHSA-mcph-m25j-8j63 and GHSA-mrrh-fwg8-r2c3, showing the query works.
 
 ### actions/setup-python maintenance check, 2026-12-01
 
@@ -112,7 +113,8 @@ image's own Python.
   2026-10-22, latest and not a pre-release. v7.0.0 removed the `pip-install`
   input and end-of-life Python versions; v6 moved to node24.
 - [Advisories](https://github.com/actions/setup-python/security/advisories):
-  "There aren't any published security advisories". OSV search: "No results".
+  "There aren't any published security advisories". The same OSV API query
+  for `actions/setup-python` returned no vulnerabilities (`{}`).
   Reports go through private vulnerability reporting.
 - Release commits carry GitHub's verified signature. Release authors include
   v-priya-kinthali and v-HarithaVattikuti.
