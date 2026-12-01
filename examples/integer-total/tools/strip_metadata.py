@@ -90,34 +90,55 @@ def exemptions(root, config):
     return names
 
 
-def adr_lines(record):
-    """ADR lines outside fenced code blocks, so examples never count."""
-    fenced = False
-    for line in record.splitlines():
-        if line.lstrip().startswith(('```', '~~~')):
-            fenced = not fenced
-        elif not fenced:
-            yield line
+def accepted_adr(record):
+    """True only when the ADR's fixed header says Accepted: a '# ' title line,
+    a blank line, then the status line. Nothing later in the file counts, so
+    examples, notes or comments cannot change the decision."""
+    lines = record.splitlines()
+    return (len(lines) > 2 and lines[0].startswith('# ') and lines[1] == ''
+            and re.fullmatch(r'Status: Accepted(?: .*)?', lines[2]) is not None)
 
 
-def unpublished(root, entries, config):
-    """Pushed entries minus exact versions an accepted ADR lists as already
-    public (ADR 0052). The ADR's own status line must say Accepted, and a table
-    row must name each path and blob ID together; any other version of the
-    same path is still checked."""
-    pairs, adr = published_blobs(config)
-    if pairs:
-        lines = list(adr_lines(regular_path(root, adr).read_text(encoding='utf-8')))
-        status = next((line for line in lines if line.startswith('Status:')), '')
-        if not re.match(r'Status: Accepted(?:\s|$)', status):
-            raise ValueError('published blob exemption requires an accepted ADR')
-        rows = [line for line in lines if line.lstrip().startswith('|')]
-        for name, blob in pairs:
-            if not any(f'`{name}`' in row and f'`{blob}`' in row for row in rows):
-                raise ValueError('published blob must be listed with its path in an ADR table row')
-    for name, blob in pairs:
-        print(f'WARN pushed: {shown(name)} {blob[:12]}: already published, exempt ({shown(adr)})')
-    exempt = set(pairs)
+def committed(root, commit, name):
+    """A file's bytes in a pushed commit, or None when it has no such blob."""
+    result = subprocess.run(['git', 'cat-file', 'blob', f'{commit}:{name}'], cwd=root,
+                            env=environment(), capture_output=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def published_pairs(root, commit):
+    """The (path, blob) exemptions authorized by one pushed commit's own
+    project.json and ADR, never by the working tree."""
+    data = committed(root, commit, 'project.json')
+    if data is None:
+        return set(), None
+    pairs, adr = published_blobs(json.loads(data))
+    if not pairs:
+        return set(), None
+    record = committed(root, commit, adr)
+    record = '' if record is None else record.decode('utf-8')
+    if not accepted_adr(record):
+        raise ValueError('published blob exemption requires an accepted ADR in the pushed commit')
+    if any('`' + blob + '`' not in record for _, blob in pairs):
+        raise ValueError('published blob must be named in its ADR')
+    return set(pairs), adr
+
+
+def unpublished(root, entries, updates):
+    """Pushed entries minus exact versions listed as already public (ADR 0052).
+    The list is project.json's published_blobs in the pushed commits; a pair is
+    exempt only when every pushed tip authorizes it. Any other version of the
+    same path, or the same blob under another path, is still checked."""
+    exempt, adrs = None, set()
+    for local, _remote in updates:
+        pairs, adr = published_pairs(root, local)
+        exempt = pairs if exempt is None else exempt & pairs
+        if adr:
+            adrs.add(adr)
+    exempt = exempt or set()
+    source = shown(', '.join(sorted(adrs)))
+    for name, blob in sorted(exempt):
+        print(f'WARN pushed: {shown(name)} {blob[:12]}: already published, exempt ({source})')
     return [entry for entry in entries if (entry[0], entry[1]) not in exempt]
 
 
@@ -331,7 +352,7 @@ def pre_push(root):
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            entries = unpublished(root, list(pushed_entries(root, updates)), config)
+            entries = unpublished(root, list(pushed_entries(root, updates)), updates)
             failures = []
             # Run both checks so one push shows every finding.
             for run in (lambda: report(blobs(root, entries, 'pushed blob'), exemptions(root, config), root),

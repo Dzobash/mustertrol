@@ -221,7 +221,11 @@ branch's; `round-2t-v18` is the push-history branch's and `round-2t-v19` the
 metadata branch's after that; `round-2t-v20` (push-history: check every commit of a
 new branch) and `round-2t-v19` merge as `round-2t-v21`.
 `round-2t-v22` adds exact-version `published_blobs` exemptions (ADR 0052);
-`round-2t-v23` reads their ADR status and table rows outside fenced code.
+`round-2t-v23` reads their ADR status and table rows outside fenced code;
+`round-2t-v24` replaces that with the ADR's fixed header and reads the policy
+from the pushed commits. The older `metadata_files` and `tier3_files` ADR
+checks still search the whole ADR for an accepted status and read the working
+tree; tightening them the same way is open.
 
 ## T2-4: Copied file and documentation volume (open)
 

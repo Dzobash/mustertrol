@@ -15,9 +15,13 @@ of that path too. The council (Opus) suggested a narrower option for the owner.
 
 The owner accepted the proposal on 2026-12-01. `project.json` may list
 `published_blobs`, each an exact `{"path", "blob"}` pair with the full Git blob
-ID, and `published_blobs_adr`, an ADR in `docs/adr/` whose first status line
-is `Status: Accepted` and which names each path and blob ID together in one
-table row. Fenced code blocks do not count. The pre-push metadata and tier-3 checks skip exactly those
+ID, and `published_blobs_adr`, an ADR in `docs/adr/` that mentions every listed
+blob ID. The list in `project.json` is the authority; the ADR records the
+decision. Both are read from the pushed commits, never from the working tree,
+and a pair is exempt only when every pushed tip lists it. The ADR counts as
+accepted only when its fixed header (a `# ` title line, a blank line, then the
+status line) says `Status: Accepted`; later text, notes, comments and code
+blocks never count. The pre-push metadata and tier-3 checks skip exactly those
 (path, blob) pairs and print a WARN for each on every push. Any other version
 of the path, or the same blob under another path, is still checked. Both keys
 are optional; missing means none. Worktree, index and secret or personal

@@ -596,87 +596,110 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertNotIn('10.23', result.stdout + result.stderr)
         self.assertFalse((self.repo / 'check-ran').exists())
 
-    def published_fixture(self, status='Accepted'):
+    ADR = 'docs/adr/0052-published.md'
+
+    def commit_policy(self, pairs, record, message='docs: record published versions'):
+        """Commit project.json and the ADR; exemptions come from pushed commits."""
+        adr = self.repo / self.ADR
+        adr.parent.mkdir(parents=True, exist_ok=True)
+        adr.write_text(record)
+        config = {'visibility': 'public'}
+        if pairs:
+            config.update(published_blobs=[{'path': p, 'blob': b} for p, b in pairs], published_blobs_adr=self.ADR)
+        (self.repo / 'project.json').write_text(json.dumps(config))
+        self.git('add', 'project.json', 'docs')
+        self.git('commit', '-m', message)
+        return self.git('rev-parse', 'HEAD').stdout.strip()
+
+    def published_fixture(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
-        inventory = self.repo / 'inventory.txt'
-        inventory.write_text('server = 10.' + '23.45.67\n')
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
         self.git('add', 'inventory.txt')
         self.git('commit', '-m', 'test: synthetic inventory')
-        first = self.git('rev-parse', 'HEAD').stdout.strip()
-        blob = self.git('rev-parse', f'{first}:inventory.txt').stdout.strip()
-        adr = self.repo / 'docs/adr/0052-published.md'
-        adr.parent.mkdir(parents=True, exist_ok=True)
-        adr.write_text(f'# Published\n\nStatus: {status}\n\n| Path | Blob |\n| --- | --- |\n'
-                       f'| `inventory.txt` | `{blob}` |\n')
-        config = {'visibility': 'public', 'published_blobs': [{'path': 'inventory.txt', 'blob': blob}],
-                  'published_blobs_adr': 'docs/adr/0052-published.md'}
-        return remote, first, blob, config
+        blob = self.git('rev-parse', 'HEAD:inventory.txt').stdout.strip()
+        return remote, blob
+
+    def exempt(self, updates):
+        output = io.StringIO()
+        entries = list(sm.pushed_entries(self.repo, updates))
+        with contextlib.redirect_stdout(output):
+            kept = sm.unpublished(self.repo, entries, updates)
+        return entries, kept, output.getvalue()
 
     def test_published_blob_exempts_only_that_exact_version(self):
-        remote, first, blob, config = self.published_fixture()
-        entries = list(sm.pushed_entries(self.repo, [(first, remote)]))
-        self.assertEqual([entry[1] for entry in entries], [blob])
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            kept = sm.unpublished(self.repo, entries, config)
-            sm.tier3_pushed(self.repo, kept, config)
-        self.assertEqual(kept, [])
-        self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}: already published, exempt', output.getvalue())
-        # Without the exemption the same version blocks (the check this fix relaxes).
+        remote, blob = self.published_fixture()
+        tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted (owner)\n\n`{blob}`\n')
+        entries, kept, output = self.exempt([(tip, remote)])
+        self.assertIn(blob, [entry[1] for entry in entries])
+        self.assertNotIn(blob, [entry[1] for entry in kept])
+        self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}: already published, exempt ({self.ADR})', output)
+        with contextlib.redirect_stdout(io.StringIO()):
+            sm.tier3_pushed(self.repo, kept, {'visibility': 'public'})
+        # Without the exemption the same version blocks (the check this relaxes).
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'tier-3'):
             sm.tier3_pushed(self.repo, entries, {'visibility': 'public'})
         # Any other version of the same path is still checked.
         (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.68\n')
         self.git('commit', '-am', 'test: change synthetic inventory')
         second = self.git('rev-parse', 'HEAD').stdout.strip()
-        entries = list(sm.pushed_entries(self.repo, [(second, remote)]))
-        with contextlib.redirect_stdout(io.StringIO()):
-            kept = sm.unpublished(self.repo, entries, config)
-        self.assertEqual([entry[0] for entry in kept], ['inventory.txt'])
-        self.assertNotEqual(kept[0][1], blob)
+        _, kept, _ = self.exempt([(second, remote)])
+        self.assertEqual([entry[0] for entry in kept if entry[0] == 'inventory.txt'], ['inventory.txt'])
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'tier-3'):
-            sm.tier3_pushed(self.repo, kept, config)
+            sm.tier3_pushed(self.repo, kept, {'visibility': 'public'})
 
-    def test_published_blob_needs_an_accepted_adr_naming_the_blob(self):
-        remote, first, blob, config = self.published_fixture(status='Proposed')
-        entries = list(sm.pushed_entries(self.repo, [(first, remote)]))
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'accepted ADR'):
-            sm.unpublished(self.repo, entries, config)
-        record = self.repo / 'docs/adr/0052-published.md'
-        row = f'| `inventory.txt` | `{blob}` |\n'
+    def test_published_blob_needs_the_pushed_commits_accepted_adr_header(self):
+        remote, blob = self.published_fixture()
         refused = {
-            # A fenced example cannot turn a Proposed ADR into an accepted one.
-            'accepted ADR': f'Status: Proposed\n\n```\nStatus: Accepted (example)\n{row}```\n',
-            'table row': [
-                # IDs only inside a fenced example, or only in prose, do not count.
-                f'Status: Accepted\n\n```\n{row}```\n',
-                f'Status: Accepted\n\n`inventory.txt` version `{blob}` is public.\n',
-                # Path and blob must share one row.
-                f'Status: Accepted\n\n| `inventory.txt` | x |\n| y | `{blob}` |\n',
+            'accepted ADR': [
+                f'# Published\n\nStatus: Proposed\n\n`{blob}`\n',
+                # Later text, comments and code blocks never override the header.
+                f'# Published\n\nStatus: Proposed\n\n## Note\n\nStatus: Accepted\n\n`{blob}`\n',
+                f'# Published\n\n<!--\nStatus: Accepted\n-->\nStatus: Proposed\n`{blob}`\n',
+                f'# Published\n\n   Status: Accepted\n\n`{blob}`\n',
+                f'# Published\n\nStatus: Accepted-ish\n\n`{blob}`\n',
+                f'Status: Accepted\n\n`{blob}`\n',
             ],
+            'named in its ADR': [f'# Published\n\nStatus: Accepted\n\n`inventory.txt` only.\n'],
         }
-        for message, texts in refused.items():
-            for text in [texts] if isinstance(texts, str) else texts:
-                with self.subTest(text=text):
-                    record.write_text(text)
-                    with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, message):
-                        sm.unpublished(self.repo, entries, config)
-        # A blob ID listed for another path does not exempt this path.
-        record.write_text(f'Status: Accepted\n\n| `other.txt` | `{blob}` |\n')
-        other = dict(config, published_blobs=[{'path': 'other.txt', 'blob': blob}])
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(len(sm.unpublished(self.repo, entries, other)), 1)
-        # The ADR path is escaped in the warning.
-        odd = self.repo / 'docs/adr/0052-\x1b.md'
-        odd.write_text(f'Status: Accepted\n\n{row}')
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            sm.unpublished(self.repo, entries, dict(config, published_blobs_adr='docs/adr/0052-\x1b.md'))
-        self.assertIn('\\u001b.md', output.getvalue())
-        self.assertNotIn('\x1b', output.getvalue())
+        for message, records in refused.items():
+            for record in records:
+                with self.subTest(record=record):
+                    tip = self.commit_policy([('inventory.txt', blob)], record)
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.exempt([(tip, remote)])
+        # Working-tree edits never authorize a push: only committed policy counts.
+        tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Proposed\n\n`{blob}`\n')
+        (self.repo / self.ADR).write_text(f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
+        with self.assertRaisesRegex(ValueError, 'accepted ADR'):
+            self.exempt([(tip, remote)])
+        # A blob listed for another path does not exempt this path.
+        tip = self.commit_policy([('other.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
+        _, kept, _ = self.exempt([(tip, remote)])
+        self.assertIn(('inventory.txt', blob), [(entry[0], entry[1]) for entry in kept])
+
+    def test_published_blob_needs_every_pushed_tip_to_list_it(self):
+        remote, blob = self.published_fixture()
+        record = f'# Published\n\nStatus: Accepted\n\n`{blob}`\n'
+        listed = self.commit_policy([('inventory.txt', blob)], record)
+        self.git('checkout', '-q', '-b', 'unlisted', remote)
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
+        self.git('add', 'inventory.txt')
+        self.git('commit', '-m', 'test: same version without a policy')
+        unlisted = self.git('rev-parse', 'HEAD').stdout.strip()
+        _, kept, output = self.exempt([(listed, remote), (unlisted, remote)])
+        self.assertIn(('inventory.txt', blob), [(entry[0], entry[1]) for entry in kept])
+        self.assertNotIn('WARN pushed', output)
+
+    def test_published_blob_warning_escapes_the_adr_path(self):
+        remote, blob = self.published_fixture()
+        self.ADR = 'docs/adr/0052-\x1b.md'
+        tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
+        _, _, output = self.exempt([(tip, remote)])
+        self.assertIn('\\u001b.md', output)
+        self.assertNotIn('\x1b', output)
 
     def test_pre_push_hook_skips_a_published_blob_of_a_new_branch(self):
-        remote, first, blob, config = self.published_fixture()
+        remote, blob = self.published_fixture()
         # An old image with failing metadata, removed later, covers the
         # metadata consumer of the filtered entries.
         old = self.repo / 'old.png'
@@ -686,12 +709,8 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         image = self.git('rev-parse', 'HEAD:old.png').stdout.strip()
         self.git('rm', '-q', 'old.png')
         self.git('commit', '-m', 'test: remove synthetic image')
-        record = self.repo / 'docs/adr/0052-published.md'
-        record.write_text(record.read_text() + f'| `old.png` | `{image}` |\n')
-        config['published_blobs'].append({'path': 'old.png', 'blob': image})
-        self.git('add', 'docs')
-        self.git('commit', '-m', 'docs: accept the published version')
-        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        record = f'# Published\n\nStatus: Accepted\n\n`{blob}` and `{image}`\n'
+        both = self.commit_policy([('inventory.txt', blob), ('old.png', image)], record)
         self.image.unlink()
         shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
         tool = self.repo / '.tools/betterleaks/betterleaks'
@@ -701,21 +720,23 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         tool.chmod(0o700)
         (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
         hook = [str(ROOT / 'template/files/.githooks/pre-push'), 'public', 'https://example.com/public.git']
-        line = f'refs/heads/main {pushed} refs/heads/main {"0" * 40}\n'
-        (self.repo / 'project.json').write_text(json.dumps(config))
-        result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+
+        def push(tip):
+            line = f'refs/heads/main {tip} refs/heads/main {"0" * 40}\n'
+            return subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+
+        result = push(both)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}', result.stdout)
-        self.assertTrue((self.repo / 'check-ran').exists())
         self.assertIn(f'WARN pushed: old.png {image[:12]}', result.stdout)
+        self.assertTrue((self.repo / 'check-ran').exists())
         # Without the image entry, its pushed metadata blocks again.
-        (self.repo / 'project.json').write_text(json.dumps(dict(config, published_blobs=config['published_blobs'][:1])))
-        result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+        result = push(self.commit_policy([('inventory.txt', blob)], record, 'docs: drop the image entry'))
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL metadata: old.png', result.stdout)
         self.assertNotIn('FAIL tier 3: inventory.txt', result.stdout)
-        (self.repo / 'project.json').write_text('{"visibility": "public"}\n')
-        result = subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+        # Without any entry, the tier-3 value blocks too.
+        result = push(self.commit_policy([], '# None\n\nStatus: Accepted\n', 'docs: drop all entries'))
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL tier 3: inventory.txt (value redacted) [pushed blob]', result.stdout)
         self.assertNotIn('10.23', result.stdout + result.stderr)
