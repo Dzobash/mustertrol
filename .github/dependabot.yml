@@ -1,0 +1,10 @@
+# Update pull requests for the SHA-pinned actions in .github/workflows (ADR 0053).
+# The "ci" prefix keeps their commit subjects Conventional for the history gate.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
