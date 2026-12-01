@@ -98,3 +98,6 @@ a key.
 Council round 3 (Sol): a remote's `uploadpack` (or `proxy`, `receivepack`, `vcs`)
 setting and configuration passed through the environment also skip the query,
 and a timed-out query no longer waits for a child that left its process group.
+Council round 4 (Sol, Opus): an inherited `GIT_CONFIG` or `GIT_NAMESPACE` also
+skips the query, and rerouting keys are read both as the user sees them and as
+the isolated query does.

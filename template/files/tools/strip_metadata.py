@@ -210,18 +210,23 @@ def routed_elsewhere(root):
     pushes get a full check instead of a query.
     """
     if any(os.environ.get(key) for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH',
-                                           'GIT_CONFIG_PARAMETERS')):
+                                           'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG', 'GIT_NAMESPACE')):
         return True
     if os.environ.get('GIT_CONFIG_COUNT', '0').strip() not in ('', '0'):
         return True
-    try:
-        result = subprocess.run(['git', 'config', '--get-regexp',
-                                 r'^(http\..*proxy|core\.gitproxy|core\.sshcommand|'
-                                 r'remote\..*\.(proxy|uploadpack|receivepack|vcs))$'],
-                                cwd=root, capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return True
-    return result.returncode != 1  # 1: none set; anything else counts as set or unknown
+    pattern = (r'^(http\..*proxy|core\.gitproxy|core\.sshcommand|'
+               r'remote\..*\.(proxy|uploadpack|receivepack|vcs))$')
+    # Read both the user's view and the query's isolated view, so neither an
+    # inherited setting nor the isolation itself can hide a rerouting key.
+    for env in (None, quiet_environment()):
+        try:
+            result = subprocess.run(['git', 'config', '--get-regexp', pattern], cwd=root, env=env,
+                                    capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+        if result.returncode != 1:  # 1: none set; anything else counts as set or unknown
+            return True
+    return False
 
 
 def advertised_tips(root, name):
@@ -233,7 +238,7 @@ def advertised_tips(root, name):
     never fetches; any failure means the caller trusts nothing.
     """
     if routed_elsewhere(root):
-        return None, 'Git uses a proxy or its own SSH command here'
+        return None, 'Git traffic here is routed by settings the query would not follow'
     out = bounded(['git', *QUIET_CONFIG, 'ls-remote', '--', name], root)
     if out is None:
         return None, 'the push target could not be asked'

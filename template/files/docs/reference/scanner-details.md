@@ -325,7 +325,7 @@ advertises; a WARN line counts them. Git itself shows no prompt (no credential
 helper, askpass, terminal or SSH passphrase prompt), though an SSH agent may ask
 to confirm a key; the query never fetches missing objects, times out after 30
 seconds and uses at most 4 MiB and 2,000 distinct tips. With a proxy, an own SSH
-command, Git configuration passed through the environment, a remote `proxy`,
+command, Git configuration or a namespace passed through the environment, a remote `proxy`,
 `uploadpack`, `receivepack` or `vcs` setting, or URL rewriting only in your
 global Git config (the URLs then differ), the hook does not query and checks
 every pushed commit.

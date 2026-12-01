@@ -237,8 +237,10 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         # The proxy check reads global Git config; keep the machine's out.
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
         for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
-                    'GIT_CONFIG_COUNT'):
+                    'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):
             os.environ.pop(key, None)
+            self.env.pop(key, None)
+        self.env['GIT_CONFIG_COUNT'] = '0'
         self.image = self.repo / 'picture.png'
         self.image.write_bytes(synthetic_png(True))
 
@@ -468,6 +470,22 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='remote.origin.proxy',
                         GIT_CONFIG_VALUE_0='socks5h://proxy.example.com:9050'):
             self.assertTrue(sm.routed_elsewhere(self.repo))
+        # A namespace limits what the push sees; the isolated query would not.
+        with patch.dict(os.environ, GIT_NAMESPACE='b'):
+            self.assertTrue(sm.routed_elsewhere(self.repo))
+        # An inherited GIT_CONFIG makes `git config` read another file, while
+        # the isolated query still reads the repository's own settings.
+        self.git('config', 'remote.origin.uploadpack', 'example')
+        other = self.base / 'other-config'
+        other.write_text('')
+        with patch.dict(os.environ, GIT_CONFIG=str(other)):
+            self.assertTrue(sm.routed_elsewhere(self.repo))
+        # Even if the user's view missed it, the query's own view finds it.
+        real_run = subprocess.run
+        user_view_blind = lambda command, *a, **k: (subprocess.CompletedProcess(command, 1, b'', b'')
+                                                    if k.get('env') is None else real_run(command, *a, **k))
+        with patch.object(sm.subprocess, 'run', side_effect=user_view_blind):
+            self.assertTrue(sm.routed_elsewhere(self.repo))
 
     def test_target_query_never_runs_an_askpass_program(self):
         marker = self.base / 'asked'
@@ -499,7 +517,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertTrue(sm.routed_elsewhere(self.repo))
         tips, reason = sm.advertised_tips(self.repo, 'origin')
         self.assertIsNone(tips)
-        self.assertIn('proxy', reason)
+        self.assertIn('routed', reason)
 
     def test_target_is_queried_by_name_so_urls_are_not_rewritten_twice(self):
         self.git('add', 'picture.png')
