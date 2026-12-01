@@ -867,9 +867,13 @@ class PdfTests(unittest.TestCase):
         self.assertIn(("fail", "comment", "PDF annotation /T"), md.findings("synthetic.pdf", empty))
         self.assertIsNone(md._pdf_objstm_members(b"/N 3 /First %d" % len(header), header + annotation))
         # Brackets inside strings do not make a whole member look broken.
-        uri = (6, b"<< /Subtype /Link /A << /S /URI /URI (https://example.com/a>>b<<c) >> >>")
         field = (4, b"<< /Type /Annot /Subtype /Widget /T (City) /Rect [0 0 5 5] >>")
-        self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf([tagged[0], field, uri])), [])
+        for text in (b"a>>b<<c", b"a>>b", b"a\\)>>b", b"(a)>>b"):
+            uri = (6, b"<< /Subtype /Link /A << /S /URI /URI (https://example.com/" + text + b") >> >>")
+            for compress in (False, True):
+                with self.subTest(text=text, compress=compress):
+                    self.assertEqual(md.findings("synthetic.pdf",
+                                                 object_stream_pdf([tagged[0], field, uri], compress)), [])
         for whole, ok in ((b"<< /A (x>>) >>", True), (b"<< /A <3E3E> >>", True), (b"<< /A % >>\n >>", True),
                           (b"<< /A (x", False), (b"<", False), (b">> <<", False), (b"<< /A", False)):
             self.assertEqual(md._pdf_whole_object(whole), ok, whole)
