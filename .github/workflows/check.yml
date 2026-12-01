@@ -37,7 +37,8 @@ jobs:
           GIT_COMMITTER_EMAIL: ci@example.com
         # Only the message changes; the tree stays the merge candidate. The
         # history check still reads every real commit subject of the branch.
-        run: git commit --amend --only --allow-empty -m "chore: merge candidate for CI"
+        run: |
+          git commit --amend --only --allow-empty -m "chore: merge candidate for CI"
 
       - name: Read the Python pin from mise.toml
         id: pin
