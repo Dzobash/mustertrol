@@ -225,7 +225,8 @@ new branch) and `round-2t-v19` merge as `round-2t-v21`.
 `round-2t-v24` replaces that with the ADR's fixed header and reads the policy
 from the pushed commits; `round-2t-v25` accepts only regular files there, splits
 the header on real newlines and never fetches lazily; `round-2t-v26` refuses a
-lone CR in the header and applies no exemption on Git before 2.45. The older `metadata_files` and `tier3_files` ADR
+lone CR in the header and applies no exemption on Git before 2.45 or when
+`git version` fails (`round-2t-v27`). The older `metadata_files` and `tier3_files` ADR
 checks still search the whole ADR for an accepted status and read the working
 tree; tightening them the same way is open.
 

@@ -152,7 +152,7 @@ def lazy_fetch_off(root):
     """GIT_NO_LAZY_FETCH exists from Git 2.45; older Git would ignore it."""
     result = subprocess.run(['git', 'version'], cwd=root, env=environment(), capture_output=True, text=True)
     found = re.match(r'git version (\d+)\.(\d+)', result.stdout)
-    return bool(found) and (int(found[1]), int(found[2])) >= (2, 45)
+    return result.returncode == 0 and bool(found) and (int(found[1]), int(found[2])) >= (2, 45)
 
 
 def unpublished(root, entries, updates):
@@ -162,7 +162,7 @@ def unpublished(root, entries, updates):
     same path, or the same blob under another path, is still checked."""
     if not lazy_fetch_off(root):
         # Fail closed: without a no-fetch guarantee, nothing is exempt.
-        print('published_blobs NOT RUN: exemptions need Git 2.45 or later; all pushed versions are checked')
+        print('published_blobs NOT RUN: exemptions need Git 2.45 or later; no published_blobs entry is skipped')
         return entries
     exempt, adrs = None, set()
     for local, _remote in updates:

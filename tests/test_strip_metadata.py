@@ -598,6 +598,10 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
 
     ADR = 'docs/adr/0052-published.md'
 
+    def needs_lazy_fetch_off(self):
+        if not sm.lazy_fetch_off(self.repo):
+            self.skipTest('published_blobs exemptions need Git 2.45 or later')
+
     def commit_policy(self, pairs, record, message='docs: record published versions'):
         """Commit project.json and the ADR; exemptions come from pushed commits."""
         adr = self.repo / self.ADR
@@ -627,6 +631,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         return entries, kept, output.getvalue()
 
     def test_published_blob_exempts_only_that_exact_version(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted (owner)\n\n`{blob}`\n')
         entries, kept, output = self.exempt([(tip, remote)])
@@ -648,6 +653,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             sm.tier3_pushed(self.repo, kept, {'visibility': 'public'})
 
     def test_published_blob_needs_the_pushed_commits_accepted_adr_header(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         refused = {
             'accepted ADR': [
@@ -678,6 +684,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertIn(('inventory.txt', blob), [(entry[0], entry[1]) for entry in kept])
 
     def test_published_blob_policy_must_be_regular_files_with_a_real_header(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         good = f'# Published\n\nStatus: Accepted\n\n`{blob}`\n'
         # U+2028 is not a Markdown line break: this header says Proposed.
@@ -721,6 +728,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             self.exempt([(tip, remote)])
 
     def test_published_blob_header_refuses_a_lone_carriage_return(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         # CommonMark ends a line at a lone CR: this status sits in a code block.
         tip = self.commit_policy([('inventory.txt', blob)],
@@ -743,8 +751,20 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertEqual(kept, entries)
         self.assertIn('published_blobs NOT RUN: exemptions need Git 2.45', output)
         self.assertNotIn('WARN pushed', output)
+        # A failed version probe also fails closed, even with a version on stdout.
+
+        def failing_git(args, **kwargs):
+            if args[:2] == ['git', 'version']:
+                return subprocess.CompletedProcess(args, 1, 'git version 2.56.1\n', '')
+            return real(args, **kwargs)
+
+        with patch.object(sm.subprocess, 'run', failing_git):
+            entries, kept, output = self.exempt([(tip, remote)])
+        self.assertEqual(kept, entries)
+        self.assertIn('published_blobs NOT RUN', output)
 
     def test_published_blob_policy_reads_never_fetch_lazily(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
         seen = []
@@ -761,6 +781,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertEqual(set(seen), {'1'})
 
     def test_published_blob_needs_every_pushed_tip_to_list_it(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         record = f'# Published\n\nStatus: Accepted\n\n`{blob}`\n'
         listed = self.commit_policy([('inventory.txt', blob)], record)
@@ -774,6 +795,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertNotIn('WARN pushed', output)
 
     def test_published_blob_warning_escapes_the_adr_path(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         self.ADR = 'docs/adr/0052-\x1b.md'
         tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
@@ -782,6 +804,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertNotIn('\x1b', output)
 
     def test_pre_push_hook_skips_a_published_blob_of_a_new_branch(self):
+        self.needs_lazy_fetch_off()
         remote, blob = self.published_fixture()
         # An old image with failing metadata, removed later, covers the
         # metadata consumer of the filtered entries.
