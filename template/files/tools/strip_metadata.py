@@ -97,6 +97,10 @@ def accepted_adr(record):
     # Only real newlines end a line: str.splitlines() would also split on
     # Unicode separators such as U+2028 and fake a header inside the title.
     lines = [line[:-1] if line.endswith('\r') else line for line in record.split('\n')]
+    # A lone CR is a Markdown line ending too; it could move the status into
+    # a code block, so the header lines must not contain one.
+    if any('\r' in line for line in lines[:3]):
+        return False
     return (len(lines) > 2 and lines[0].startswith('# ') and lines[1] == ''
             and re.fullmatch(r'Status: Accepted(?: .*)?', lines[2]) is not None)
 
@@ -144,11 +148,22 @@ def published_pairs(root, commit):
     return set(pairs), adr
 
 
+def lazy_fetch_off(root):
+    """GIT_NO_LAZY_FETCH exists from Git 2.45; older Git would ignore it."""
+    result = subprocess.run(['git', 'version'], cwd=root, env=environment(), capture_output=True, text=True)
+    found = re.match(r'git version (\d+)\.(\d+)', result.stdout)
+    return bool(found) and (int(found[1]), int(found[2])) >= (2, 45)
+
+
 def unpublished(root, entries, updates):
     """Pushed entries minus exact versions listed as already public (ADR 0052).
     The list is project.json's published_blobs in the pushed commits; a pair is
     exempt only when every pushed tip authorizes it. Any other version of the
     same path, or the same blob under another path, is still checked."""
+    if not lazy_fetch_off(root):
+        # Fail closed: without a no-fetch guarantee, nothing is exempt.
+        print('published_blobs NOT RUN: exemptions need Git 2.45 or later; all pushed versions are checked')
+        return entries
     exempt, adrs = None, set()
     for local, _remote in updates:
         pairs, adr = published_pairs(root, local)

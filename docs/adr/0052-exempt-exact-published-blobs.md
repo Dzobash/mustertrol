@@ -18,7 +18,8 @@ The owner accepted the proposal on 2026-12-01. `project.json` may list
 ID, and `published_blobs_adr`, an ADR in `docs/adr/` that mentions every listed
 blob ID. The list in `project.json` is the authority; the ADR records the
 decision. Both are read as regular files (not symlinks) from the pushed
-commits, never from the working tree and without lazy fetching,
+commits, never from the working tree and without lazy fetching (Git 2.45 or
+later; older Git applies no exemption),
 and a pair is exempt only when every pushed tip lists it. The ADR counts as
 accepted only when its fixed header (a `# ` title line, a blank line, then the
 status line) says `Status: Accepted`; later text, notes, comments and code

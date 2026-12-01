@@ -720,6 +720,30 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'JSON object'):
             self.exempt([(tip, remote)])
 
+    def test_published_blob_header_refuses_a_lone_carriage_return(self):
+        remote, blob = self.published_fixture()
+        # CommonMark ends a line at a lone CR: this status sits in a code block.
+        tip = self.commit_policy([('inventory.txt', blob)],
+                                 f'# Published\r```\n\nStatus: Accepted\n```\n\n`{blob}`\n')
+        with self.assertRaisesRegex(ValueError, 'accepted ADR'):
+            self.exempt([(tip, remote)])
+
+    def test_published_blob_exemptions_fail_closed_on_git_before_2_45(self):
+        remote, blob = self.published_fixture()
+        tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
+        real = subprocess.run
+
+        def old_git(args, **kwargs):
+            if args[:2] == ['git', 'version']:
+                return subprocess.CompletedProcess(args, 0, 'git version 2.44.0\n', '')
+            return real(args, **kwargs)
+
+        with patch.object(sm.subprocess, 'run', old_git):
+            entries, kept, output = self.exempt([(tip, remote)])
+        self.assertEqual(kept, entries)
+        self.assertIn('published_blobs NOT RUN: exemptions need Git 2.45', output)
+        self.assertNotIn('WARN pushed', output)
+
     def test_published_blob_policy_reads_never_fetch_lazily(self):
         remote, blob = self.published_fixture()
         tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
