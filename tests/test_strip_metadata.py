@@ -4,12 +4,10 @@ import importlib.util
 import io
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -238,7 +236,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
                     'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):
             os.environ.pop(key, None)
         super().setUp()
-        # The proxy check reads global Git config; keep the machine's out.
+        # Keep the machine's global and system Git config out of the tests.
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
         for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
                     'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):

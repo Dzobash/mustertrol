@@ -126,13 +126,13 @@ global or sudo host installs. The combined tree is `round-2s-v4`. See
 [ADR 0049](../adr/0049-photo-and-document-metadata.md) adds photo/document
 metadata checks and approved cleanup, with exact-path ADR exemptions. See
 [validation](round-2t-validation.md) and [user help](../../template/files/docs/reference/checks.md#photo-and-document-metadata).
-Worktree and index metadata are checked; pre-push adds changed blobs of commits
-the push target does not have yet ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)). Limits:
+Worktree and index metadata are checked; pre-push adds changed blobs of every
+pushed commit, all of a new branch's ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)). Limits:
 
 - Visible document text, plain ZIP contents, SVG data-URI images and video/audio
   are not checked.
-- Metadata already in history on the push target is not checked; cleaning it
-  needs an owner-approved history rewrite.
+- Metadata in commits an updated branch already had is not checked again;
+  cleaning it needs an owner-approved history rewrite.
 - Old binary Office formats and unsupported photos fail; convert them first.
 - PDF cleanup is not offered; export a clean copy from your PDF program.
 - Non-standard PDF Info keys (for example `/Company`) are not read by the check.
@@ -198,7 +198,7 @@ lines escape file names, and `tier3_files` must be a list.
 
 A council (Opus, Mistral Large; Sol preferred scanning every commit) first chose
 to ask the push target with `git ls-remote` before skipping commits, because a
-remote moved with `git remote set-url` kept trusted private tracking refs. Five
+remote moved with `git remote set-url` kept trusted private tracking refs. Six
 review rounds then found further ways around that query (URL rewriting, askpass,
 transport settings, remote helpers, a shallow target advertising a tip whose
 history it lacks). The council reconsidered (Opus and Sol for checking every
