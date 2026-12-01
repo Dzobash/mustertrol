@@ -1,6 +1,13 @@
 """Validate confirmed answers without inferring authorization or doing I/O."""
 
+import re
 from pathlib import Path
+
+
+def exact_path(name):
+    return (isinstance(name, str) and bool(name) and not Path(name).is_absolute()
+            and Path(name).as_posix() == name and '..' not in Path(name).parts
+            and name != '.' and not any(c in name for c in '*?[\\`\n\r\0'))
 
 
 def metadata_paths(config):
@@ -9,9 +16,7 @@ def metadata_paths(config):
     if not isinstance(names, list) or any(not isinstance(n, str) for n in names):
         raise ValueError('metadata_files must be a list of exact paths')
     for name in names + ([] if adr is None else [adr]):
-        if (not isinstance(name, str) or not name or Path(name).is_absolute()
-                or Path(name).as_posix() != name or '..' in Path(name).parts
-                or name == '.' or any(c in name for c in '*?[\\`\n\r\0')):
+        if not exact_path(name):
             raise ValueError('metadata paths must be canonical exact repository paths')
     if len(set(names)) != len(names):
         raise ValueError('metadata_files must not repeat paths')
@@ -20,6 +25,34 @@ def metadata_paths(config):
     if not names and adr is not None:
         raise ValueError('metadata_adr needs metadata_files')
     return names, adr
+
+
+def published_blobs(config):
+    """Exact already-public file versions that pushed checks skip (ADR 0052).
+
+    Each entry names one path and one full Git blob ID; a changed file gets a
+    new blob ID and is checked again. Optional: missing means none.
+    """
+    entries = config.get('published_blobs', [])
+    adr = config.get('published_blobs_adr')
+    if not isinstance(entries, list):
+        raise ValueError('published_blobs must be a list of path and blob entries')
+    pairs = []
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {'path', 'blob'}:
+            raise ValueError('each published_blobs entry needs exactly "path" and "blob"')
+        if not exact_path(entry['path']):
+            raise ValueError('published blob paths must be canonical exact repository paths')
+        if not isinstance(entry['blob'], str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', entry['blob']):
+            raise ValueError('published blobs must be full lowercase Git object IDs')
+        pairs.append((entry['path'], entry['blob']))
+    if len(set(pairs)) != len(pairs):
+        raise ValueError('published_blobs must not repeat entries')
+    if pairs and (not exact_path(adr) or not adr.startswith('docs/adr/') or not adr.endswith('.md')):
+        raise ValueError('published blobs need published_blobs_adr in docs/adr/')
+    if not pairs and adr is not None:
+        raise ValueError('published_blobs_adr needs published_blobs')
+    return pairs, adr
 
 
 def validate(config):
@@ -62,3 +95,4 @@ def validate(config):
     if config.get("logging_applicability") != expected:
         raise ValueError("structured logging cannot be disabled for runtime outputs")
     metadata_paths(config)
+    published_blobs(config)

@@ -120,3 +120,10 @@ option A above and its later hardening notes. Cost: findings already on the
 target block new branches until an owner-approved rewrite or an exact-path
 exemption in an ADR; Proposed ADR 0052 offers a narrower, owner-decided
 exemption by exact blob ID. Exit cost: none beyond this note.
+
+## Note (2026-12-01, ADR 0052 accepted)
+
+The owner accepted [ADR 0052](0052-exempt-exact-published-blobs.md). Exact
+already-public versions listed in `published_blobs` no longer block a new
+branch; earlier notes in this ADR that call it Proposed describe the state at
+their date.

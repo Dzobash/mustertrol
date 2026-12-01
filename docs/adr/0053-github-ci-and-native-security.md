@@ -170,3 +170,35 @@ Under A, a run proves only what synthetic and empty patterns can prove; it
 never replaces the owner-run personal scan. The Betterleaks binary is
 hash-pinned by hand and is not covered by Dependabot. The new push-time check
 in ADR 0051 is a local hook; CI does not replace it.
+
+## Note (2026-12-01, rollout and final review follow-ups)
+
+Rollout, with the owner's authorization:
+
+- The CI files reached `main` through #3; the `check` job passed there.
+- CodeQL default setup now covers Python and Actions. Alert 1 (clear-text
+  storage in a test helper that writes synthetic secrets to a temporary
+  directory) was dismissed as "used in tests".
+- `main` is protected. The `check` run from the GitHub Actions app must
+  pass, the branch must be up to date, admins are included, and force-pushes
+  and deletion are blocked. No approving review is required, because the
+  owner is the only maintainer.
+- Default merge commits now use the pull request title and body, so a
+  Conventional PR title gives a Conventional merge subject. Two earlier
+  merges with GitHub's default subject were renamed (same tree and parents)
+  and force-pushed with the owner's approval. For the second, the force-push
+  block was lifted for that push only and then restored.
+- Merged head branches are deleted automatically.
+
+Follow-ups from the final review of `01fa327`:
+
+- Invalid workflow YAML: `make check` does not parse YAML, and adding a parser
+  would add a third-party dependency. An invalid workflow cannot report the
+  required `check` run, and branch protection then blocks the merge. That is
+  the guard, so no parser is added.
+- A passing pull request run covers the merge candidate at that time. The
+  required up-to-date branch makes a pull request re-run against the newest
+  `main` before it can merge.
+- CodeQL default setup does not analyse pull requests from forks. Their code
+  is analysed on `main` after merge; the `check` gate still runs on them,
+  without secrets.

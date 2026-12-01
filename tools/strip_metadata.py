@@ -14,7 +14,7 @@ from pathlib import Path
 import metadata_documents
 import metadata_images
 from history_messages import GitObjects
-from policy import metadata_paths
+from policy import metadata_paths, published_blobs
 from privacy import shown
 from scanner import environment, object_id
 
@@ -88,6 +88,93 @@ def exemptions(root, config):
     for name in names:
         print(f'WARN metadata: {name}: exempt ({adr})')
     return names
+
+
+def accepted_adr(record):
+    """True only when the ADR's fixed header says Accepted: a '# ' title line,
+    a blank line, then the status line. Nothing later in the file counts, so
+    examples, notes or comments cannot change the decision."""
+    # Only real newlines end a line: str.splitlines() would also split on
+    # Unicode separators such as U+2028 and fake a header inside the title.
+    lines = [line[:-1] if line.endswith('\r') else line for line in record.split('\n')]
+    # A lone CR is a Markdown line ending too; it could move the status into
+    # a code block, so the header lines must not contain one.
+    if any('\r' in line for line in lines[:3]):
+        return False
+    return (len(lines) > 2 and lines[0].startswith('# ') and lines[1] == ''
+            and re.fullmatch(r'Status: Accepted(?: .*)?', lines[2]) is not None)
+
+
+def committed(root, commit, name):
+    """A regular file's bytes in a pushed commit, or None when the commit has
+    no regular file there. A symlink's target text never counts as a file.
+    Reads stay local: a partial clone may not fetch a missing blob."""
+    env = dict(environment(), GIT_NO_LAZY_FETCH='1')
+    listing = subprocess.run(['git', 'ls-tree', '-z', '--full-tree', commit, '--', name], cwd=root,
+                             env=env, capture_output=True)
+    if listing.returncode:
+        raise ValueError('published blob policy NOT RUN: Git inventory unavailable')
+    if not listing.stdout:
+        return None
+    meta, _, found = listing.stdout.rstrip(b'\0').partition(b'\t')
+    mode, kind, oid = meta.split(b' ')
+    if found != name.encode('utf-8', 'surrogateescape') or kind != b'blob' or mode not in (b'100644', b'100755'):
+        return None
+    result = subprocess.run(['git', 'cat-file', 'blob', oid.decode('ascii')], cwd=root,
+                            env=env, capture_output=True)
+    if result.returncode:
+        raise ValueError('published blob policy NOT RUN: blob unavailable locally')
+    return result.stdout
+
+
+def published_pairs(root, commit):
+    """The (path, blob) exemptions authorized by one pushed commit's own
+    project.json and ADR, never by the working tree."""
+    data = committed(root, commit, 'project.json')
+    if data is None:
+        return set(), None
+    config = json.loads(data)
+    if not isinstance(config, dict):
+        raise ValueError('project.json in the pushed commit must be a JSON object')
+    pairs, adr = published_blobs(config)
+    if not pairs:
+        return set(), None
+    record = committed(root, commit, adr)
+    record = '' if record is None else record.decode('utf-8')
+    if not accepted_adr(record):
+        raise ValueError('published blob exemption requires an accepted ADR in the pushed commit')
+    if any('`' + blob + '`' not in record for _, blob in pairs):
+        raise ValueError('published blob must be named in its ADR')
+    return set(pairs), adr
+
+
+def lazy_fetch_off(root):
+    """GIT_NO_LAZY_FETCH exists from Git 2.45; older Git would ignore it."""
+    result = subprocess.run(['git', 'version'], cwd=root, env=environment(), capture_output=True, text=True)
+    found = re.match(r'git version (\d+)\.(\d+)', result.stdout)
+    return result.returncode == 0 and bool(found) and (int(found[1]), int(found[2])) >= (2, 45)
+
+
+def unpublished(root, entries, updates):
+    """Pushed entries minus exact versions listed as already public (ADR 0052).
+    The list is project.json's published_blobs in the pushed commits; a pair is
+    exempt only when every pushed tip authorizes it. Any other version of the
+    same path, or the same blob under another path, is still checked."""
+    if not lazy_fetch_off(root):
+        # Fail closed: without a no-fetch guarantee, nothing is exempt.
+        print('published_blobs NOT RUN: exemptions need Git 2.45 or later; no published_blobs entry is skipped')
+        return entries
+    exempt, adrs = None, set()
+    for local, _remote in updates:
+        pairs, adr = published_pairs(root, local)
+        exempt = pairs if exempt is None else exempt & pairs
+        if adr:
+            adrs.add(adr)
+    exempt = exempt or set()
+    source = shown(', '.join(sorted(adrs)))
+    for name, blob in sorted(exempt):
+        print(f'WARN pushed: {shown(name)} {blob[:12]}: already published, exempt ({source})')
+    return [entry for entry in entries if (entry[0], entry[1]) not in exempt]
 
 
 def git(root, *args, index=False):
@@ -199,8 +286,9 @@ def rewrite_line(name, *commits):
             'sends. A later cleanup commit does not help: the old version is still '
             'pushed. Rewrite every commit that adds this version before pushing and clean the file '
             'there (for example with `git rebase -i`); rewriting a reviewed commit needs the owner\'s '
-            'OK and a new review. If the target already has that commit, use an exact-path '
-            'exemption accepted in an ADR instead')
+            'OK and a new review. If a public repository already has that commit, list this exact '
+            'version (path and `git rev-parse <commit>:<path>`) in published_blobs with an accepted '
+            'ADR; otherwise an exact-path exemption accepted in an ADR is the alternative')
 
 
 def worktree_dirty(root, name):
@@ -299,7 +387,7 @@ def pre_push(root):
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            entries = list(pushed_entries(root, updates))
+            entries = unpublished(root, list(pushed_entries(root, updates)), updates)
             failures = []
             # Run both checks so one push shows every finding.
             for run in (lambda: report(blobs(root, entries, 'pushed blob'), exemptions(root, config), root),

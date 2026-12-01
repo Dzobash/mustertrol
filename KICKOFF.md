@@ -260,6 +260,9 @@ sets `PROJECT_PRIVACY_FILE` in their local environment. Infrastructure exception
 name exact `tier3_files` in an accepted `tier3_adr`; no exception is inferred.
 Optional metadata exceptions likewise need exact `metadata_files` and an accepted
 `metadata_adr`; otherwise record `[]` and `null`. Cleanup needs the user's OK.
+Versions already public that block a new branch can later be listed as exact
+`published_blobs` (path and blob ID) in an accepted `published_blobs_adr`;
+the kickoff records neither key.
 
 With no forge, mark pull requests, CI, native security features, update bots
 and forge scan jobs not applicable, never passed. A local scheduled scan
