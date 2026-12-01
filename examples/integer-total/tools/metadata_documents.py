@@ -898,9 +898,41 @@ def _pdf_objstm_members(dict_bytes, content):
     # A crafted table could cut one dictionary into pieces so that no piece
     # looks like an annotation. Trust the split only when every member is a
     # whole, balanced object; otherwise the whole stream is judged.
-    if any(not member.strip() or member.count(b"<<") != member.count(b">>") for member in members):
+    if any(not member.strip() or not _pdf_whole_object(member) for member in members):
         return None
     return members
+
+
+def _pdf_whole_object(blob):
+    """True when dictionaries in blob open and close in order, outside
+    literal strings, hex strings and comments, and nothing is left open."""
+    depth, i, end = 0, 0, len(blob)
+    while i < end:
+        if blob.startswith(b"(", i):  # literal string, nested parentheses, escapes
+            level, i = 1, i + 1
+            while i < end and level:
+                c = blob[i]
+                i += 2 if c == 0x5C else 1  # backslash escapes the next byte
+                level += (c == 0x28) - (c == 0x29)
+            if level:
+                return False
+        elif blob.startswith(b"%", i):  # comment to end of line
+            while i < end and blob[i] not in b"\r\n":
+                i += 1
+        elif blob.startswith(b"<<", i):
+            depth, i = depth + 1, i + 2
+        elif blob.startswith(b">>", i):
+            depth, i = depth - 1, i + 2
+            if depth < 0:
+                return False
+        elif blob.startswith(b"<", i):  # hex string
+            close = blob.find(b">", i + 1)
+            if close < 0:
+                return False
+            i = close + 1
+        else:
+            i += 1
+    return depth == 0
 
 
 def _pdf_annotation(body):

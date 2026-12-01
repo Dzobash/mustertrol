@@ -167,7 +167,8 @@ Final-check findings (round 2t, `1d198c8`); open unless marked fixed:
   an unlisted name is reported only when its object (or its object-stream member)
   holds a literal `/Annot` token and no `/Widget`; a page's `/Annots` list does not count.
   Object-stream members are judged one at a time when the member table is plausible
-  (first offset 0, every member a balanced object); otherwise the stream is judged whole.
+  (first offset 0; in every member, dictionaries open and close in order outside
+  strings and comments); otherwise the stream is judged whole.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
   `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
   remote-tracking ref already had; it now skips only what the push target advertises.
@@ -212,7 +213,8 @@ push-history branch's next fix, `round-2t-v11` the metadata branch's, and
 `round-2t-v12` merges them; `round-2t-v13` is the push-history branch's next fix
 and `round-2t-v14` the metadata branch's; `round-2t-v15` merges them;
 `round-2t-v16` is the push-history branch's next fix and `round-2t-v17` the metadata
-branch's.
+branch's; `round-2t-v18` is the push-history branch's and `round-2t-v19` the
+metadata branch's after that.
 
 ## T2-4: Copied file and documentation volume (open)
 
