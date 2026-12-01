@@ -82,7 +82,9 @@ _ODF_ZIP_SUFFIXES = (".odt", ".ods", ".odp", ".odg", ".odm", ".odi", ".odf",
 _OLD_OFFICE_SUFFIXES = (".doc", ".xls", ".ppt")
 _EMBEDDING_DIRS = ("word/embeddings/", "xl/embeddings/", "ppt/embeddings/")
 _ODF_EMBEDDINGS = re.compile(r"(Object \d+/)")
-_EXTERNAL_PATH = re.compile(r"~[/\\]|[a-z]:\\|/users/|\\users\\|/home/")
+# A drive letter takes either slash; it must not follow a letter or digit,
+# as the end of a URL scheme does (ftp://). Schemes ending in - . + are rare.
+_EXTERNAL_PATH = re.compile(r"~[/\\]|(?<![a-z0-9])[a-z]:[\\/]|/users/|\\users\\|/home/")
 
 _LOCAL_SIG = b"PK\x03\x04"
 _CENTRAL_SIG = b"PK\x01\x02"
@@ -102,11 +104,16 @@ _PDF_TRAILER = re.compile(rb"trailer\b")
 _PDF_DICT_START = re.compile(rb"\s*<<")
 _PDF_XREF_TYPE = re.compile(rb"/Type\s*/XRef\b")
 _PDF_T_KEY = re.compile(rb"/T\b")
+_PDF_OBJSTM = re.compile(rb"/Type\s*/ObjStm\b")
+_PDF_FIRST = re.compile(rb"/First\s+(\d+)")
+_PDF_COUNT = re.compile(rb"/N\s+(\d+)")
 _PDF_INDIRECT = re.compile(rb"\d+\s+\d+\s+R\b")
 _PDF_NAME_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
 _PDF_INSPECTED_FILTERS = (b"/FlateDecode", b"/DCTDecode")
 _PDF_SCANNED_FILTERS = (b"/JBIG2Decode", b"/CCITTFaxDecode")
-_PDF_ANNOT_SUBTYPES = re.compile(rb"/(?:Text|FreeText|Line|Square|Circle|Polygon|PolyLine|"
+# Anchored to /Subtype: an object stream can hold a page whose
+# /ProcSet [/PDF /Text] would otherwise look like a /Text annotation.
+_PDF_ANNOT_SUBTYPES = re.compile(rb"/Subtype[\s\x00]*(?:%[^\r\n]*[\r\n][\s\x00]*)*/(?:Text|Link|3D|FreeText|Line|Square|Circle|Polygon|PolyLine|"
                                  rb"Highlight|Underline|Squiggly|StrikeOut|Stamp|Caret|Ink|"
                                  rb"Popup|FileAttachment|Sound|Movie|Screen|PrinterMark|"
                                  rb"TrapNet|Watermark|RichMedia|Redact)\b")
@@ -347,7 +354,7 @@ def _rels_target_finding(name, element):
     out = []
     if attached and target:
         out.append(("fail", "software-path", name + " attachedTemplate"))
-    if (element.get("TargetMode") or "") == "External" and _external_path_target(target):
+    if (element.get("TargetMode") or "").lower() == "external" and _external_path_target(target):
         out.append(("fail", "software-path", name + " external target"))
     return out
 
@@ -747,6 +754,7 @@ def _pdf_scan(data):
     image_rows = []
     for number, start, end in objects:
         body = _pdf_decode_names(data[start:end])
+        content = None
         for kind, blob in _pdf_stream_blobs(data, start, end, state):
             if kind == "image":
                 if images is not None:
@@ -756,7 +764,8 @@ def _pdf_scan(data):
                 decoded = _pdf_decode_names(blob)
                 out += _pdf_markers(decoded)
                 body += decoded
-        if _pdf_annotation(body):
+                content = blob
+        if any(_pdf_annotation(part) for part in _pdf_annotation_units(data, start, end, body, content)):
             out.append(("fail", "comment", "PDF annotation /T"))
     if state["scanned"]:
         out.append(("warn", "unsupported", "scanned image not inspected"))
@@ -858,13 +867,82 @@ def _pdf_decode_names(blob):
     return _PDF_NAME_ESCAPE.sub(lambda match: bytes([int(match.group(1), 16)]), blob)
 
 
+def _pdf_annotation_units(data, start, end, body, content):
+    """The bodies to judge one at a time: each member of an object stream, or
+    the whole object. Judging members alone keeps one member's subtype or
+    /Widget from deciding about another; an unreadable stream stays whole."""
+    head = _PDF_STREAM.search(data, start, end)
+    if head is None or _PDF_OBJSTM.search(data, start, head.start()) is None:
+        return [body]
+    dict_bytes = data[start:head.start()]
+    if content is None:  # no filter: the stream bytes are the content
+        content = data[head.end():_stream_stop(data, dict_bytes, head.end(), end)]
+    members = _pdf_objstm_members(dict_bytes, content)
+    return [body] if members is None else [_pdf_decode_names(member) for member in members]
+
+
+def _pdf_objstm_members(dict_bytes, content):
+    first, count = _PDF_FIRST.search(dict_bytes), _PDF_COUNT.search(dict_bytes)
+    if first is None or count is None:
+        return None
+    first, count = int(first.group(1)), int(count.group(1))
+    numbers = content[:first].split()
+    if first > len(content) or len(numbers) != 2 * count or not all(n.isdigit() for n in numbers):
+        return None
+    offsets = [int(n) for n in numbers[1:len(numbers):2]]  # every second token
+    if (count < 1 or offsets[0] != 0 or offsets != sorted(offsets)
+            or offsets[-1] > len(content) - first):
+        return None
+    bounds = offsets + [len(content) - first]
+    members = [content[first + a:first + b] for a, b in zip(bounds, bounds[1:])]
+    # A crafted table could cut one dictionary into pieces so that no piece
+    # looks like an annotation. Trust the split only when every member is a
+    # whole, balanced object; otherwise the whole stream is judged.
+    if any(not member.strip() or not _pdf_whole_object(member) for member in members):
+        return None
+    return members
+
+
+def _pdf_whole_object(blob):
+    """True when dictionaries in blob open and close in order, outside
+    literal strings, hex strings and comments, and nothing is left open."""
+    depth, i, end = 0, 0, len(blob)
+    while i < end:
+        if blob.startswith(b"(", i):  # literal string, nested parentheses, escapes
+            level, i = 1, i + 1
+            while i < end and level:
+                c = blob[i]
+                i += 2 if c == 0x5C else 1  # backslash escapes the next byte
+                level += (c == 0x28) - (c == 0x29)
+            if level:
+                return False
+        elif blob.startswith(b"%", i):  # comment to end of line
+            while i < end and blob[i] not in b"\r\n":
+                i += 1
+        elif blob.startswith(b"<<", i):
+            depth, i = depth + 1, i + 2
+        elif blob.startswith(b">>", i):
+            depth, i = depth - 1, i + 2
+            if depth < 0:
+                return False
+        elif blob.startswith(b"<", i):  # hex string
+            close = blob.find(b">", i + 1)
+            if close < 0:
+                return False
+            i = close + 1
+        else:
+            i += 1
+    return depth == 0
+
+
 def _pdf_annotation(body):
     """True when an object looks like an annotation with a /T title."""
     if _PDF_T_KEY.search(body) is None:
         return False
     if _PDF_ANNOT_SUBTYPES.search(body):
         return True
-    return b"/Widget" not in body and b"/Annot" in body
+    # /Annots (a page's annotation list) is not an annotation.
+    return b"/Widget" not in body and re.search(rb"/Annot\b", body) is not None
 
 
 def _pdf_stream_blobs(data, start, end, state):

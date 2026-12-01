@@ -270,8 +270,10 @@ def main():
     required_ignores()
     structure(files)
     instruction_check(ROOT, files)
-    scan(ROOT, pattern_path(), files, config)
+    # Metadata first: its fix line names the cause when a value such as
+    # Inkscape's software note in a PNG would also trip tier 3.
     metadata_check(ROOT, files, config, index=True)
+    scan(ROOT, pattern_path(), files, config)
     history()
     if (ROOT / "standards.json").exists():
         subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)

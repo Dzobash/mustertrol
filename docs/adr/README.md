@@ -63,3 +63,5 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0048: Recommend MIT and private security reporting for new repositories](0048-new-repository-licence.md) — Accepted; the user still chooses the licence and the contact
 - [0049: Fail on photo and document metadata and offer cleanup](0049-photo-and-document-metadata.md) — Accepted; PDF cleanup library remains open
 - [0050: A blueprint pattern-grid logo for mustertrol](0050-mustertrol-logo.md) — Accepted (owner, 2026-11-29); mark, wordmark and social preview
+- [0051: Check pushed history for tier 3 and trust only the push target](0051-push-target-scope-and-history-tier-three.md) — Accepted (owner, 2026-11-30); amends 0049 scope and 0007; council note 2026-12-01: new branches check every pushed commit
+- [0052: Exempt exact blobs already published](0052-exempt-exact-published-blobs.md) — Proposed; owner decision open

@@ -177,6 +177,30 @@ def minimal_pdf_pages(extra_catalog=b"", page_extra=b"", trailer=b"", extra_obje
     return assemble_pdf(objects, trailer)
 
 
+def object_stream_pdf(members, compress=False):
+    """PDF 1.5 with the given (number, body) objects packed in one object stream."""
+    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+    for number, body in [(1, b"<< /Type /Catalog /Pages 2 0 R >>"),
+                         (2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")]:
+        out += ("%d 0 obj\n" % number).encode() + body + b"\nendobj\n"
+    bodies, offsets, position = b"", [], 0
+    for number, body in members:
+        offsets.append(b"%d %d" % (number, position))
+        bodies += body + b"\n"
+        position = len(bodies)
+    header = b" ".join(offsets) + b"\n"
+    payload = header + bodies
+    if compress:
+        payload = zlib.compress(payload)
+    flate = b"/Filter /FlateDecode " if compress else b""
+    xref_offset = len(out)
+    out += (b"5 0 obj\n<< /Type /ObjStm /N %d /First %d %s/Length %d >>\nstream\n"
+            % (len(members), len(header), flate, len(payload)))
+    out += payload + b"\nendstream\nendobj\n"
+    out += b"trailer\n<< /Root 1 0 R /Size 7 >>\nstartxref\n%d\n%%%%EOF\n" % xref_offset
+    return bytes(out)
+
+
 def assemble_pdf_modern(info=b"<< /Author (Example User) >>", compress=False):
     """PDF 1.5 layout: xref stream plus the Info object inside an object stream."""
     out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
@@ -526,6 +550,22 @@ class OoxmlTests(unittest.TestCase):
         self.assertNotIn(("fail", "custom", "docProps/custom.xml cp:property"),
                          md.findings("synthetic.docx", data))
 
+    def test_each_external_rels_target_form_is_judged_alone(self):
+        cases = [("C:/you/templates/logo.png", "External", True), ("d:\\you\\logo.png", "External", True),
+                 ("file:///home/you/logo.png", "external", True), ("ftp://example.com/logo.png", "External", False),
+                 ("https://example.com/c:/logo.png", "External", False), ("-c:\\you\\logo.png", "External", True),
+                 ("a_c:/you/logo.png", "External", True), ("_c:\\you\\logo.png", "External", True)]
+        for target, mode, flagged in cases:
+            rels = ('<Relationships xmlns="' + REL + '"><Relationship Id="rId1" Type="' + WREL
+                    + '/image" Target="' + target + '" TargetMode="' + mode + '"/></Relationships>').encode()
+            data = zip_bytes(docx_parts(**{"xl/_rels/workbook.xml.rels": rels}))
+            rows = [row for row in md.findings("synthetic.xlsx", data) if row[2].startswith("xl/_rels/")]
+            with self.subTest(target=target, mode=mode):
+                self.assertEqual(bool(rows), flagged)
+                if flagged:  # Cleanup uses the same rule as the finding.
+                    stripped = md.strip("synthetic.xlsx", data)
+                    self.assertNotIn(target, read_zip(stripped).read("xl/_rels/workbook.xml.rels").decode())
+
     def test_rels_targets_are_flagged_and_emptied(self):
         external = ('<Relationships xmlns="' + REL + '">'
                     '<Relationship Id="rId1" Type="' + WREL + '/image" Target="FILE:///HOME/YOU/logo.png" TargetMode="External"/>'
@@ -781,6 +821,67 @@ class PdfTests(unittest.TestCase):
             page_extra=b"/Annots [4 0 R]",
             extra_objects=[(4, b"<< /Type /Annot /Subtype /Widget /T (FieldName) /Rect [0 0 5 5] >>")])
         self.assertEqual(md.findings("synthetic.pdf", pdf), [])
+
+    def test_widget_sharing_an_object_stream_with_a_page_is_not_a_comment(self):
+        # /ProcSet [/PDF /Text] on the page is not an annotation subtype.
+        for compress in (False, True):
+            members = [(3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [4 0 R] "
+                           b"/Resources << /ProcSet [/PDF /Text] >> >>"),
+                       (4, b"<< /Type /Annot /Subtype /Widget /T (FieldName) /Rect [0 0 5 5] >>")]
+            with self.subTest(compress=compress):
+                self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(members, compress)), [])
+                members.append((6, b"<< /Type /Annot /Subtype /Text /T (Example User) >>"))
+                self.assertIn(("fail", "comment", "PDF annotation /T"),
+                              md.findings("synthetic.pdf", object_stream_pdf(members, compress)))
+                # Comments, escapes and no whitespace still give a subtype.
+                for body in (b"<< /Subtype % note\n/Text /T (Example User) >>",
+                             b"<< /Subtyp#65 /Text /T (Example User) >>",
+                             b"<< /Subtype/#54ext /T (Example User) >>"):
+                    members[-1] = (6, body)
+                    self.assertIn(("fail", "comment", "PDF annotation /T"),
+                                  md.findings("synthetic.pdf", object_stream_pdf(members, compress)))
+        # An empty /Annots list next to a tagged-PDF /T is not an annotation.
+        tagged = [(3, b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [] >>"),
+                  (4, b"<< /Type /StructElem /S /P /T (Heading) >>")]
+        self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(tagged)), [])
+        # A link without /T beside a form field or tagged title is no comment:
+        # object-stream members are judged one at a time.
+        for neighbour in ((4, b"<< /Type /Annot /Subtype /Widget /T (City) /Rect [0 0 5 5] >>"),
+                          (4, b"<< /Type /StructElem /S /H1 /T (Heading) >>")):
+            for compress in (False, True):
+                members = [tagged[0], neighbour, (6, b"<< /Subtype /Link /Rect [0 0 5 5] >>")]
+                with self.subTest(neighbour=neighbour[1][:30], compress=compress):
+                    self.assertEqual(md.findings("synthetic.pdf", object_stream_pdf(members, compress)), [])
+        # A crafted member table cannot cut an annotation into harmless pieces.
+        annotation = b"<< /Type /Annot /Subtype /Link /T (Example User) /Rect [0 0 5 5] >>"
+        cut = annotation.index(b"/T (")
+        header = b"3 0 4 %d 5 %d\n" % (cut, len(annotation) - 2)
+        body = annotation
+        objstm = (b"5 0 obj\n<< /Type /ObjStm /N 3 /First %d /Length %d >>\nstream\n"
+                  % (len(header), len(header) + len(body))) + header + body + b"\nendstream\nendobj\n"
+        pdf = (b"%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+               b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" + objstm
+               + b"trailer\n<< /Root 1 0 R >>\n%%EOF\n")
+        self.assertIn(("fail", "comment", "PDF annotation /T"), md.findings("synthetic.pdf", pdf))
+        empty = pdf.replace(b"/N 3 /First %d" % len(header), b"/N 0 /First 0")
+        self.assertIn(("fail", "comment", "PDF annotation /T"), md.findings("synthetic.pdf", empty))
+        self.assertIsNone(md._pdf_objstm_members(b"/N 3 /First %d" % len(header), header + annotation))
+        # Brackets inside strings do not make a whole member look broken.
+        field = (4, b"<< /Type /Annot /Subtype /Widget /T (City) /Rect [0 0 5 5] >>")
+        for text in (b"a>>b<<c", b"a>>b", b"a\\)>>b", b"(a)>>b"):
+            uri = (6, b"<< /Subtype /Link /A << /S /URI /URI (https://example.com/" + text + b") >> >>")
+            for compress in (False, True):
+                with self.subTest(text=text, compress=compress):
+                    self.assertEqual(md.findings("synthetic.pdf",
+                                                 object_stream_pdf([tagged[0], field, uri], compress)), [])
+        for whole, ok in ((b"<< /A (x>>) >>", True), (b"<< /A <3E3E> >>", True), (b"<< /A % >>\n >>", True),
+                          (b"<< /A (x", False), (b"<", False), (b">> <<", False), (b"<< /A", False)):
+            self.assertEqual(md._pdf_whole_object(whole), ok, whole)
+        # Without /Type /Annot, a listed subtype is still needed: Link and 3D count.
+        for body in (b"<< /Subtype /Link /T (Example User) /Rect [0 0 5 5] >>",
+                     b"<< /Subtype /3D /T (Example User) >>"):
+            self.assertIn(("fail", "comment", "PDF annotation /T"),
+                          md.findings("synthetic.pdf", object_stream_pdf(tagged + [(6, body)])))
 
     def test_annotation_titles_are_comments_in_any_layout(self):
         indirect = minimal_pdf_pages(

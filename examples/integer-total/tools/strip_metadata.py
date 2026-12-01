@@ -15,6 +15,7 @@ import metadata_documents
 import metadata_images
 from history_messages import GitObjects
 from policy import metadata_paths
+from privacy import shown
 from scanner import environment, object_id
 
 MODULES = (metadata_images, metadata_documents)
@@ -113,15 +114,17 @@ def index_entries(root):
 
 
 def pushed_scopes(root, updates):
-    """Revision scopes for commits not yet on any remote."""
+    """Revision scopes for the commits a push sends.
+
+    An updated ref is diffed against its old commit. A new ref has no old
+    commit, and nothing local proves what the target already holds (tracking
+    refs can be stale, and an advertised tip does not prove its history), so
+    every commit reachable from it is checked (ADR 0051, council 2026-12-01).
+    """
     from history_scan import commit_exists
     scopes = []
     for local, remote in dict.fromkeys(updates):
-        if set(remote) == {'0'}:
-            # New ref: skip commits a remote-tracking ref already has; with
-            # none known, every pushed commit is checked.
-            scopes.append((local, '--not', '--remotes'))
-        elif commit_exists(root, remote):
+        if set(remote) != {'0'} and commit_exists(root, remote):
             scopes.append((local, '^' + remote))
         else:
             scopes.append((local,))
@@ -129,26 +132,51 @@ def pushed_scopes(root, updates):
 
 
 def pushed_entries(root, updates):
+    """Yield (name, blob ID, commit ID) for blobs the pushed commits add or change.
+
+    Oldest commits come first, so a repeated blob names the commit that added it.
+    """
     from history_scan import push_scopes
     push_scopes(root, updates)  # Validates every pushed object ID first.
     for scope in pushed_scopes(root, updates):
-        fields = iter(git(root, 'log', '--format=', '--raw', '-z', '--no-abbrev',
-                          '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
-                          '--full-history', '--diff-merges=first-parent', *scope, '--').split(b'\0'))
+        output = git(root, 'log', '--format=%H', '--reverse', '--raw', '-z', '--no-abbrev',
+                     '--no-renames', '--no-ext-diff', '--no-textconv', '--root',
+                     '--full-history', '--diff-merges=first-parent', *scope, '--')
+        if output and not output.endswith(b'\0'):
+            raise ValueError('metadata NOT RUN: unexpected Git log output')
+        fields = iter(output.split(b'\0'))
+        commit = None
         for header in fields:
-            if not header.strip():
+            header = header.strip()
+            if not header:
                 continue
-            oldmode, mode, old, oid, status = header.strip().split()
-            name = next(fields).decode('utf-8')
+            if not header.startswith(b':'):
+                if not object_id(header.decode('ascii', errors='replace')):
+                    raise ValueError('metadata NOT RUN: unexpected Git log output')
+                commit = header.decode('ascii')
+                continue
+            oldmode, mode, old, oid, status = header[1:].split()
+            # Undecodable names stay checkable; output escapes them.
+            name = next(fields, None)
+            if not name or commit is None:
+                raise ValueError('metadata NOT RUN: unexpected Git log output')
+            name = name.decode('utf-8', 'surrogateescape')
             if status != b'D' and mode in {b'100644', b'100755', b'120000'}:
-                yield name, oid.decode('ascii')
+                yield name, oid.decode('ascii'), commit
 
 
 def blobs(root, entries, source):
     # A persistent reader avoids one Git process per file. Repeated versions
     # (including overlapping push ranges) are read only once per path.
+    # Entries are (name, oid) or (name, oid, commit). Every commit that adds
+    # the same version is passed on, oldest first, so a rewrite misses none.
+    commits = {}
+    for name, oid, *commit in entries:
+        found = commits.setdefault((name, oid), [])
+        if commit and commit[0] not in found:
+            found.append(commit[0])
     with GitObjects(root) as objects:
-        for name, oid in dict.fromkeys(entries):
+        for (name, oid), commit in commits.items():
             if not object_id(oid):
                 raise ValueError('metadata NOT RUN: invalid blob ID')
             kind, size = objects.header(b'contents', oid)
@@ -157,12 +185,22 @@ def blobs(root, entries, source):
             data = objects.process.stdout.read(size)
             if len(data) != size or objects.process.stdout.read(1) != b'\n':
                 raise ValueError('metadata NOT RUN: incomplete blob')
-            yield name, data, source
+            yield (name, data, source, *commit)
 
 
 TEXT_SUFFIXES = {'.md', '.markdown', '.txt', '.text'}
-UNPUSHED = ('Fix: this file is dirty in an unpushed commit: clean it, `git add`, '
-            'and amend or add a commit before pushing')
+def rewrite_line(name, *commits):
+    """Remedy for a finding in pushed commits: only a rewrite removes it."""
+    more = len(commits) - 10
+    listed = ', '.join(c[:12] for c in commits[:10]) + (
+        f' and {more} more (`git log --raw --no-abbrev` on the pushed range lists them)' if more > 0 else '')
+    where = f'commit {listed}' if commits else 'a pushed commit'
+    return (f'Fix: {shlex.quote(shown(name))} gets this version in {where}, which this push '
+            'sends. A later cleanup commit does not help: the old version is still '
+            'pushed. Rewrite every commit that adds this version before pushing and clean the file '
+            'there (for example with `git rebase -i`); rewriting a reviewed commit needs the owner\'s '
+            'OK and a new review. If the target already has that commit, use an exact-path '
+            'exemption accepted in an ADR instead')
 
 
 def worktree_dirty(root, name):
@@ -190,13 +228,15 @@ def fix_line(name, data, rows):
         return 'Fix: export as plain SVG'
     if data.startswith(b'PK\x03\x04') and 'embedded-file' in kinds:
         return 'Fix: re-save without embedded packages, or use an accepted file exemption'
+    if shown(name) != name:
+        return 'Fix: rename the file to plain characters, then run make strip-metadata FILE=<new name>'
     return f'Fix: make strip-metadata FILE={shlex.quote(name)}'
 
 
 def report(entries, names, root=None):
     failed = False
     seen = set()
-    for name, data, source in entries:
+    for name, data, source, *commit in entries:
         if name in names:
             continue
         key = name, hashlib.sha256(data).digest()
@@ -207,7 +247,7 @@ def report(entries, names, root=None):
         if not rows:
             continue
         for level, kind, where in rows:
-            print(f'{level.upper()} metadata: {name}: {kind} ({where}) [{source}]')
+            print(f'{level.upper()} metadata: {shown(name)}: {kind} ({where}) [{source}]')
             failed |= level == 'fail'
         # Remedies use the existing findings, never trial-strip/reparse files.
         line = fix_line(name, data, rows)
@@ -217,7 +257,7 @@ def report(entries, names, root=None):
         if not (pushed and strip) or (root is not None and worktree_dirty(root, name)):
             print(line)
         if pushed:
-            print(UNPUSHED)
+            print(rewrite_line(name, *commit))
         if any(kind in {'comment', 'tracked-change'} for _, kind, _ in rows):
             print('Fix: resolve the comments or changes in the program')
     if failed:
@@ -241,6 +281,17 @@ def check(root, files, config, *, index=False):
     print('PASS: photo and document metadata (worktree' + (' and index)' if index else ')'))
 
 
+def tier3_pushed(root, entries, config):
+    """Infrastructure values in pushed blobs, even when a later commit removed them."""
+    from privacy import tier3_designated, tier3_flagged
+    hits = tier3_flagged(blobs(root, entries, 'pushed blob'), tier3_designated(root, config),
+                         config, 'pushed blob',
+                         on_hit=lambda entry: print(rewrite_line(entry[0], *entry[3:])))
+    if hits:
+        raise ValueError(f'privacy gate failed: {len(hits)} tier-3 finding(s) in pushed commits')
+    print('PASS: privacy tier 3 in pushed commit changes (heuristic coverage; not proof of absence)')
+
+
 def pre_push(root):
     from history_scan import pushed_updates, scan_history
     try:
@@ -248,7 +299,17 @@ def pre_push(root):
         if updates:
             scan_history(root, updates=updates)
             config = json.loads((root / 'project.json').read_text())
-            report(blobs(root, pushed_entries(root, updates), 'pushed blob'), exemptions(root, config), root)
+            entries = list(pushed_entries(root, updates))
+            failures = []
+            # Run both checks so one push shows every finding.
+            for run in (lambda: report(blobs(root, entries, 'pushed blob'), exemptions(root, config), root),
+                        lambda: tier3_pushed(root, entries, config)):
+                try:
+                    run()
+                except ValueError as error:
+                    failures.append(str(error))
+            if failures:
+                raise ValueError('; '.join(failures))
             print('PASS: photo and document metadata in pushed commit changes')
     except (OSError, UnicodeError):
         print('metadata/history NOT RUN: required command or input unavailable')
@@ -311,7 +372,8 @@ def strip_file(root, value):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    if sys.argv[1:] == ['--pre-push']:
+    if sys.argv[1:2] == ['--pre-push'] and len(sys.argv) <= 4:
+        # Git's remote name and URL may follow; the scope does not depend on them.
         return pre_push(root)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('files', nargs='+')

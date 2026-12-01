@@ -126,13 +126,13 @@ global or sudo host installs. The combined tree is `round-2s-v4`. See
 [ADR 0049](../adr/0049-photo-and-document-metadata.md) adds photo/document
 metadata checks and approved cleanup, with exact-path ADR exemptions. See
 [validation](round-2t-validation.md) and [user help](../../template/files/docs/reference/checks.md#photo-and-document-metadata).
-Worktree and index metadata are checked; pre-push adds changed blobs of commits
-not yet on any remote. Limits:
+Worktree and index metadata are checked; pre-push adds changed blobs of every
+pushed commit, all of a new branch's ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)). Limits:
 
 - Visible document text, plain ZIP contents, SVG data-URI images and video/audio
   are not checked.
-- Metadata already in history on a remote is not checked; cleaning it needs an
-  owner-approved history rewrite.
+- Metadata in commits an updated branch already had is not checked again;
+  cleaning it needs an owner-approved history rewrite.
 - Old binary Office formats and unsupported photos fail; convert them first.
 - PDF cleanup is not offered; export a clean copy from your PDF program.
 - Non-standard PDF Info keys (for example `/Company`) are not read by the check.
@@ -157,17 +157,69 @@ Low findings from both round-2t reviews and both delta reviews, in one list:
 - Ctrl-C held during a helper save is dropped rather than re-delivered.
 - The `privacy.md` link wording needs a documentation follow-up.
 
-Final-check findings (round 2t, `1d198c8`), not fixed:
+Final-check findings (round 2t, `1d198c8`); open unless marked fixed:
 
-- Medium: a clean PDF form whose page and widget share one object stream can fail as
-  "PDF annotation /T" (subtype names are matched across the whole object stream). Workaround:
-  exempt the exact file through an accepted ADR, or save the PDF without object streams.
-- Medium: an external `.rels` path written as `C:/…` (forward slashes, no `file:`) passes.
+- Fixed in round-2t-v7 (was Medium): a clean PDF form whose page and widget share one
+  object stream failed as "PDF annotation /T"; subtypes now count only after `/Subtype`.
+- Fixed in round-2t-v7 (was Medium): an external `.rels` path written as `C:/…` passed;
+  drive letters now take either slash.
+- Low (since round-2t-v8): an annotation whose `/Subtype` is an indirect reference or
+  an unlisted name is reported only when its object (or its object-stream member)
+  holds a literal `/Annot` token and no `/Widget`; a page's `/Annots` list does not count.
+  Object-stream members are judged one at a time when the member table is plausible
+  (first offset 0; in every member, dictionaries open and close in order outside
+  strings and comments); otherwise the stream is judged whole.
 - Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
-  `--no-verify`); a new branch trusts commits any remote-tracking ref already has.
+  `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
+  remote-tracking ref already had; it now skips only what the push target advertises.
 - Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
-  marker; WARN-only pushed files still print a fix line; `TargetMode` is matched
-  case-sensitively; raw U+FEFF characters in two source files.
+  marker; WARN-only pushed files still print a fix line; `TargetMode` was matched
+  case-sensitively (fixed in round-2t-v7); raw U+FEFF characters in two source files.
+
+## Round 2t review 3: push-history gaps (round-2t-v5)
+
+An outside review (Sol, review round 3) and the owner found four gaps; eight
+independent verifiers reproduced them on `0c4975e`. Fixed in round-2t-v5 per
+[ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md):
+
+- Major: tier 3 read only current files, so a value removed by a later commit
+  was still pushed. Pre-push now runs tier 3 over pushed blobs.
+- Low (rated Major by the review): a new branch skipped commits on any remote,
+  so a private backup could exempt a public first push. Only the target counts now.
+- Minor: the pushed-blob fix line suggested "amend or add a commit"; a cleanup
+  commit never clears it. The line now names the commit to rewrite.
+- Minor: an Inkscape PNG failed tier 3 with no remedy. Metadata now runs first
+  and tier 3 points media files to `make strip-metadata`.
+
+Five independent reviews of `b7703e3` (Sol, GLM, Opus, DeepSeek, Mistral) led to
+round-2t-v6: trust needs the push URL to equal the remote's only fetch URL, nested
+remote names are refused, every commit adding a flagged version is named, finding
+lines escape file names, and `tier3_files` must be a list.
+
+A council (Opus, Mistral Large; Sol preferred scanning every commit) first chose
+to ask the push target with `git ls-remote` before skipping commits, because a
+remote moved with `git remote set-url` kept trusted private tracking refs. Six
+review rounds then found further ways around that query (URL rewriting, askpass,
+transport settings, remote helpers, a shallow target advertising a tip whose
+history it lacks). The council reconsidered (Opus and Sol for checking every
+commit) and a new branch now has every pushed commit checked, with no query.
+
+Remaining limits: commit and tag messages get no tier-3 scan; old findings
+already on the target block a new branch until an owner-approved rewrite or an
+exact-path exemption ([Proposed ADR 0052](../adr/0052-exempt-exact-published-blobs.md)
+would add a narrower blob exemption); a project's first push may flag tier-3
+values in old history.
+
+Version note: the push-history branch (`e5c6fcf`) and the metadata branch
+(`0bbe7a5`) both used `round-2t-v7` for different contents; `round-2t-v8` is the
+metadata branch alone and `round-2t-v9` is their merge. `round-2t-v10` is the
+push-history branch's next fix, `round-2t-v11` the metadata branch's, and
+`round-2t-v12` merges them; `round-2t-v13` is the push-history branch's next fix
+and `round-2t-v14` the metadata branch's; `round-2t-v15` merges them;
+`round-2t-v16` is the push-history branch's next fix and `round-2t-v17` the metadata
+branch's; `round-2t-v18` is the push-history branch's and `round-2t-v19` the
+metadata branch's after that; `round-2t-v20` (push-history: check every commit of a
+new branch) and `round-2t-v19` merge as `round-2t-v21`.
 
 ## T2-4: Copied file and documentation volume (open)
 

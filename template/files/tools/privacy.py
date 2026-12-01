@@ -3,9 +3,11 @@ import ipaddress
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from files import source_files
@@ -106,8 +108,16 @@ def scan(root, path, files, config):
     print("PASS: privacy tiers 1, 2 and 3 (heuristic coverage; not proof of absence)")
 
 
-def tier3(root, files, config):
-    designated = config.get("tier3_files", [])
+MEDIA_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".tif", ".tiff", ".heic",
+                  ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"}
+
+
+def tier3_designated(root, config):
+    designated = config.get("tier3_files")
+    if designated is None:  # missing or explicit null
+        designated = []
+    if not isinstance(designated, list) or not all(isinstance(name, str) for name in designated):
+        raise ValueError("tier3_files must be a list of exact paths")
     if designated:
         adr = config.get("tier3_adr")
         if not adr or not (root / adr).is_file():
@@ -121,15 +131,70 @@ def tier3(root, files, config):
         for name in designated:
             if Path(name).is_absolute() or ".." in Path(name).parts or any(c in name for c in "*?[") or f"`{name}`" not in record:
                 raise ValueError("tier-3 file must be an exact path named in the ADR")
-    failures = 0
-    for path in files:
-        data = path.read_bytes()
-        name = path.relative_to(root).as_posix()
-        text = data.decode("utf-8", errors="ignore")
-        if name not in designated and site_values(text):
-            public = config["visibility"] == "public"
-            print(f"{'FAIL' if public else 'WARNING'} tier 3: {name} (value redacted)")
-            failures += int(public)
+    return designated
+
+
+def shown(name):
+    """A file name safe to print on one line: controls, invisible format
+    characters (such as right-to-left overrides), line separators and
+    undecodable bytes are escaped. Never use the result as a file argument."""
+    text = name.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c
+                   for c in text)
+
+
+def media_hint(name, data):
+    """Binary media often carries the value in metadata, e.g. Inkscape's PNG note."""
+    suffix = Path(name).suffix.lower()
+    if suffix == ".pdf" or data.startswith(b"%PDF-"):
+        return ("Fix: the value may be in the PDF's metadata; export a clean copy "
+                "from your PDF program")
+    if suffix == ".gif":
+        return "Fix: the value may be in the GIF comment; remove the comment in your editor"
+    if suffix in {".tif", ".tiff", ".heic"}:
+        return "Fix: the value may be in the file's metadata; convert it to a clean PNG or JPEG"
+    if suffix in MEDIA_SUFFIXES:
+        target = (f"FILE={shlex.quote(name)}" if shown(name) == name
+                  else "FILE=<new name> after renaming the file to plain characters")
+        return ("Fix: the value may be in the file's metadata (Inkscape PNGs carry "
+                f"a software note); clean it with make strip-metadata {target}")
+    if b"\0" in data[:8000]:
+        return ("Fix: the value is inside this binary file; remove it at the source "
+                "and do not commit build output")
+    return None
+
+
+def tier3_flagged(entries, designated, config, source=None, on_hit=None):
+    """Print one redacted line per hit; return the entries that fail the gate.
+
+    Entries are (name, data, ...) tuples. Hits are returned without their data,
+    as (name, ...), so a large push does not keep flagged contents in memory.
+    on_hit(entry) runs right after each finding's lines, for extra remedies.
+    Anything but an explicit private visibility is treated as public.
+    """
+    public = config.get("visibility") != "private"
+    failed = []
+    for entry in entries:
+        name, data = entry[0], entry[1]
+        if name in designated or not site_values(data.decode("utf-8", errors="ignore")):
+            continue
+        label = f" [{source}]" if source else ""
+        print(f"{'FAIL' if public else 'WARNING'} tier 3: {shown(name)} (value redacted){label}")
+        # A pushed version is fixed by a rewrite, not by cleaning today's file.
+        hint = None if source else media_hint(name, data)
+        if hint:
+            print(hint)
+        if on_hit:
+            on_hit(entry)
+        if public:
+            failed.append((name, *entry[2:]))
+    return failed
+
+
+def tier3(root, files, config):
+    designated = tier3_designated(root, config)
+    entries = ((path.relative_to(root).as_posix(), path.read_bytes()) for path in files)
+    failures = len(tier3_flagged(entries, designated, config))
     if failures:
         raise ValueError(f"privacy gate failed: {failures} finding(s)")
     print("PASS: privacy tier 3 (heuristic coverage; not proof of absence)")

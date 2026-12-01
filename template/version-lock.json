@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "template_version": "round-2t-v4",
-  "sha256": "8fc35880b7e833f97b8ecb25ac1f9e3882a1fb22f3bf2a4e39cff00e5dce9e86",
+  "template_version": "round-2t-v21",
+  "sha256": "caa652905aef30a603c1ab70eb6dfe3eebcfddb2a3bc63a51d42197843f582af",
   "history": [
     "round-2e-v1",
     "round-2f-v1",
@@ -22,6 +22,23 @@
     "round-2t-v1",
     "round-2t-v2",
     "round-2t-v3",
-    "round-2t-v4"
+    "round-2t-v4",
+    "round-2t-v5",
+    "round-2t-v6",
+    "round-2t-v7",
+    "round-2t-v8",
+    "round-2t-v9",
+    "round-2t-v10",
+    "round-2t-v11",
+    "round-2t-v12",
+    "round-2t-v13",
+    "round-2t-v14",
+    "round-2t-v15",
+    "round-2t-v16",
+    "round-2t-v17",
+    "round-2t-v18",
+    "round-2t-v19",
+    "round-2t-v20",
+    "round-2t-v21"
   ]
 }
