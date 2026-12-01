@@ -236,7 +236,8 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         os.environ.pop('MUSTERTROL_PRE_PUSH', None)
         # The proxy check reads global Git config; keep the machine's out.
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-        for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH'):
+        for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
+                    'GIT_CONFIG_COUNT'):
             os.environ.pop(key, None)
         self.image = self.repo / 'picture.png'
         self.image.write_bytes(synthetic_png(True))
@@ -449,6 +450,24 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             self.assertIsNone(sm.bounded(['sh', '-c', script], self.repo))
         time.sleep(2.5)
         self.assertFalse(marker.exists())
+
+    def test_bounded_does_not_wait_for_a_detached_child(self):
+        script = 'setsid sh -c "sleep 3" & sleep 5'
+        start = time.monotonic()
+        with patch.object(sm, 'LS_REMOTE_TIMEOUT', 0.3):
+            self.assertIsNone(sm.bounded(['sh', '-c', script], self.repo))
+        self.assertLess(time.monotonic() - start, 2.8)
+
+    def test_remote_transport_settings_skip_the_target_query(self):
+        self.assertFalse(sm.routed_elsewhere(self.repo))
+        for key in ('uploadpack', 'receivepack', 'proxy', 'vcs'):
+            with self.subTest(key=key):
+                self.git('config', f'remote.origin.{key}', 'example')
+                self.assertTrue(sm.routed_elsewhere(self.repo))
+                self.git('config', '--unset', f'remote.origin.{key}')
+        with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='remote.origin.proxy',
+                        GIT_CONFIG_VALUE_0='socks5h://proxy.example.com:9050'):
+            self.assertTrue(sm.routed_elsewhere(self.repo))
 
     def test_target_query_never_runs_an_askpass_program(self):
         marker = self.base / 'asked'

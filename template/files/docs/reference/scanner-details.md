@@ -324,9 +324,11 @@ by name with `git ls-remote` and skips only commits reachable from tips it
 advertises; a WARN line counts them. Git itself shows no prompt (no credential
 helper, askpass, terminal or SSH passphrase prompt), though an SSH agent may ask
 to confirm a key; the query never fetches missing objects, times out after 30
-seconds and accepts at most 4 MiB and 2,000 refs. With a proxy or own SSH command
-configured, or with URL rewriting only in your global Git config (the URLs then
-differ), the hook does not query and checks every pushed commit.
+seconds and uses at most 4 MiB and 2,000 distinct tips. With a proxy, an own SSH
+command, Git configuration passed through the environment, a remote `proxy`,
+`uploadpack`, `receivepack` or `vcs` setting, or URL rewriting only in your
+global Git config (the URLs then differ), the hook does not query and checks
+every pushed commit.
 In every other case, including a URL changed with `git remote set-url` or a
 failed query, every pushed commit is checked. Up to ten commits that add a
 flagged version are named, with a count of the rest. The
