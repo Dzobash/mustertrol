@@ -199,13 +199,15 @@ remote moved with `git remote set-url` kept trusted private tracking refs.
 
 Remaining limits: commit and tag messages get no tier-3 scan; a push target that
 advertises commits it lacks could exempt them; a new branch whose tracking refs
-would exempt commits costs one prompt-free `git ls-remote` call (failure means a
-full check); a project's first push may flag tier-3 values in old history.
+would exempt commits costs one `git ls-remote` call without Git prompts (an SSH
+agent may still ask to confirm a key; failure, a proxy or an own SSH command
+means a full check); a project's first push may flag tier-3 values in old history.
 
 Version note: the push-history branch (`e5c6fcf`) and the metadata branch
 (`0bbe7a5`) both used `round-2t-v7` for different contents; `round-2t-v8` is the
 metadata branch alone and `round-2t-v9` is their merge. `round-2t-v10` is the
-push-history branch's next fix and `round-2t-v11` the metadata branch's.
+push-history branch's next fix, `round-2t-v11` the metadata branch's, and
+`round-2t-v12` merges them.
 
 ## T2-4: Copied file and documentation volume (open)
 

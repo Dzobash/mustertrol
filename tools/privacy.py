@@ -135,10 +135,11 @@ def tier3_designated(root, config):
 
 
 def shown(name):
-    """A file name safe to print on one line: controls, line separators and
+    """A file name safe to print on one line: controls, invisible format
+    characters (such as right-to-left overrides), line separators and
     undecodable bytes are escaped. Never use the result as a file argument."""
     text = name.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
-    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in ("Cc", "Zl", "Zp") else c
+    return "".join(f"\\u{ord(c):04x}" if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") else c
                    for c in text)
 
 

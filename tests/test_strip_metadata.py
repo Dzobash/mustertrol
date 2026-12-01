@@ -4,10 +4,12 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -232,6 +234,10 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         os.environ.pop('MUSTERTROL_PRE_PUSH', None)
+        # The proxy check reads global Git config; keep the machine's out.
+        os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH'):
+            os.environ.pop(key, None)
         self.image = self.repo / 'picture.png'
         self.image.write_bytes(synthetic_png(True))
 
@@ -411,32 +417,88 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: clean synthetic image')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
-        real_run = subprocess.run
+        real_bounded = sm.bounded
+        new = [(pushed, '0' * 40)]
 
-        def broken(command, *args, **kwargs):
-            if 'ls-remote' in command:
-                if failure == 'timeout':
-                    raise subprocess.TimeoutExpired(command, sm.LS_REMOTE_TIMEOUT)
-                return subprocess.CompletedProcess(command, failure == 'exit', stdout=failure_output, stderr=b'')
-            return real_run(command, *args, **kwargs)
+        def scan():
+            sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, new, ('origin', url)), 'pushed blob'), [])
 
-        for failure, failure_output in (('timeout', b''), ('exit', b''), ('garbage', b'not an id\trefs/heads/main\n')):
-            with self.subTest(failure=failure), patch.object(sm.subprocess, 'run', side_effect=broken), \
+        for answer in (None, b'not an id\trefs/heads/main\n',
+                       b''.join(b'%040x\trefs/heads/b%d\n' % (n, n) for n in range(sm.MAX_TIPS + 1))):
+            fake = lambda command, root, **kw: answer if 'ls-remote' in command else real_bounded(command, root, **kw)
+            with self.subTest(answer=answer if answer is None else answer[:20]), \
+                    patch.object(sm, 'bounded', side_effect=fake), \
                     self.assertRaisesRegex(ValueError, 'metadata findings'):
                 output = io.StringIO()
                 try:
                     with contextlib.redirect_stdout(output):
-                        sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, [(pushed, '0' * 40)],
-                                                                        ('origin', url)), 'pushed blob'), [])
+                        scan()
                 finally:
                     self.assertIn('checking every pushed commit', output.getvalue())
         # No query at all when the tracking refs would exempt nothing.
-        with patch.object(sm.subprocess, 'run', wraps=real_run) as calls:
+        with patch.object(sm, 'bounded', wraps=real_bounded) as calls:
             self.git('update-ref', '-d', 'refs/remotes/origin/main')
             with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
-                list(sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, [(pushed, '0' * 40)],
-                                                                     ('origin', url)), 'pushed blob'), []))
-        self.assertFalse([c for c in calls.call_args_list if 'ls-remote' in c.args[0]])
+                scan()
+        self.assertFalse(calls.call_args_list)
+
+    def test_bounded_kills_the_whole_process_group_on_timeout(self):
+        marker = self.base / 'survivor'
+        script = f'(sleep 2; touch {shlex.quote(str(marker))}) & wait'
+        with patch.object(sm, 'LS_REMOTE_TIMEOUT', 0.3):
+            self.assertIsNone(sm.bounded(['sh', '-c', script], self.repo))
+        time.sleep(2.5)
+        self.assertFalse(marker.exists())
+
+    def test_target_query_never_runs_an_askpass_program(self):
+        marker = self.base / 'asked'
+        askpass = self.base / 'askpass'
+        askpass.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(marker))}\necho secret\n')
+        askpass.chmod(0o700)
+        self.git('config', 'core.askPass', str(askpass))
+        subprocess.run(['git', *sm.QUIET_CONFIG, 'credential', 'fill'], cwd=self.repo,
+                       env=sm.quiet_environment(), input=b'protocol=https\nhost=example.com\n\n',
+                       capture_output=True, timeout=10)
+        self.assertFalse(marker.exists())
+
+    def test_target_query_settings_rule_out_prompts(self):
+        env = sm.quiet_environment()
+        for key, value in (('GIT_TERMINAL_PROMPT', '0'), ('GIT_ASKPASS', 'false'), ('SSH_ASKPASS', 'false'),
+                           ('SSH_ASKPASS_REQUIRE', 'never'), ('GIT_NO_LAZY_FETCH', '1')):
+            self.assertEqual(env[key], value)
+        self.assertIn('BatchMode=yes', env['GIT_SSH_COMMAND'])
+        self.assertIn('credential.helper=', sm.QUIET_CONFIG)
+        with patch.object(sm.subprocess, 'Popen', wraps=subprocess.Popen) as popen:
+            sm.bounded(['true'], self.repo)
+        self.assertTrue(popen.call_args.kwargs['start_new_session'])
+        self.assertEqual(popen.call_args.kwargs['stdin'], subprocess.DEVNULL)
+
+    def test_proxy_or_own_ssh_command_skips_the_target_query(self):
+        with patch.object(sm, 'routed_elsewhere', return_value=False):
+            self.assertEqual(sm.advertised_tips(self.repo, 'missing')[0], None)  # unreachable, not routed
+        self.git('config', 'http.proxy', 'socks5h://proxy.example.com:9050')
+        self.assertTrue(sm.routed_elsewhere(self.repo))
+        tips, reason = sm.advertised_tips(self.repo, 'origin')
+        self.assertIsNone(tips)
+        self.assertIn('proxy', reason)
+
+    def test_target_is_queried_by_name_so_urls_are_not_rewritten_twice(self):
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: synthetic dirty image')
+        dirty = self.git('rev-parse', 'HEAD').stdout.strip()
+        public, other = self.bare('public'), self.bare('other', dirty)
+        alias = 'example-alias:origin'
+        self.git('remote', 'add', 'origin', alias)
+        # alias -> public for this remote; public -> other only if rewritten again.
+        self.git('config', f'url.{public}.insteadOf', alias)
+        self.git('config', f'url.{other}.insteadOf', public)
+        self.git('update-ref', 'refs/remotes/origin/main', dirty)
+        self.image.write_bytes(synthetic_png())
+        self.git('add', 'picture.png')
+        self.git('commit', '-m', 'test: clean synthetic image')
+        pushed = self.git('rev-parse', 'HEAD').stdout.strip()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'metadata findings'):
+            self.check(updates=[(pushed, '0' * 40)], target=('origin', public))
 
     def test_nested_remote_name_does_not_trust_another_remote(self):
         self.git('add', 'picture.png')
@@ -643,7 +705,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(ValueError):
             sm.report([('picture.png', data, 'pushed blob')], [], self.repo)
-        self.assertIn('Rewrite each named commit', out.getvalue())
+        self.assertIn('Rewrite every commit that adds this version', out.getvalue())
         self.assertNotIn('strip-metadata', out.getvalue())  # worktree copy is clean
         self.image.write_bytes(data)
         out = io.StringIO()
