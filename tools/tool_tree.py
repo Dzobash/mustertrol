@@ -9,12 +9,19 @@ outside the lists below. Regenerate the copies with `make sync-tools` and
 Root-only tools never reach the template: the development gate, the sample
 assembler, the version lock, the container runner and this regeneration tool.
 The example's only extra tool is its tailored content check.
+
+Regeneration validates every source and destination first: a symlinked tree,
+symlinked ancestor or symlinked target is refused before a single write. Each
+file then lands through a temporary in its own directory and is replaced
+atomically, so a repository cannot redirect a copy outside its tree.
 """
 import argparse
 import json
-import shutil
+import os
 import stat
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from template_samples import selection
@@ -37,9 +44,31 @@ EXAMPLE_ONLY = ('project_checks.py',)
 IGNORED = '__pycache__'
 
 
+def tracked_cache(directory):
+    """Git-tracked paths inside one tree's Python cache, relative to that tree.
+
+    A tools directory outside a repository tracks nothing, so its cache is
+    build noise; a committed cache file is an entry the copies must not carry.
+    """
+    result = subprocess.run(['git', 'ls-files', '-z', '--', IGNORED],
+                            cwd=directory, capture_output=True)
+    if result.returncode:
+        return set()
+    return {name for name in result.stdout.decode().split('\0') if name}
+
+
+def cache_problems(directory):
+    """Name every tracked cache file: only untracked Python artifacts are ignored."""
+    return [name + ': tracked file under ' + IGNORED + ' is neither canonical nor a listed exception'
+            for name in sorted(tracked_cache(directory))]
+
+
 def canonical_files():
     """Canonical tool files by name; refuse anything a flat copy cannot carry."""
     files = {}
+    problems = cache_problems(CANONICAL)
+    if problems:
+        raise ValueError('\n'.join(problems))
     for path in sorted(CANONICAL.iterdir()):
         if path.name == IGNORED:
             continue
@@ -59,6 +88,7 @@ def differences(directory, allowed):
     found, present, problems = {}, set(), []
     for path in sorted(directory.iterdir()):
         if path.name == IGNORED:
+            problems.extend(cache_problems(directory))
             continue
         present.add(path.name)
         if path.is_symlink() or not path.is_file():
@@ -78,29 +108,88 @@ def differences(directory, allowed):
     return problems
 
 
+def _real_tree(directory):
+    """Refuse a destination tree that is, or is reached through, a symlink."""
+    directory = Path(directory)
+    if directory.is_symlink():
+        raise ValueError('destination tree must not be a symlink: ' + str(directory))
+    if not directory.is_dir():
+        raise ValueError('destination tree must be a real directory: ' + str(directory))
+    if directory.is_relative_to(ROOT):
+        current = ROOT
+        for part in directory.relative_to(ROOT).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError('destination tree reached through a symlink: ' + str(current))
+    return directory
+
+
+def _real_target(root, target):
+    """Keep every write or removal inside its tree and off symlinked paths."""
+    root, target = Path(root), Path(target)
+    if target == root or not target.is_relative_to(root):
+        raise ValueError('destination must stay inside the tools tree: ' + str(target))
+    current = root
+    for part in target.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError('refusing a symlinked destination: ' + str(current))
+    return target
+
+
+def _checked_tree(directory, names):
+    """Validate a destination tree and every path regeneration will touch."""
+    directory = _real_tree(directory)
+    for name in names:
+        _real_target(directory, directory / name)
+    for path in sorted(directory.iterdir()):
+        _real_target(directory, path)
+    return directory
+
+
+def _atomic_copy(source, target, root):
+    """Copy one validated file through a same-directory temporary, then verify it."""
+    source = Path(source)
+    if source.is_symlink() or not source.is_file():
+        raise ValueError('source must be a regular file: ' + str(source))
+    target = _real_target(root, target)
+    parent = target.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    if (parent.is_symlink() or not parent.is_dir()
+            or not parent.resolve().is_relative_to(Path(root).resolve())):
+        raise ValueError('destination must stay inside the tools tree: ' + str(target))
+    data = source.read_bytes()
+    mode = stat.S_IMODE(source.stat().st_mode)
+    handle, temporary = tempfile.mkstemp(dir=parent, prefix='.' + target.name + '.', suffix='.tmp')
+    try:
+        with os.fdopen(handle, 'wb') as stream:
+            stream.write(data)
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+    if target.is_symlink() or target.read_bytes() != data or stat.S_IMODE(target.stat().st_mode) != mode:
+        raise ValueError('copied file differs after writing: ' + str(target))
+
+
 def _prune(directory, canonical, allowed):
     for path in sorted(directory.iterdir()):
+        if path.name == IGNORED:
+            continue
         if path.is_file() and path.name not in canonical and path.name not in allowed:
+            name = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
             path.unlink()
-            try:
-                name = path.relative_to(ROOT).as_posix()
-            except ValueError:
-                name = path.name
             print('removed ' + name + ': unlisted extra tool')
-
-
-def _copy(source, target):
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
-    target.chmod(stat.S_IMODE(source.stat().st_mode))
 
 
 def sync(directory, allowed):
     """Write exact canonical copies and refuse a tree that does not match."""
     canonical = canonical_files()
-    directory.mkdir(exist_ok=True)
+    allowed = tuple(allowed)
+    directory = _checked_tree(directory, sorted(set(canonical) | set(allowed)))
     for name, source in canonical.items():
-        _copy(source, directory / name)
+        _atomic_copy(source, directory / name, directory)
     _prune(directory, canonical, allowed)
     problems = differences(directory, allowed)
     if problems:
@@ -109,14 +198,22 @@ def sync(directory, allowed):
 
 def sync_example(example=EXAMPLE, template=TEMPLATE):
     """Regenerate every fixed file the example selects from the template."""
+    example, template = _real_tree(example), Path(template)
     manifest = json.loads((template / 'manifest.json').read_text(encoding='utf-8'))
     answers = json.loads((example / 'project.json').read_text(encoding='utf-8'))
     if answers.get('template_version') != manifest['template_version']:
         raise ValueError('example template_version must equal the manifest template_version')
     selected = selection(manifest, answers, template)
+    # Every source and destination is validated before the first write.
     for source, relative in selected:
-        _copy(source, example / relative)
-    _prune(example / 'tools', canonical_files(), EXAMPLE_ONLY)
+        if source.is_symlink() or not source.is_file():
+            raise ValueError('source must be a regular file: ' + str(source))
+        _real_target(example, example / relative)
+    canonical = canonical_files()
+    _checked_tree(example / 'tools', sorted(set(canonical) | set(EXAMPLE_ONLY)))
+    for source, relative in selected:
+        _atomic_copy(source, example / relative, example)
+    _prune(example / 'tools', canonical, EXAMPLE_ONLY)
     for source, relative in selected:
         target = example / relative
         if (source.read_bytes() != target.read_bytes()
