@@ -13,27 +13,18 @@ Use `example.com`, `home.arpa`, documentation IP ranges and `/home/you`.
 The `design/` directory is owner-supplied reference material: do not change or
 stage it. It is excluded from this implementation's distributable tree.
 
-## Container boundary (round 2c)
+## Branches and commits
 
 Work only on a named task branch, never main. Every new AI commit names its
-model in a
-Co-Authored-By trailer. Check the diff for private data before each commit
-and push; never bypass a hook or open its external personal-pattern list.
+model in a Co-Authored-By trailer. Check the diff for private data before each
+commit and push; never bypass a hook or open its external personal-pattern list.
 
-Rootless Podman only. Every pull, build and run belongs to the one audited
-runner in ADR 0026. Owner decision, 2026-11-09: approval for each pull, each
-build and each run stays required. The gate stays open while
-[G1](docs/reference/known-issues.md#g1-unpinned-images-outside-from-medium-deferred)
-is unresolved. Closing it requires a G1 fix, a clean review of the exact
-commit and the owner's confirmation in writing. Name the image and purpose
-in each approval request. Afterwards use only
-`make container-run RECIPE=<name> AGENT=<model>`.
-Typed docker/podman/buildah, rootful engines, wrapper bypasses and host installs
-are forbidden. A missing capability fails; never weaken a limit or change
-host settings. The legacy Copier files and entry points are withdrawn. Repository creation
-follows KICKOFF.md and needs no engine.
-Tests with fake engines do not close this approval gate. Tool command
-adapters and CI audit upload are not implemented at this checkpoint.
+<a id="container-boundary-round-2c"></a>
+## Containers
+
+The development container runner is frozen ([ADR 0054](docs/adr/0054-freeze-container-runner-and-keep-audit-records.md));
+typed `docker`/`podman`/`buildah`, wrapper bypasses and host installs are forbidden.
+Follow [docs/how-to/containers.md](docs/how-to/containers.md) for the runner rules and open approval gate.
 
 ## Plan
 

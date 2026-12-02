@@ -152,3 +152,15 @@ This evidence covers this one recipe and source revision on this host.
 Independent exact-commit peer review of the fixes is still pending. The
 [approval gate](../../AGENTS.md#container-boundary-round-2c) is unchanged;
 this invocation does not close it or authorize another operation.
+
+## Status note — 2026-12-02
+
+Under [ADR 0054](0054-freeze-container-runner-and-keep-audit-records.md)
+(owner full-auto choice, option b), the development container runner is frozen
+pending a revisit at release `0.1.0`, when it will be retired if no container
+need has appeared. The operational runner rules and the still-open
+per-operation approval gate now live in
+[docs/how-to/containers.md](../how-to/containers.md) rather than in
+`AGENTS.md`. A privacy review of the tracked `.audit/` files found no personal
+data, host paths or infrastructure details, so `.audit/` stays tracked as
+historical evidence and no Git history is rewritten.
