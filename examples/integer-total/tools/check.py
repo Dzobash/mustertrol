@@ -266,7 +266,7 @@ def stages(files, config, *, pre_push=False):
         raise ValueError("visibility must be answered")
     required_ignores()
     structure(files)
-    adr_check(ROOT, config)
+    adr_check(ROOT, config, files)
     instruction_check(ROOT, files)
     # Metadata first: its fix line names the cause when a value such as
     # Inkscape's software note in a PNG would also trip tier 3.

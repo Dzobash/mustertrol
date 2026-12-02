@@ -57,15 +57,19 @@ def parse_header(name, text):
     status, metadata = match.groups()
     links = {key: [] for key in LINK_KEYS}
     index = 3
-    while index < len(lines) and LINK_RE.fullmatch(lines[index]):
-        key, values = LINK_RE.fullmatch(lines[index]).groups()
+    while index < len(lines) and lines[index] != '':
+        match = LINK_RE.fullmatch(lines[index])
+        if not match:
+            raise ValueError(name + ':' + str(index + 1) + ': header lines after Status must be '
+                             + '/'.join(LINK_KEYS) + ' lists of ADR numbers')
+        key, values = match.groups()
         if links[key]:
             raise ValueError(name + ':' + str(index + 1) + ': duplicate ' + key + ' line')
         links[key] = values.split(', ')
         if len(set(links[key])) != len(links[key]):
             raise ValueError(name + ':' + str(index + 1) + ': repeated ADR number in ' + key)
         index += 1
-    if index >= len(lines) or lines[index] != '':
+    if index >= len(lines):
         raise ValueError(name + ':' + str(index + 1) + ': expected one blank line after the header')
     return dict(name=name, number=number, title=title, status=status, metadata=metadata,
                 links=links, body='\n'.join(lines[index + 1:]))
@@ -213,8 +217,23 @@ def problems(root, config):
     return errors + validate(entries, readme, adr_references(config), view)
 
 
-def check(root, config):
-    """The make-check stage: fail closed on any ADR problem."""
+def tracked_adr_names(root, files):
+    """Tracked distributable files under docs/adr/, relative to that directory."""
+    prefix = ADR_DIR.as_posix() + '/'
+    return [name[len(prefix):] for name in sorted(p.relative_to(root).as_posix() for p in files)
+            if name.startswith(prefix)]
+
+
+def check(root, config, files=None):
+    """The make-check stage: fail closed on any ADR problem.
+
+    `files` is the gate's distributable file list; a repository without a
+    tracked docs/adr/ tree has no ADR subject and reports NOT RUN, like the
+    other stages. With files=None (the CLI) the directory is read directly.
+    """
+    if files is not None and not tracked_adr_names(root, files):
+        print('NOT RUN: ADR checks (no docs/adr/ files in the distributable tree)')
+        return
     errors = problems(root, config)
     if errors:
         raise ValueError('\n'.join(errors))
