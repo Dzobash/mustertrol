@@ -53,7 +53,7 @@ class SetupRefusal(ValueError):
 
 def pin(root=ROOT):
     try:
-        data = json.loads((root / "tools/scanner-pin.json").read_text())
+        data = json.loads((root / "tools/scanner-pin.json").read_text(encoding='utf-8'))
         valid = (isinstance(data, dict) and re.fullmatch(r"1\.\d+\.\d+", data["version"])
                  and isinstance(data["sha256"], dict) and set(data["sha256"]) == {"x64", "arm64"}
                  and all(re.fullmatch(r"[a-f0-9]{64}", v) for v in data["sha256"].values()))
@@ -138,7 +138,7 @@ def executable(root=ROOT, tier=1):
     if not tool:
         raise ValueError(f"tier {tier} NOT RUN: Betterleaks unavailable; choose scanner setup in the kickoff guide")
     try:
-        result = subprocess.run([tool, "--version"], capture_output=True, text=True, env=environment(), check=True)
+        result = subprocess.run([tool, "--version"], capture_output=True, encoding='utf-8', env=environment(), check=True)
     except (OSError, subprocess.CalledProcessError):
         raise ValueError(f"tier {tier} NOT RUN: Betterleaks version could not be verified") from None
     if result.stdout.strip() != "betterleaks version " + expected:

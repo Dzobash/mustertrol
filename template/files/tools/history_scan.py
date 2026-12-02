@@ -28,7 +28,7 @@ def commit_exists(root, oid):
     if not object_id(oid):
         raise ValueError('history scan NOT RUN: invalid object ID')
     result = subprocess.run(['git', 'rev-parse', '--verify', oid + '^{commit}'],
-                            cwd=root, env=environment(), capture_output=True, text=True)
+                            cwd=root, env=environment(), capture_output=True, encoding='utf-8')
     return result.returncode == 0 and object_id(result.stdout.strip())
 
 
@@ -48,12 +48,12 @@ def push_scopes(root, updates):
 
 
 def scan_history(root=ROOT, *, updates=None):
-    personal_config = load_rules(pattern_path(), root)
+    personal_config = load_rules(pattern_path(root), root)
     checks = [['rev-parse', '--is-shallow-repository']]
     if updates is None:
         checks.insert(0, ['rev-parse', '--verify', 'HEAD'])
     for args in checks:
-        result = subprocess.run(['git', *args], cwd=root, env=environment(), capture_output=True, text=True)
+        result = subprocess.run(['git', *args], cwd=root, env=environment(), capture_output=True, encoding='utf-8')
         if result.returncode or args[-1] == '--is-shallow-repository' and result.stdout.strip() != 'false':
             raise ValueError('history scan NOT RUN: committed, complete local Git history is required')
     scopes = [None] if updates is None else push_scopes(root, updates)

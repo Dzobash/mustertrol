@@ -19,9 +19,23 @@ BLANK_WARNING = ('WARNING: Personal data is not checked: the rules file is blank
                  'Run make privacy-init to add values.')
 
 
-def pattern_path():
+def pattern_path(root):
     configured = os.environ.get("PROJECT_PRIVACY_FILE")
-    return Path(configured).expanduser() if configured else Path.home() / ".config/repository-privacy/personal-patterns.txt"
+    if configured:
+        return Path(configured).expanduser()
+    try:
+        project = json.loads((root / "project.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        project = {}
+    except (OSError, ValueError):
+        raise ValueError("project.json must be a readable UTF-8 JSON object for the default privacy path") from None
+    if not isinstance(project, dict):
+        raise ValueError("project.json must contain a JSON object for the default privacy path")
+    name = project.get("name", root.name)
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        source = "project.json name" if "name" in project else "checkout directory name"
+        raise ValueError(f"{source} must be a string matching [A-Za-z0-9][A-Za-z0-9._-]* for the default privacy path")
+    return Path.home() / ".config" / name / "personal-patterns.txt"
 
 
 def validate_external(path, root):
@@ -125,7 +139,7 @@ def tier3_designated(root, config):
         adr_path = (root / adr).resolve()
         if not adr_path.is_relative_to(root.resolve()):
             raise ValueError("tier-3 ADR must be inside the repository")
-        record = adr_path.read_text()
+        record = adr_path.read_text(encoding='utf-8')
         if "Status: Accepted" not in record:
             raise ValueError("tier-3 exemption requires an accepted repository ADR")
         for name in designated:
@@ -204,7 +218,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:]:
             raise ValueError('use make privacy-init for the user-run helper')
-        scan(ROOT, pattern_path(), source_files(ROOT), json.loads((ROOT / "project.json").read_text()))
+        scan(ROOT, pattern_path(ROOT), source_files(ROOT), json.loads((ROOT / "project.json").read_text(encoding='utf-8')))
     except (ValueError, OSError) as error:
         # Do not print exception paths/values from a pattern-file read failure.
         print(str(error) if isinstance(error, ValueError) else "FAIL: privacy file unavailable or unreadable")

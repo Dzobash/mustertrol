@@ -90,7 +90,7 @@ def selection(manifest, answers, template=TEMPLATE):
 
 
 def assemble(destination, supplied, manifest=None):
-    manifest = manifest or json.loads((TEMPLATE / 'manifest.json').read_text())
+    manifest = manifest or json.loads((TEMPLATE / 'manifest.json').read_text(encoding='utf-8'))
     answers = dict(supplied, template_version=manifest['template_version'])
     answers.setdefault('container_engine', manifest['recommendations']['container_engine'])
     runpy.run_path(str(TEMPLATE / 'files/tools/policy.py'))['validate'](answers)
@@ -105,43 +105,43 @@ def assemble(destination, supplied, manifest=None):
         shutil.copy2(source, target)
     for name in ('.gitignore', 'mise.toml'):
         shutil.copy2(TEMPLATE / 'files' / name, destination / name)
-    (destination / 'project.json').write_text(json.dumps(answers, indent=2) + '\n')
-    (destination / 'README.md').write_text('# Sample reference\n\nSynthetic assembly fixture, not an example repository or language stack.\n')
-    (destination / 'docs/adr/README.md').write_text('# Decisions\n\n[Kickoff](0001-kickoff.md). Licence and security contact remain Proposed.\n')
+    (destination / 'project.json').write_text(json.dumps(answers, indent=2) + '\n', encoding='utf-8')
+    (destination / 'README.md').write_text('# Sample reference\n\nSynthetic assembly fixture, not an example repository or language stack.\n', encoding='utf-8')
+    (destination / 'docs/adr/README.md').write_text('# Decisions\n\n[Kickoff](0001-kickoff.md). Licence and security contact remain Proposed.\n', encoding='utf-8')
     (destination / 'docs/adr/0001-kickoff.md').write_text(
         '# 0001: Synthetic kickoff\n\nStatus: Accepted\n\n## Context\n\nDisposable test answers.\n\n'
         '## Decision\n\nSee project.json for the complete synthetic answer set.\n\n'
         '## Rejected options\n\nOther answers are tested in separate samples.\n\n'
-        '## Consequences\n\nNo real service, licence or publication is approved.\n')
-    (destination / 'docs/requirements.md').write_text('# Requirements\n\nDOC-001: The reference MUST have a title and a stable requirement ID.\n')
+        '## Consequences\n\nNo real service, licence or publication is approved.\n', encoding='utf-8')
+    (destination / 'docs/requirements.md').write_text('# Requirements\n\nDOC-001: The reference MUST have a title and a stable requirement ID.\n', encoding='utf-8')
     (destination / 'tools/project_checks.py').write_text(
         '"""Content checks for this synthetic document, not a shipped stack."""\n'
         'from pathlib import Path\n'
         'root = Path(__file__).resolve().parents[1]\n'
-        'assert (root / "README.md").read_text().startswith("# Sample reference\\n")\n'
-        'assert "DOC-001:" in (root / "docs/requirements.md").read_text()\n'
-        'print("PASS: sample document checks")\n')
+        'assert (root / "README.md").read_text(encoding="utf-8").startswith("# Sample reference\\n")\n'
+        'assert "DOC-001:" in (root / "docs/requirements.md").read_text(encoding="utf-8")\n'
+        'print("PASS: sample document checks")\n', encoding='utf-8')
     if answers['produces_runtime']:
         (destination / 'sample.py').write_text(
             '"""Synthetic runnable sample: a fixed decision record on stdout."""\n'
             'import json\n'
             'if __name__ == "__main__":\n'
             '    print(json.dumps(dict(time="2026-09-30T13:45:56.412+02:00", level="info",\n'
-            '        msg="skipped", decision="skip", reason="no-work")))\n')
+            '        msg="skipped", decision="skip", reason="no-work")))\n', encoding='utf-8')
         (destination / 'tools/project_checks.py').write_text(
             '"""Exercise runtime logging; no third-party tooling."""\n'
             'import json, subprocess, sys\n'
             'from pathlib import Path\n'
             'root = Path(__file__).resolve().parents[1]\n'
-            'assert "DOC-001:" in (root / "docs/requirements.md").read_text()\n'
-            'result = subprocess.run([sys.executable, str(root / "sample.py")], check=True, capture_output=True, text=True)\n'
+            'assert "DOC-001:" in (root / "docs/requirements.md").read_text(encoding="utf-8")\n'
+            'result = subprocess.run([sys.executable, str(root / "sample.py")], check=True, capture_output=True, encoding="utf-8")\n'
             'record = json.loads(result.stdout)\n'
             'assert len(result.stdout.splitlines()) == 1 and not result.stderr\n'
             'assert record == dict(time="2026-09-30T13:45:56.412+02:00", level="info", msg="skipped", decision="skip", reason="no-work")\n'
             'assert not any(isinstance(value, (dict, list)) for value in record.values())\n'
             'for name in ("Body", "SeverityText", "Attributes"):\n'
             '    assert name not in record\n'
-            'print("PASS: runtime sample decision log")\n')
+            'print("PASS: runtime sample decision log")\n', encoding='utf-8')
     for source, relative in selected:
         target = destination / relative
         if source.read_bytes() != target.read_bytes() or stat.S_IMODE(source.stat().st_mode) != stat.S_IMODE(target.stat().st_mode):
@@ -150,7 +150,7 @@ def assemble(destination, supplied, manifest=None):
 
 
 def check_plan_rule(root):
-    text = (root / 'AGENTS.md').read_text()
+    text = (root / 'AGENTS.md').read_text(encoding='utf-8')
     rule = ' '.join(text.split())
     required = (
         'In every plan, list each choice you would make, including defaults and libraries',
@@ -164,7 +164,7 @@ def check_plan_rule(root):
 
 
 def command(root, env, argv):
-    return subprocess.run(argv, cwd=root, env=env, text=True, capture_output=True)
+    return subprocess.run(argv, cwd=root, env=env, encoding='utf-8', capture_output=True)
 
 
 def run_sample(base, name, answers, extra_path=None):
@@ -184,7 +184,7 @@ def run_sample(base, name, answers, extra_path=None):
     if missing.returncode == 0 or 'tier 2 NOT RUN: external pattern file missing' not in missing.stdout:
         raise ValueError('missing external pattern refusal failed; scratch must be outside every Git repository')
     # Synthetic fixture only. Agents/tests never invoke the interactive user helper.
-    patterns.write_text((TEMPLATE / 'files/tools/privacy-patterns.txt').read_text())
+    patterns.write_text((TEMPLATE / 'files/tools/privacy-patterns.txt').read_text(encoding='utf-8'), encoding='utf-8')
     patterns.chmod(0o600)
     starter = patterns.read_bytes()
     if command(repo, env, ['make', 'setup']).returncode:

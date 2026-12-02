@@ -23,25 +23,25 @@ EXAMPLE = ROOT / 'examples/integer-total'
 
 class ExampleTests(unittest.TestCase):
     def test_fixed_bytes_modes_answers_and_program(self):
-        manifest = json.loads((ROOT / 'template/manifest.json').read_text())
-        answers = json.loads((EXAMPLE / 'project.json').read_text())
+        manifest = json.loads((ROOT / 'template/manifest.json').read_text(encoding='utf-8'))
+        answers = json.loads((EXAMPLE / 'project.json').read_text(encoding='utf-8'))
         self.assertEqual(answers['template_version'], manifest['template_version'])
         self.assertTrue(answers['produces_runtime'])
         self.assertEqual(answers['logging_applicability'], 'required')
         for source, target in template_samples.selection(manifest, answers):
             self.assertEqual(source.read_bytes(), (EXAMPLE / target).read_bytes(), str(target))
             self.assertEqual(stat.S_IMODE(source.stat().st_mode), stat.S_IMODE((EXAMPLE / target).stat().st_mode), str(target))
-        result = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'], cwd=EXAMPLE, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'], cwd=EXAMPLE, capture_output=True, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_tailored_pins_and_ignores_are_not_fixed(self):
-        manifest = json.loads((ROOT / 'template/manifest.json').read_text())
+        manifest = json.loads((ROOT / 'template/manifest.json').read_text(encoding='utf-8'))
         fixed = {entry['target'] for entry in manifest['files']}
         for name in ('.gitignore', 'mise.toml'):
             self.assertNotIn(name, fixed)
             self.assertIn(name, manifest['tailored_files'])
             self.assertTrue((EXAMPLE / name).is_file())
-        self.assertIn('python = "3.14"', (EXAMPLE / 'mise.toml').read_text())
+        self.assertIn('python = "3.14"', (EXAMPLE / 'mise.toml').read_text(encoding='utf-8'))
         self.assertNotIn('tools/version_lock.py', fixed)
         self.assertNotIn('template/version-lock.json', fixed)
 
@@ -64,7 +64,7 @@ class ExampleTests(unittest.TestCase):
             missing = template_samples.command(repo, env, ['make', 'check'])
             self.assertNotEqual(missing.returncode, 0)
             self.assertIn('tier 2 NOT RUN: external pattern file missing', missing.stdout)
-            (base / 'synthetic-patterns.txt').write_text('# Synthetic, deliberately unfilled test fixture\n')
+            (base / 'synthetic-patterns.txt').write_text('# Synthetic, deliberately unfilled test fixture\n', encoding='utf-8')
             (base / 'synthetic-patterns.txt').chmod(0o600)
             result = template_samples.command(repo, env, ['make', 'check'])
             self.assertNotEqual(result.returncode, 0)
@@ -79,15 +79,15 @@ class ExampleTests(unittest.TestCase):
             repo = Path(scratch)
             (repo / 'tools').mkdir()
             shutil.copy2(EXAMPLE / 'tools/project_checks.py', repo / 'tools/project_checks.py')
-            (repo / 'mise.toml').write_text('[tools]\npython = "0.0.0"\n')
+            (repo / 'mise.toml').write_text('[tools]\npython = "0.0.0"\n', encoding='utf-8')
             # A stale duplicate must not override mise.toml.
-            (repo / 'project.json').write_text('{"tool_pins":{"python":"3.14"}}')
-            result = subprocess.run([sys.executable, 'tools/project_checks.py'], cwd=repo, capture_output=True, text=True)
+            (repo / 'project.json').write_text('{"tool_pins":{"python":"3.14"}}', encoding='utf-8')
+            result = subprocess.run([sys.executable, 'tools/project_checks.py'], cwd=repo, capture_output=True, encoding='utf-8')
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('NOT RUN', result.stdout)
 
     def test_runtime_release_line_accepts_patches_and_refuses_other_lines(self):
-        pins = tomllib.loads((EXAMPLE / 'mise.toml').read_text())['tools']
+        pins = tomllib.loads((EXAMPLE / 'mise.toml').read_text(encoding='utf-8'))['tools']
         self.assertEqual(pins['python'], '3.14')
         for implementation, version, accepted in (
                 ('CPython', ('3', '14', '0'), True),

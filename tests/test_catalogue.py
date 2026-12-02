@@ -15,10 +15,10 @@ from catalogue import render, ROOT
 
 class CatalogueTests(unittest.TestCase):
     def setUp(self):
-        self.data = json.loads((ROOT / "standards.json").read_text())
+        self.data = json.loads((ROOT / "standards.json").read_text(encoding='utf-8'))
 
     def test_generated_overview_matches(self):
-        self.assertEqual(render(self.data), (ROOT / "PLAYBOOK.md").read_text())
+        self.assertEqual(render(self.data), (ROOT / "PLAYBOOK.md").read_text(encoding='utf-8'))
 
     def test_starter_removal_refuses_and_eighth_activation_passes(self):
         for consumer in (False, True):
@@ -26,7 +26,7 @@ class CatalogueTests(unittest.TestCase):
                 root = Path(directory)
                 shutil.copytree(ROOT / 'standards', root / 'standards')
                 if consumer:
-                    data = json.loads((ROOT / 'template/files/standards.json').read_text())
+                    data = json.loads((ROOT / 'template/files/standards.json').read_text(encoding='utf-8'))
                     extra = copy.deepcopy(next(e for e in self.data['standards'] if e['id'] == 'STD-02'))
                     extra['starter_status'] = 'active'
                     data['available'] = [e for e in data['available'] if e['id'] != 'STD-02']
@@ -40,13 +40,13 @@ class CatalogueTests(unittest.TestCase):
                     extra['starter_status'] = 'active'
                     check = render
                 path = root / extra['path']
-                path.write_text(path.read_text().replace('Starter status: **available**.', 'Starter status: **active**.'))
+                path.write_text(path.read_text(encoding='utf-8').replace('Starter status: **available**.', 'Starter status: **active**.'), encoding='utf-8')
                 with patch.object(catalogue, 'ROOT', root):
                     self.assertIn('STD-02', check(data))
                     first = data['standards'][0]
                     first['starter_status'] = 'available'
                     path = root / first['path']
-                    path.write_text(path.read_text().replace('Starter status: **active**.', 'Starter status: **available**.'))
+                    path.write_text(path.read_text(encoding='utf-8').replace('Starter status: **active**.', 'Starter status: **available**.'), encoding='utf-8')
                     with self.assertRaisesRegex(ValueError, 'must stay active'):
                         check(data)
 

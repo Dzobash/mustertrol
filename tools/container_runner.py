@@ -68,7 +68,7 @@ class Runner:
     def call(self, args, capture=False):
         """CONT-001: argv only, fixed environment, never a shell (ADR 0026)."""
         return subprocess.run([str(arg) for arg in args], cwd=self.root,
-                              env=self.env, check=True, text=True,
+                              env=self.env, check=True, encoding='utf-8',
                               stdout=subprocess.PIPE if capture else None).stdout
 
     def git(self, *args):
@@ -104,7 +104,7 @@ def pinned_bases(path):
     stages = set()
     count = 0
     pending = ''
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding='utf-8').splitlines():
         stripped = line.strip()
         # Alternate parser frontends/escape rules are outside this runner's grammar.
         require(not re.match(r'#\s*(syntax|escape)\s*=', stripped, re.IGNORECASE),
@@ -211,7 +211,7 @@ def prove_limits(group, cgroups=CGROUP):
     """CONT-002/003: kernel evidence, never image-reported success (ADR 0026)."""
     base = cgroups / group.lstrip('/')
     for file, value in LIMITS.items():
-        require((base / file).read_text().strip() == value, f'kernel {file} proof failed')
+        require((base / file).read_text(encoding='utf-8').strip() == value, f'kernel {file} proof failed')
     return base
 
 
@@ -219,14 +219,14 @@ def prove_runtime(pid, proc=PROC, cgroups=CGROUP):
     """CONT-003: prove stopped OCI process before any entrypoint (ADR 0026)."""
     require(plain(str(pid), r'[1-9][0-9]*'), 'initialized container has no host PID')
     folder = proc / str(pid)
-    group = cgroup_path((folder / 'cgroup').read_text())
+    group = cgroup_path((folder / 'cgroup').read_text(encoding='utf-8'))
     prove_limits(group, cgroups)
-    fields = (folder / 'stat').read_text().rpartition(') ')[2].split()
+    fields = (folder / 'stat').read_text(encoding='utf-8').rpartition(') ')[2].split()
     require(len(fields) > 16 and fields[16] == '10', 'runtime nice proof failed')
     interfaces = [line.split(':')[0].strip() for line in
-                  (folder / 'net/dev').read_text().splitlines()[2:]]
+                  (folder / 'net/dev').read_text(encoding='utf-8').splitlines()[2:]]
     require(interfaces == ['lo'], 'runtime network proof failed')
-    mounts = [line.split() for line in (folder / 'mountinfo').read_text().splitlines()]
+    mounts = [line.split() for line in (folder / 'mountinfo').read_text(encoding='utf-8').splitlines()]
     selected = [parts for parts in mounts if len(parts) > 6 and parts[4] == '/sys/fs/cgroup']
     require(len(selected) == 1 and 'ro' in selected[0][5].split(',')
             and ' - cgroup2 ' in ' '.join(selected[0]), 'runtime cgroup must be read-only')
@@ -240,17 +240,17 @@ def build_worker(work, digest):
     require(work.parent == ROOT / '.tmp', 'build workspace outside checkout')
     require(plain(digest, r'[a-f0-9]{64}'), 'invalid recipe digest')
     validate_bases(ROOT, ROOT / '.audit/recipes' / digest / 'Containerfile')
-    group = cgroup_path((PROC / 'self/cgroup').read_text())
+    group = cgroup_path((PROC / 'self/cgroup').read_text(encoding='utf-8'))
     require(group.endswith(f'/mustertrol-build-{work.name}.scope'), 'dedicated user scope required')
     base = prove_limits(group)
     supervisor = base / 'supervisor'
     supervisor.mkdir()
-    (supervisor / 'cgroup.procs').write_text(str(os.getpid()))
-    (base / 'cgroup.subtree_control').write_text('+memory +pids')
+    (supervisor / 'cgroup.procs').write_text(str(os.getpid()), encoding='utf-8')
+    (base / 'cgroup.subtree_control').write_text('+memory +pids', encoding='utf-8')
     certs = work / 'registry-certs'
     certs.mkdir()
     auth = work / 'registry-auth.json'
-    auth.write_text('{"auths":{}}\n')
+    auth.write_text('{"auths":{}}\n', encoding='utf-8')
     args = [f'--cgroup-parent={group}/build', '--memory=512m', '--memory-swap=512m',
             '--http-proxy=false', '--jobs=1', f'--authfile={auth}', f'--cert-dir={certs}',
             '--pull=missing', '--no-cache', '--layers=false']
@@ -276,7 +276,7 @@ def build_worker(work, digest):
 
 def read_image(path):
     """CONT-001: validate the entire immutable image ID (ADR 0026)."""
-    text = path.read_text()
+    text = path.read_text(encoding='utf-8')
     require(plain(text, r'sha256:[a-f0-9]{64}\n?'), 'invalid image ID')
     return text.rstrip('\n')
 
@@ -321,7 +321,7 @@ def audit(root, record):
     safe_path(path)
     flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     fd = os.open(path, flags, 0o600)
-    with os.fdopen(fd, 'a') as stream:
+    with os.fdopen(fd, 'a', encoding='utf-8') as stream:
         require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode)
                 and os.fstat(stream.fileno()).st_nlink == 1, 'ledger must be a regular, unlinked file')
         fcntl.flock(stream, fcntl.LOCK_EX)
@@ -344,7 +344,7 @@ def transaction(runner, recipe, label, digest, work, source):
     created = False
     image = None
     success = False
-    with log.open('x') as output:
+    with log.open('x', encoding='utf-8') as output:
         saved = os.dup(1), os.dup(2)
         try:
             sys.stdout.flush()
@@ -353,7 +353,7 @@ def transaction(runner, recipe, label, digest, work, source):
             os.dup2(output.fileno(), 2)
             validate_bases(root, root / 'containers/recipes' / recipe / 'Containerfile')
             available = re.search(r'^MemAvailable:\s+(\d+) kB$',
-                                  (PROC / 'meminfo').read_text(), re.MULTILINE)
+                                  (PROC / 'meminfo').read_text(encoding='utf-8'), re.MULTILINE)
             require(available and int(available[1]) >= 4194304 + 524288,
                     'cannot reserve 4 GiB for host plus 512 MiB for one run')
             require(os.getuid() != 0, 'rootless user required')
@@ -402,7 +402,7 @@ def transaction(runner, recipe, label, digest, work, source):
                 if success:
                     safe_path(root / '.tmp', directory=True)
                     safe_path(work, directory=True)
-                    no_mounts_below(work, (PROC / 'self/mountinfo').read_text())
+                    no_mounts_below(work, (PROC / 'self/mountinfo').read_text(encoding='utf-8'))
                     runner.engine(work, 'unshare', '/bin/rm', '-rf', '--one-file-system', '--', work)
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 success = False
@@ -442,7 +442,7 @@ def main(recipe, label):
     safe_path(lock)
     # A serialized runner uses fewer than the eight allowed slots and holds the
     # shared worktree budget until its started work has drained (CONT-006).
-    with os.fdopen(os.open(lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as budget:
+    with os.fdopen(os.open(lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as budget:
         try:
             fcntl.flock(budget, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

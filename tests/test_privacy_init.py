@@ -53,8 +53,8 @@ class HelperTests(unittest.TestCase):
                       '- Still checked: passwords and tokens, and addresses of your own systems.\n'
                       'You can add values at any time with: make privacy-init\n', output)
         self.assertEqual(prompts, ['Choice [a/b/q]: ', 'Save a blank file and go without? [y/N] '])
-        self.assertEqual(parse_rules(self.path.read_text()), [])
-        self.assertTrue(self.path.read_text().startswith('#'))
+        self.assertEqual(parse_rules(self.path.read_text(encoding='utf-8')), [])
+        self.assertTrue(self.path.read_text(encoding='utf-8').startswith('#'))
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
         helper.local_candidates.assert_not_called()
@@ -95,14 +95,14 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(),before)
         output,prompts=self.interview(['n','n','y'], ['']*8,opening=[])
         self.assertIn('Going without means:',output)
-        self.assertEqual(parse_rules(self.path.read_text()),[])
+        self.assertEqual(parse_rules(self.path.read_text(encoding='utf-8')),[])
 
     def seed_rules(self):
         rules = []
         helper.enter_value(rules, 'fullname', 'Example Person')
         helper.enter_value(rules, 'email', 'person@example.com')
         self.path.parent.mkdir(exist_ok=True)
-        self.path.write_text(helper.render_rules(rules)); self.path.chmod(0o600)
+        self.path.write_text(helper.render_rules(rules), encoding='utf-8'); self.path.chmod(0o600)
         return self.path.read_bytes()
 
     def test_existing_menu_shows_only_counts_and_keep_deduplicates(self):
@@ -118,7 +118,7 @@ class HelperTests(unittest.TestCase):
                       '[q] Quit without changes\n', output)
         self.assertEqual(prompts[:2], ['Choice [k/n/q]: ']*2)
         self.assertEqual(prompts[-1], 'Save these rules? [y/N] ')
-        self.assertEqual(len(parse_rules(self.path.read_text())), 2)
+        self.assertEqual(len(parse_rules(self.path.read_text(encoding='utf-8'))), 2)
         self.assertNotIn('Example Person', output)
         self.assertNotIn('person@example.com', output)
 
@@ -132,7 +132,7 @@ class HelperTests(unittest.TestCase):
                 self.assertIn('Proposed total rule count: 1', output)
                 self.assertEqual(self.path.read_bytes(), before)
         self.interview(['n', 'n', 'y'], values, opening=[])
-        rules = parse_rules(self.path.read_text())
+        rules = parse_rules(self.path.read_text(encoding='utf-8'))
         self.assertEqual([literal_value(r['regex']) for r in rules], ['Replacement Person'])
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
@@ -165,7 +165,7 @@ class HelperTests(unittest.TestCase):
 
     def test_existing_blank_can_be_kept_or_filled_without_replacement_question(self):
         self.path.parent.mkdir()
-        self.path.write_text('# synthetic blank rules\nrules = []\n'); self.path.chmod(0o600)
+        self.path.write_text('# synthetic blank rules\nrules = []\n', encoding='utf-8'); self.path.chmod(0o600)
         before = self.path.read_bytes()
         output, prompts = self.interview(['b'], [], opening=[])
         self.assertIn('Personal rules file exists, but has no values yet.', output)
@@ -176,7 +176,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), before)
         _, prompts = self.interview(['a', 'n', 'y'], ['Example Person', ''] + ['']*7, opening=[])
         self.assertEqual(prompts[-1], 'Save these rules? [y/N] ')
-        self.assertEqual(len(parse_rules(self.path.read_text())), 1)
+        self.assertEqual(len(parse_rules(self.path.read_text(encoding='utf-8'))), 1)
 
     def test_visible_local_offers_multiple_values_and_counts_only_summary(self):
         candidates=lambda root:{'email':[('Git e-mail address','person@example.com')],
@@ -184,7 +184,7 @@ class HelperTests(unittest.TestCase):
         # fullname skipped; username has two values; e-mail accepts local plus extra.
         values=['','example-user','another-user','','second@example.com','','','','','','']
         output,prompts=self.interview(['y','y','y','y'],values,candidates)
-        rules=parse_rules(self.path.read_text())
+        rules=parse_rules(self.path.read_text(encoding='utf-8'))
         self.assertEqual(len(rules),5)
         self.assertEqual(sum(r['id'].startswith('personal-username-') for r in rules),2)
         for value in ('example-user','another-user','person@example.com','truenas-example','second@example.com'):
@@ -198,21 +198,21 @@ class HelperTests(unittest.TestCase):
     def test_skip_every_category_warns_then_append_without_losing_rules(self):
         output,_=self.interview(['n','y'],['']*8)
         self.assertIn('WARNING: Personal data is not checked: the rules file is blank. Run make privacy-init to add values.',output)
-        self.assertEqual(parse_rules(self.path.read_text()),[])
+        self.assertEqual(parse_rules(self.path.read_text(encoding='utf-8')),[])
         self.interview(['n','y'],['','example-user','']+['']*6)
-        original=parse_rules(self.path.read_text())
+        original=parse_rules(self.path.read_text(encoding='utf-8'))
         self.interview(['n','y'],['','another-user','']+['']*6)
-        rules=parse_rules(self.path.read_text())
+        rules=parse_rules(self.path.read_text(encoding='utf-8'))
         self.assertEqual(rules[0],original[0]);self.assertEqual(len(rules),2)
         self.assertEqual(rules[1]['id'],'personal-username-2')
 
     def test_legacy_conversion_is_explicit_and_preserves_literal_meaning(self):
-        self.path.parent.mkdir();self.path.write_text('# Legacy\nexample-user\ntruenas-example\nperson@example.com\n')
+        self.path.parent.mkdir();self.path.write_text('# Legacy\nexample-user\ntruenas-example\nperson@example.com\n', encoding='utf-8')
         self.path.chmod(0o600);before=self.path.read_bytes()
         self.interview(['n'],[], opening=[])
         self.assertEqual(self.path.read_bytes(),before)
         self.interview(['y','k','n','y'],['']*8, opening=[])
-        rules=parse_rules(self.path.read_text())
+        rules=parse_rules(self.path.read_text(encoding='utf-8'))
         self.assertEqual([literal_value(r['regex']) for r in rules],['example-user','truenas-example','person@example.com'])
         self.assertTrue(all(r['id'].startswith('personal-other-') for r in rules))
 
@@ -227,8 +227,8 @@ class HelperTests(unittest.TestCase):
         for path in (self.root/'personal.toml',):
             with self.assertRaises(ValueError):
                 helper.save(path,self.root,None,[])
-        self.path.parent.mkdir();self.path.write_text('rules=[]\n');self.path.chmod(0o600)
-        original=self.path.read_bytes();self.path.write_text('# changed\n')
+        self.path.parent.mkdir();self.path.write_text('rules=[]\n', encoding='utf-8');self.path.chmod(0o600)
+        original=self.path.read_bytes();self.path.write_text('# changed\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError,'changed'):
             helper.save(self.path,self.root,original,[])
         link=self.base/'link';link.symlink_to(self.path)
@@ -247,7 +247,7 @@ class HelperTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             helper.interview(self.path, self.root, candidates=lambda root: {})
         self.assertIn('Username or account name? (Enter to finish) ', [call.args[0] for call in visible.call_args_list])
-        self.assertEqual(literal_value(parse_rules(self.path.read_text())[0]['regex']), 'example-user')
+        self.assertEqual(literal_value(parse_rules(self.path.read_text(encoding='utf-8'))[0]['regex']), 'example-user')
 
     def test_main_requires_terminal_input_and_output_before_any_interview(self):
         for stdin, stdout in ((False, False), (False, True), (True, False)):
@@ -265,7 +265,7 @@ class HelperTests(unittest.TestCase):
         import subprocess
         script = Path(helper.__file__).resolve()
         result = subprocess.run([sys.executable, str(script)], env=os.environ,
-                                input='', text=True, capture_output=True)
+                                input='', encoding='utf-8', capture_output=True)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout.strip(),
                          'Privacy initialization refused: input and output must both be real terminals.')
@@ -287,16 +287,16 @@ class HelperTests(unittest.TestCase):
 
     def test_first_changed_file_check_runs_before_creating_a_temporary(self):
         self.seed_rules();original=self.path.read_bytes()
-        self.path.write_text('# synthetic concurrent update\n')
+        self.path.write_text('# synthetic concurrent update\n', encoding='utf-8')
         with patch.object(helper.tempfile,'mkstemp',wraps=helper.tempfile.mkstemp) as temporary:
             with self.assertRaisesRegex(ValueError,'changed during the interview'):
                 helper.save(self.path,self.root,original,[])
             temporary.assert_not_called()
-        self.assertEqual(self.path.read_text(),'# synthetic concurrent update\n')
+        self.assertEqual(self.path.read_text(encoding='utf-8'),'# synthetic concurrent update\n')
 
     def test_replacing_one_rule_uses_singular_for_blank_and_nonblank_drafts(self):
         self.path.parent.mkdir();rules=[];helper.enter_value(rules,'fullname','Example Person')
-        self.path.write_text(helper.render_rules(rules));self.path.chmod(0o600)
+        self.path.write_text(helper.render_rules(rules), encoding='utf-8');self.path.chmod(0o600)
         before=self.path.read_bytes()
         for blank in (False,True):
             values=['']*8 if blank else ['New Person','']+['']*7
@@ -309,20 +309,20 @@ class HelperTests(unittest.TestCase):
     def test_typing_an_existing_value_in_another_case_keeps_one_rule(self):
         self.seed_rules()
         self.interview(['k','n','y'],['EXAMPLE PERSON','']+['']*7,opening=[])
-        self.assertEqual(len(parse_rules(self.path.read_text())),2)
+        self.assertEqual(len(parse_rules(self.path.read_text(encoding='utf-8'))),2)
 
     def test_second_changed_file_check_preserves_late_update_and_removes_temporary(self):
         self.path.parent.mkdir()
-        self.path.write_text('rules = []\n'); self.path.chmod(0o600)
+        self.path.write_text('rules = []\n', encoding='utf-8'); self.path.chmod(0o600)
         original = self.path.read_bytes()
         late = '# synthetic update after temporary write\n'
         def changed_after_write(fd):
-            self.path.write_text(late)
+            self.path.write_text(late, encoding='utf-8')
         with patch.object(helper.os, 'fsync', side_effect=changed_after_write) as fsync:
             with self.assertRaisesRegex(ValueError, 'changed during the interview'):
                 helper.save(self.path, self.root, original, [])
         fsync.assert_called_once()
-        self.assertEqual(self.path.read_text(), late)
+        self.assertEqual(self.path.read_text(encoding='utf-8'), late)
         self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
 
     def refusal_output(self, action):
@@ -339,7 +339,7 @@ class HelperTests(unittest.TestCase):
         return out.getvalue().splitlines()[-1]
 
     def test_refusals_distinguish_permissions_owner_repository_symlink_rules_and_changes(self):
-        self.path.parent.mkdir(); self.path.write_text('rules = []\n'); self.path.chmod(0o644)
+        self.path.parent.mkdir(); self.path.write_text('rules = []\n', encoding='utf-8'); self.path.chmod(0o644)
         messages = []
         messages.append(self.refusal_output(lambda: helper.read_private(self.path)))
         self.assertIn('permissions must be owner-only', messages[-1])
@@ -359,7 +359,7 @@ class HelperTests(unittest.TestCase):
         messages.append(self.refusal_output(lambda: helper.save(self.path,self.root,b'older version',[])))
         self.assertIn('changed during the interview', messages[-1])
         self.assertEqual(len(set(messages)),6)
-        self.assertEqual(self.path.read_text(),'rules = []\n')
+        self.assertEqual(self.path.read_text(encoding='utf-8'),'rules = []\n')
 
     def test_other_refusals_never_relay_underlying_paths_or_values(self):
         def denied(): raise PermissionError('example-user ' + str(self.path))
@@ -374,13 +374,13 @@ class HelperTests(unittest.TestCase):
 
     def test_racing_new_file_is_reported_as_changed_without_overwriting(self):
         def racing_link(source, destination):
-            destination.write_text('# synthetic concurrent creation\n')
+            destination.write_text('# synthetic concurrent creation\n', encoding='utf-8')
             destination.chmod(0o600)
             raise FileExistsError('example-user ' + str(destination))
         with patch.object(helper.os, 'link', side_effect=racing_link):
             message=self.refusal_output(lambda: helper.save(self.path,self.root,None,[]))
         self.assertIn('changed during the interview',message)
-        self.assertEqual(self.path.read_text(),'# synthetic concurrent creation\n')
+        self.assertEqual(self.path.read_text(encoding='utf-8'),'# synthetic concurrent creation\n')
         self.assertFalse(list(self.path.parent.glob('.personal-rules-*')))
 
     def test_local_candidates_are_injected_without_calling_the_real_source(self):
@@ -388,7 +388,7 @@ class HelperTests(unittest.TestCase):
         candidates = Mock(return_value={'fullname': [('synthetic name', 'Example Person')]})
         self.interview(['y','y','y'], ['']*8, candidates=candidates)
         candidates.assert_called_once_with(self.root)
-        self.assertEqual(literal_value(parse_rules(self.path.read_text())[0]['regex']), 'Example Person')
+        self.assertEqual(literal_value(parse_rules(self.path.read_text(encoding='utf-8'))[0]['regex']), 'Example Person')
         helper.local_candidates.assert_not_called()
 
     def test_offered_and_typed_controls_are_rejected_before_display_or_storage(self):
@@ -423,14 +423,14 @@ class HelperTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), patch.object(helper, 'sync_folder', side_effect=interrupted):
             helper.save(self.path, self.root, None, [])
         self.assertIn('Saved personal rules by category:', out.getvalue())
-        self.assertEqual(parse_rules(self.path.read_text()), [])
+        self.assertEqual(parse_rules(self.path.read_text(encoding='utf-8')), [])
         self.assertIs(signal.getsignal(signal.SIGINT), before)
 
     def test_interrupt_handler_is_restored_after_a_refused_save(self):
         import signal
         self.seed_folder()
         before = signal.getsignal(signal.SIGINT)
-        self.path.write_text('# synthetic concurrent creation\n')
+        self.path.write_text('# synthetic concurrent creation\n', encoding='utf-8')
         self.path.chmod(0o600)
         with self.assertRaises(helper.InitRefusal):
             helper.save(self.path, self.root, None, [])
@@ -440,11 +440,11 @@ class HelperTests(unittest.TestCase):
         self.seed_folder()
         folder = self.path.parent
         for name in ('.personal-rules-aaaaaaaa', '.personal-rules-bbbbbbbb'):
-            (folder / name).write_text('synthetic')
-        (folder / 'other.tmp').write_text('keep')
-        (folder / 'x.personal-rules-ccc').write_text('keep')
+            (folder / name).write_text('synthetic', encoding='utf-8')
+        (folder / 'other.tmp').write_text('keep', encoding='utf-8')
+        (folder / 'x.personal-rules-ccc').write_text('keep', encoding='utf-8')
         target = self.base / 'target.txt'
-        target.write_text('keep')
+        target.write_text('keep', encoding='utf-8')
         (folder / '.personal-rules-link').symlink_to(target)
         (folder / '.personal-rules-dir').mkdir()
         out, _ = self.interview(['q'], [], opening=['q'])
@@ -452,18 +452,18 @@ class HelperTests(unittest.TestCase):
         self.assertNotIn('aaa', out)
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
                          ['.personal-rules-dir', '.personal-rules-link', 'other.tmp', 'x.personal-rules-ccc'])
-        self.assertEqual(target.read_text(), 'keep')
+        self.assertEqual(target.read_text(encoding='utf-8'), 'keep')
 
     def test_leftover_match_is_the_exact_mkstemp_shape_and_never_the_rules_file(self):
         self.seed_folder()
         folder = self.path.parent
-        (folder / '.personal-rules-abcd1234').write_text('synthetic')
+        (folder / '.personal-rules-abcd1234').write_text('synthetic', encoding='utf-8')
         for name in ('.personal-rules-notes.toml', '.personal-rules-ABCD1234', '.personal-rules-abc', '.personal-rules-abcd12345'):
-            (folder / name).write_text('keep')
+            (folder / name).write_text('keep', encoding='utf-8')
         self.assertEqual(helper.remove_leftovers(folder), 1)
         self.assertFalse((folder / '.personal-rules-abcd1234').exists())
         self.assertEqual(len([p for p in folder.iterdir() if p.name.startswith('.personal-rules-')]), 4)
-        (folder / '.personal-rules-wxyz9876').write_text('keep')
+        (folder / '.personal-rules-wxyz9876').write_text('keep', encoding='utf-8')
         self.assertEqual(helper.remove_leftovers(folder, '.personal-rules-wxyz9876'), 0)
         self.assertTrue((folder / '.personal-rules-wxyz9876').exists())
 

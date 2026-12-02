@@ -79,13 +79,13 @@ rule = 'personal-host-1' if '--config' in sys.argv else 'github-pat'
 reports = [dict(RuleID=rule,File='sample.txt',StartLine=1,Commit=block.splitlines()[0])
            for block in r.stdout.split('commit ')[1:] if '\\n+truenas-example' in block]
 print(json.dumps(reports)); sys.exit(bool(reports))
-""")
+""", encoding='utf-8')
         tool.chmod(0o700)
 
     def pre_push(self, lines):
         return subprocess.run([sys.executable, 'tools/history_scan.py', '--pre-push'],
                               cwd=self.repo, env=self.env, input=lines,
-                              capture_output=True, text=True, timeout=15)
+                              capture_output=True, encoding='utf-8', timeout=15)
 
     def test_pre_push_scans_explicit_object_after_local_ref_was_reset(self):
         base = self.git('rev-parse', 'HEAD').stdout.strip()

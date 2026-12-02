@@ -26,16 +26,16 @@ class SafeguardTests(padding.PaddingTests):
         output = io.StringIO()
         with patch.dict(os.environ,self.env), patch.object(messages,'command',side_effect=without_shared_flag), contextlib.redirect_stdout(output):
             with self.assertRaisesRegex(ValueError,'tier 2 FAIL'):
-                messages.scan(self.repo,[None],None,self.patterns.read_text())
+                messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertIn('personal-host-1 commit message',output.getvalue())
         self.assertNotIn('truenas-example',output.getvalue())
 
     def test_message_run_alone_refuses_personal_entries_in_either_ignore_file(self):
         for name in ('.betterleaksignore','.gitleaksignore'):
-            (self.repo/name).write_text('commit-message/'+('a'*40)+':personal-host-1:3\n')
+            (self.repo/name).write_text('commit-message/'+('a'*40)+':personal-host-1:3\n', encoding='utf-8')
             with patch.dict(os.environ,self.env), contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(ValueError,'personal findings cannot be dismissed'):
-                    messages.scan(self.repo,[None],None,self.patterns.read_text())
+                    messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
             (self.repo/name).unlink()
 
     def test_private_scratch_modes_are_exact_during_both_tiers_and_removed(self):
@@ -52,14 +52,14 @@ class SafeguardTests(padding.PaddingTests):
                     self.assertTrue((scratch/'personal.toml').is_file())
             return run(args,**kwargs)
         with patch.dict(os.environ,self.env), patch.object(messages.subprocess,'run',side_effect=execute), contextlib.redirect_stdout(io.StringIO()):
-            messages.scan(self.repo,[None],None,self.patterns.read_text())
+            messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertEqual(len(scratches),2)
         self.assertTrue(all(not p.exists() for p in scratches))
 
     def test_personal_message_command_never_gets_the_secret_ignore_path(self):
         self.commit('safe\n', 'test: harmless message')
         oid = self.git('rev-parse', 'HEAD').stdout.strip()
-        (self.repo/'.betterleaksignore').write_text(f'commit-message/{oid}:github-pat:1\n')
+        (self.repo/'.betterleaksignore').write_text(f'commit-message/{oid}:github-pat:1\n', encoding='utf-8')
         run = messages.subprocess.run; tiers = []
         def execute(args, **kwargs):
             if len(args) > 1 and args[1] == 'dir':
@@ -72,7 +72,7 @@ class SafeguardTests(padding.PaddingTests):
             return run(args, **kwargs)
         with patch.dict(os.environ, self.env), patch.object(messages.subprocess, 'run', side_effect=execute), \
                 contextlib.redirect_stdout(io.StringIO()):
-            messages.scan(self.repo, [None], None, self.patterns.read_text())
+            messages.scan(self.repo, [None], None, self.patterns.read_text(encoding='utf-8'))
         self.assertEqual(tiers, [False, True])
 
     def test_invalid_utf8_body_is_refused_before_a_byte_accepting_scanner_double(self):
@@ -89,5 +89,5 @@ class SafeguardTests(padding.PaddingTests):
         with patch.dict(os.environ, self.env), patch.object(messages, 'executable', return_value='synthetic-scanner'), \
                 patch.object(messages.subprocess, 'run', side_effect=execute), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(ValueError, '^history messages NOT RUN: message is not UTF-8$'):
-                messages.scan(self.repo, [None], None, self.patterns.read_text())
+                messages.scan(self.repo, [None], None, self.patterns.read_text(encoding='utf-8'))
         self.assertEqual(scans, [])

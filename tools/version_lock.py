@@ -12,7 +12,7 @@ def snapshot(root=ROOT):
     template = root / 'template'
     if template.is_symlink():
         raise ValueError('version lock source must be a regular file in template/files')
-    manifest = json.loads((template / 'manifest.json').read_text())
+    manifest = json.loads((template / 'manifest.json').read_text(encoding='utf-8'))
     digest = hashlib.sha256()
 
     def add(value):
@@ -45,7 +45,7 @@ def check(root=ROOT):
     path = root / 'template/version-lock.json'
     if not path.is_file():
         raise ValueError('template version lock missing; ' + ACTION)
-    locked = json.loads(path.read_text())
+    locked = json.loads(path.read_text(encoding='utf-8'))
     if any(locked.get(key) != value for key, value in current.items()):
         reason = ('template version lock differs from manifest version' if
                   locked.get('template_version') != current['template_version'] else
@@ -63,7 +63,7 @@ def update(root=ROOT):
     path = root / 'template/version-lock.json'
     history = []
     if path.exists():
-        locked = json.loads(path.read_text())
+        locked = json.loads(path.read_text(encoding='utf-8'))
         history = list(locked.get('history', []))
         previous = locked.get('template_version')
         if previous and previous not in history:
@@ -75,7 +75,7 @@ def update(root=ROOT):
             raise ValueError('refusing changed template sources with unchanged version; ' + ACTION)
     if current['template_version'] not in history:
         history.append(current['template_version'])
-    path.write_text(json.dumps(dict(current, history=history), indent=2) + '\n')
+    path.write_text(json.dumps(dict(current, history=history), indent=2) + '\n', encoding='utf-8')
     return current
 
 

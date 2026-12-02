@@ -16,7 +16,7 @@ privacy-init:
 	python3 tools/privacy_init.py
 
 test:
-	python3 -m unittest discover -s tests -v
+	python3 -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tests -v
 
 container-run:
 	@exec ./tools/container-run "$$RECIPE"

@@ -154,7 +154,7 @@ for p in sorted(files):
         if needle in line and f'{fpath}:{rule}:{lineno}' not in ignored:
             reports.append(dict(RuleID=rule, File=fpath, StartLine=lineno))
 print(json.dumps(reports)); sys.exit(bool(reports))
-""")
+""", encoding='utf-8')
     tool.chmod(0o755)
 
 
@@ -166,7 +166,7 @@ class WorktreeScanTests(unittest.TestCase):
         (self.root / 'tools').mkdir()
         digest = '0' * 64
         (self.root / 'tools/scanner-pin.json').write_text(json.dumps(
-            dict(version='1.10.0', sha256={'x64': digest, 'arm64': digest})))
+            dict(version='1.10.0', sha256={'x64': digest, 'arm64': digest})), encoding='utf-8')
         scanner_double(scanner.local_path(self.root))
 
     def write(self, name, data):

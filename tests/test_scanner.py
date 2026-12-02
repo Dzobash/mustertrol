@@ -39,7 +39,7 @@ class ScannerTests(unittest.TestCase):
     def set_hash(self, payload):
         digest = hashlib.sha256(payload).hexdigest()
         (self.root / 'tools/scanner-pin.json').write_text(json.dumps(
-            dict(version='1.10.0', sha256={'x64': digest, 'arm64': digest})))
+            dict(version='1.10.0', sha256={'x64': digest, 'arm64': digest})), encoding='utf-8')
 
     def install(self, machine='x86_64'):
         def fake_open(url, timeout):
@@ -80,7 +80,7 @@ class ScannerTests(unittest.TestCase):
                         '{"version":"1.10.0","sha256":{"x64":1,"arm64":2}}',
                         '{"version":"1.10.0","sha256":{"x64":"bad","arm64":"bad"}}'):
             with self.subTest(content=content):
-                path.write_text(content)
+                path.write_text(content, encoding='utf-8')
                 self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: invalid scanner pin')
         path.unlink()
         self.assertEqual(self.setup_message(), 'FAIL: scanner setup refused: invalid scanner pin')
@@ -319,16 +319,16 @@ for name, data, commit in entries:
                                 Line='example-user source must be withheld'))
         break
 print(json.dumps(reports)); sys.exit(bool(reports))
-""")
+""", encoding='utf-8')
         tool.chmod(0o755)
 
     def test_personal_scan_ignores_suppressions_but_scans_ignore_file_content(self):
         self.scanner_double()
         sample = self.root / 'sample.txt'
-        sample.write_text('example-user\n')
+        sample.write_text('example-user\n', encoding='utf-8')
         for name in ('.betterleaksignore', '.gitleaksignore'):
             ignore = self.root / name
-            ignore.write_text('sample.txt:github-pat:1\n')
+            ignore.write_text('sample.txt:github-pat:1\n', encoding='utf-8')
             with contextlib.redirect_stdout(io.StringIO()):
                 scanner.scan_files(self.root, [sample, ignore])  # Secret behavior still honors metadata.
             output = io.StringIO()
@@ -336,17 +336,17 @@ print(json.dumps(reports)); sys.exit(bool(reports))
                 scanner.scan_files(self.root, [sample, ignore], personal_config='synthetic config')
             self.assertIn('personal-username-1 "sample.txt":1', output.getvalue())
             self.assertNotIn('example-user', output.getvalue())
-            sample.write_text('safe\n')
+            sample.write_text('safe\n', encoding='utf-8')
             with contextlib.redirect_stdout(io.StringIO()):
                 scanner.scan_files(self.root, [sample, ignore], personal_config='synthetic config')
-            ignore.write_text('example-user\n')
+            ignore.write_text('example-user\n', encoding='utf-8')
             output = io.StringIO()
             with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
                 scanner.scan_files(self.root, [sample, ignore], personal_config='synthetic config')
             self.assertIn('"' + name + '":1', output.getvalue())
             self.assertNotIn('personal-content-', output.getvalue())
             ignore.unlink()
-            sample.write_text('example-user\n')
+            sample.write_text('example-user\n', encoding='utf-8')
 
     def test_personal_history_reads_hidden_refs_directly(self):
         import subprocess
@@ -356,22 +356,22 @@ print(json.dumps(reports)); sys.exit(bool(reports))
             return subprocess.run(['git', '-c', 'user.name=Example Agent', '-c', 'user.email=person@example.com',
                                    *args], cwd=self.root, env=env, check=True, capture_output=True)
         git('init', '-b', 'sample-task')
-        sample = self.root / 'sample.txt'; sample.write_text('safe\n')
+        sample = self.root / 'sample.txt'; sample.write_text('safe\n', encoding='utf-8')
         git('add', 'sample.txt'); git('commit', '-m', 'test: safe base')
         git('switch', '-c', 'unmerged-task')
-        sample.write_text('example-user\n'); git('add', 'sample.txt'); git('commit', '-m', 'test: synthetic branch')
+        sample.write_text('example-user\n', encoding='utf-8'); git('add', 'sample.txt'); git('commit', '-m', 'test: synthetic branch')
         git('update-ref', 'refs/synthetic/check', 'HEAD')
         git('config', '--local', 'uploadpack.hideRefs', 'refs/synthetic')
         git('switch', 'sample-task'); git('branch', '-D', 'unmerged-task')
         for name in ('.betterleaksignore', '.gitleaksignore'):
-            ignore = self.root / name; ignore.write_text('sample.txt:github-pat:1\n')
+            ignore = self.root / name; ignore.write_text('sample.txt:github-pat:1\n', encoding='utf-8')
             before = git('status', '--porcelain').stdout
             output = io.StringIO()
             with contextlib.redirect_stdout(output), self.assertRaisesRegex(ValueError, '1 finding'):
                 scanner.run_scan(self.root, self.root, personal_config='synthetic config', history=True)
             self.assertIn('personal-username-1 "sample.txt":1', output.getvalue())
             self.assertEqual(git('status', '--porcelain').stdout, before)
-            self.assertEqual(ignore.read_text(), 'sample.txt:github-pat:1\n')
+            self.assertEqual(ignore.read_text(encoding='utf-8'), 'sample.txt:github-pat:1\n')
             ignore.unlink()
 
     def test_personal_history_reads_other_worktree_detached_head(self):
@@ -382,10 +382,10 @@ print(json.dumps(reports)); sys.exit(bool(reports))
             return subprocess.run(['git', '-c', 'user.name=Example Agent', '-c', 'user.email=person@example.com',
                                    *args], cwd=self.root, env=env, check=True, capture_output=True).stdout
         git('init', '-b', 'sample-task')
-        sample = self.root/'sample.txt'; sample.write_text('safe\n')
+        sample = self.root/'sample.txt'; sample.write_text('safe\n', encoding='utf-8')
         git('add', 'sample.txt'); git('commit', '-m', 'test: safe base')
         git('switch', '-c', 'temporary-task')
-        sample.write_text('example-user\n'); git('add', 'sample.txt'); git('commit', '-m', 'test: detached fixture')
+        sample.write_text('example-user\n', encoding='utf-8'); git('add', 'sample.txt'); git('commit', '-m', 'test: detached fixture')
         sha = git('rev-parse', 'HEAD').decode().strip()
         git('worktree', 'add', '--detach', str(self.root/'linked'), sha)
         git('switch', 'sample-task'); git('branch', '-D', 'temporary-task')

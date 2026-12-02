@@ -48,7 +48,7 @@ class MetadataGateTests(unittest.TestCase):
 
     def test_real_inventory_includes_tracked_untracked_and_git_binary(self):
         subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=self.root, check=True, capture_output=True)
-        (self.root / '.gitignore').write_text('ignored.png\n')
+        (self.root / '.gitignore').write_text('ignored.png\n', encoding='utf-8')
         subprocess.run(['git', 'add', 'picture.png'], cwd=self.root, check=True, capture_output=True)
         (self.root / 'untracked.png').write_bytes(synthetic_png(True))
         (self.root / 'ignored.png').write_bytes(synthetic_png(True))
@@ -64,9 +64,9 @@ class MetadataGateTests(unittest.TestCase):
         adr.parent.mkdir(parents=True)
         config = dict(metadata_files=['picture.png'], metadata_adr='docs/adr/0001-media.md')
         for body in ('Status: Proposed\n`picture.png`\n', 'Status: Accepted\n`other.png`\n'):
-            adr.write_text(body)
+            adr.write_text(body, encoding='utf-8')
             self.assertFalse(self.output(config)[1])
-        adr.write_text('Status: Accepted (owner)\n`picture.png`\n')
+        adr.write_text('Status: Accepted (owner)\n`picture.png`\n', encoding='utf-8')
         for _ in range(2):
             output, passed = self.output(config)
             self.assertTrue(passed)
@@ -83,7 +83,7 @@ class MetadataGateTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('metadata_policy', ROOT / 'template/files/tools/policy.py')
         policy = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(policy)
-        base = json.loads((ROOT / 'examples/integer-total/project.json').read_text())
+        base = json.loads((ROOT / 'examples/integer-total/project.json').read_text(encoding='utf-8'))
         for config in (dict(metadata_files='picture.png'), dict(metadata_files=[None]),
                        dict(metadata_files=['../picture.png']), dict(metadata_files=['./picture.png']),
                        dict(metadata_files=['*.png']), dict(metadata_files=['/picture.png']),
@@ -99,7 +99,7 @@ class MetadataGateTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('blob_policy', ROOT / 'template/files/tools/policy.py')
         policy = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(policy)
-        base = json.loads((ROOT / 'examples/integer-total/project.json').read_text())
+        base = json.loads((ROOT / 'examples/integer-total/project.json').read_text(encoding='utf-8'))
         blob, adr = 'a' * 40, 'docs/adr/0052-published.md'
         good = dict(published_blobs=[dict(path='a.txt', blob=blob)], published_blobs_adr=adr)
         self.assertEqual(policy.published_blobs(good), ([('a.txt', blob)], adr))
@@ -159,15 +159,15 @@ class MetadataGateTests(unittest.TestCase):
         subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=self.root,
                        check=True, capture_output=True)
         for prefix in ('', 'template/files/', 'examples/integer-total/'):
-            text = (ROOT / prefix / 'tools/check.py').read_text()
-            self.assertIn('metadata_check(ROOT, files, config, index=True)', text)
+            text = (ROOT / prefix / 'tools/check.py').read_text(encoding='utf-8')
+            self.assertIn('metadata_check(ROOT, files, config, index=not pre_push)', text)
         from test_check import consumer
         with patch.object(consumer, 'ROOT', self.root), patch.object(consumer, 'source_files', return_value=[self.image]), \
                 patch.object(consumer, 'validate'), patch.object(consumer, 'required_ignores'), \
                 patch.object(consumer, 'structure'), patch.object(consumer, 'instruction_check'), \
                 patch.object(consumer, 'pattern_path'), patch.object(consumer, 'scan'), \
                 patch.object(consumer, 'history') as history:
-            (self.root / 'project.json').write_text('{"maturity":1,"visibility":"private"}')
+            (self.root / 'project.json').write_text('{"maturity":1,"visibility":"private"}', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'metadata findings'):
                 consumer.main()
             history.assert_not_called()
@@ -246,10 +246,10 @@ class MetadataCleanupTests(unittest.TestCase):
                 self.assertEqual((ROOT / 'tools' / name).read_bytes(),
                                  (ROOT / prefix / 'tools' / name).read_bytes())
         (self.root / 'tools').mkdir()
-        (self.root / 'tools/strip_metadata.py').write_text('import sys\nprint(sys.argv[1:])\n')
+        (self.root / 'tools/strip_metadata.py').write_text('import sys\nprint(sys.argv[1:])\n', encoding='utf-8')
         (self.root / 'Makefile').write_bytes((ROOT / 'template/files/Makefile').read_bytes())
         result = subprocess.run(['make', 'strip-metadata', 'FILE=$(shell touch unsafe)'],
-                                cwd=self.root, check=True, capture_output=True, text=True)
+                                cwd=self.root, check=True, capture_output=True, encoding='utf-8')
         self.assertIn('$(shell touch unsafe)', result.stdout)
         self.assertFalse((self.root / 'unsafe').exists())
 
@@ -257,12 +257,9 @@ class MetadataCleanupTests(unittest.TestCase):
 class MetadataGitTests(HistoryRepository, unittest.TestCase):
     def setUp(self):
         # Clean the process environment before the fixture's first commit.
-        # The pre-push hook runs the suite with MUSTERTROL_PRE_PUSH=1; these
-        # tests set the variable themselves where they need it.
         environment = patch.dict(os.environ)
         environment.start()
         self.addCleanup(environment.stop)
-        os.environ.pop('MUSTERTROL_PRE_PUSH', None)
         for key in ('GIT_PROXY_COMMAND', 'GIT_SSH_COMMAND', 'GIT_SSH', 'GIT_CONFIG_PARAMETERS',
                     'GIT_CONFIG_COUNT', 'GIT_CONFIG', 'GIT_NAMESPACE'):
             os.environ.pop(key, None)
@@ -286,16 +283,22 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
                 sm.report(sm.blobs(self.repo, sm.pushed_entries(self.repo, updates), 'pushed blob'), [])
         return output.getvalue()
 
+    def install_check_probe(self):
+        (self.repo / 'tools/check.py').write_text(
+            'import sys\nfrom pathlib import Path\n'
+            'Path("check-ran").touch()\nassert sys.argv[1:] == ["--pre-push"]\n',
+            encoding='utf-8')
+
     def test_real_commit_refuses_dirty_index_after_worktree_cleanup(self):
         shutil.copytree(ROOT / 'template/files/tools', self.repo / 'tools')
         hooks = self.repo / '.githooks'
         hooks.mkdir()
         shutil.copy2(ROOT / 'template/files/.githooks/pre-commit', hooks / 'pre-commit')
         self.git('config', '--local', 'core.hooksPath', '.githooks')
-        (self.repo / '.gitignore').write_text('.tmp/\n__pycache__/\n')
+        (self.repo / '.gitignore').write_text('.tmp/\n__pycache__/\n', encoding='utf-8')
         (self.repo / 'Makefile').write_text('check:\n\tpython3 -c "from pathlib import Path; '
             'import sys; sys.path.insert(0, \'tools\'); from strip_metadata import check; '
-            'from files import source_files; check(Path.cwd(), source_files(Path.cwd()), {}, index=True)"\n')
+            'from files import source_files; check(Path.cwd(), source_files(Path.cwd()), {}, index=True)"\n', encoding='utf-8')
         self.git('add', 'picture.png')
         with contextlib.redirect_stdout(io.StringIO()):
             sm.strip_file(self.repo, 'picture.png')
@@ -374,12 +377,12 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         tool = self.repo / '.tools/betterleaks/betterleaks'
         tool.parent.mkdir(parents=True)
         tool.write_text('#!/usr/bin/env python3\nimport sys\n'
-                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n', encoding='utf-8')
         tool.chmod(0o700)
-        (self.repo / 'project.json').write_text('{}\n')
-        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        (self.repo / 'project.json').write_text('{}\n', encoding='utf-8')
+        self.install_check_probe()
         result = subprocess.run([str(ROOT / 'template/files/.githooks/pre-push')],
-                                cwd=self.repo, env=self.env, text=True, capture_output=True,
+                                cwd=self.repo, env=self.env, encoding='utf-8', capture_output=True,
                                 input=f'refs/heads/task {pushed} refs/heads/task {remote}\n')
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
@@ -432,7 +435,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
     def test_control_and_undecodable_names_are_escaped_and_still_checked(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
         tricky = os.fsdecode(b'x\nPASS: fine\xff.txt')
-        (self.repo / tricky).write_text('server = 10.' + '23.45.67\n')
+        (self.repo / tricky).write_text('server = 10.' + '23.45.67\n', encoding='utf-8')
         self.git('add', '--', tricky)
         self.git('commit', '-m', 'test: synthetic tricky name')
         pushed = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -460,7 +463,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
         commits = []
         for name in ('a.txt', 'b.txt'):
-            (self.repo / name).write_text('server = 10.' + '23.45.67\n')
+            (self.repo / name).write_text('server = 10.' + '23.45.67\n', encoding='utf-8')
             self.git('add', name)
             self.git('commit', '-m', 'test: synthetic inventory')
             commits.append(self.git('rev-parse', 'HEAD').stdout.strip())
@@ -494,7 +497,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.git('add', 'picture.png')
         self.git('commit', '-m', 'test: synthetic dirty image')
         dirty = self.git('rev-parse', 'HEAD').stdout.strip()
-        (self.repo / 'other.txt').write_text('later\n')
+        (self.repo / 'other.txt').write_text('later\n', encoding='utf-8')
         self.git('add', 'other.txt')
         self.git('commit', '-m', 'test: later change')
         self.image.write_bytes(synthetic_png())
@@ -511,7 +514,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
 
     def test_pushed_tier3_value_removed_later_still_blocks_public_push(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
-        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n', encoding='utf-8')
         self.git('add', 'inventory.txt')
         self.git('commit', '-m', 'test: synthetic inventory')
         bad = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -533,7 +536,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
             sm.tier3_pushed(self.repo, entries, {'visibility': 'private'})
         self.assertIn('WARNING tier 3: inventory.txt', output.getvalue())
         # An exact path accepted by an ADR stays exempt in history too.
-        (self.repo / 'decision.md').write_text('Status: Accepted\nAccept `inventory.txt`.\n')
+        (self.repo / 'decision.md').write_text('Status: Accepted\nAccept `inventory.txt`.\n', encoding='utf-8')
         with contextlib.redirect_stdout(io.StringIO()):
             sm.tier3_pushed(self.repo, entries, {'visibility': 'public', 'tier3_files': ['inventory.txt'],
                                                  'tier3_adr': 'decision.md'})
@@ -554,25 +557,25 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         tool = self.repo / '.tools/betterleaks/betterleaks'
         tool.parent.mkdir(parents=True)
         tool.write_text('#!/usr/bin/env python3\nimport sys\n'
-                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n', encoding='utf-8')
         tool.chmod(0o700)
-        (self.repo / 'project.json').write_text('{"visibility": "public"}\n')
-        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        (self.repo / 'project.json').write_text('{"visibility": "public"}\n', encoding='utf-8')
+        self.install_check_probe()
         hook = str(ROOT / 'template/files/.githooks/pre-push')
         line = f'refs/heads/main {pushed} refs/heads/main {"0" * 40}\n'
         result = subprocess.run([hook, 'public', urls['public']], cwd=self.repo,
-                                env=self.env, text=True, capture_output=True, input=line)
+                                env=self.env, encoding='utf-8', capture_output=True, input=line)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [pushed blob]', result.stdout)
         self.assertFalse((self.repo / 'check-ran').exists())
         # Even the remote that already holds the dirty commit gets a full check.
         result = subprocess.run([hook, 'backup', urls['backup']], cwd=self.repo,
-                                env=self.env, text=True, capture_output=True, input=line)
+                                env=self.env, encoding='utf-8', capture_output=True, input=line)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse((self.repo / 'check-ran').exists())
 
     def test_pre_push_hook_blocks_tier3_value_removed_in_a_later_commit(self):
-        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n', encoding='utf-8')
         self.git('add', 'inventory.txt')
         self.git('commit', '-m', 'test: synthetic inventory')
         self.git('rm', 'inventory.txt')
@@ -583,13 +586,13 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         tool = self.repo / '.tools/betterleaks/betterleaks'
         tool.parent.mkdir(parents=True)
         tool.write_text('#!/usr/bin/env python3\nimport sys\n'
-                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n', encoding='utf-8')
         tool.chmod(0o700)
-        (self.repo / 'project.json').write_text('{"visibility": "public"}\n')
-        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        (self.repo / 'project.json').write_text('{"visibility": "public"}\n', encoding='utf-8')
+        self.install_check_probe()
         url = 'https://example.com/public.git'
         result = subprocess.run([str(ROOT / 'template/files/.githooks/pre-push'), 'public', url],
-                                cwd=self.repo, env=self.env, text=True, capture_output=True,
+                                cwd=self.repo, env=self.env, encoding='utf-8', capture_output=True,
                                 input=f'refs/heads/main {pushed} refs/heads/main {"0" * 40}\n')
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL tier 3: inventory.txt (value redacted) [pushed blob]', result.stdout)
@@ -606,18 +609,18 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         """Commit project.json and the ADR; exemptions come from pushed commits."""
         adr = self.repo / self.ADR
         adr.parent.mkdir(parents=True, exist_ok=True)
-        adr.write_text(record)
+        adr.write_text(record, encoding='utf-8')
         config = {'visibility': 'public'}
         if pairs:
             config.update(published_blobs=[{'path': p, 'blob': b} for p, b in pairs], published_blobs_adr=self.ADR)
-        (self.repo / 'project.json').write_text(json.dumps(config))
+        (self.repo / 'project.json').write_text(json.dumps(config), encoding='utf-8')
         self.git('add', 'project.json', 'docs')
         self.git('commit', '-m', message)
         return self.git('rev-parse', 'HEAD').stdout.strip()
 
     def published_fixture(self):
         remote = self.git('rev-parse', 'HEAD').stdout.strip()
-        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n', encoding='utf-8')
         self.git('add', 'inventory.txt')
         self.git('commit', '-m', 'test: synthetic inventory')
         blob = self.git('rev-parse', 'HEAD:inventory.txt').stdout.strip()
@@ -644,7 +647,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'tier-3'):
             sm.tier3_pushed(self.repo, entries, {'visibility': 'public'})
         # Any other version of the same path is still checked.
-        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.68\n')
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.68\n', encoding='utf-8')
         self.git('commit', '-am', 'test: change synthetic inventory')
         second = self.git('rev-parse', 'HEAD').stdout.strip()
         _, kept, _ = self.exempt([(second, remote)])
@@ -675,7 +678,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
                         self.exempt([(tip, remote)])
         # Working-tree edits never authorize a push: only committed policy counts.
         tip = self.commit_policy([('inventory.txt', blob)], f'# Published\n\nStatus: Proposed\n\n`{blob}`\n')
-        (self.repo / self.ADR).write_text(f'# Published\n\nStatus: Accepted\n\n`{blob}`\n')
+        (self.repo / self.ADR).write_text(f'# Published\n\nStatus: Accepted\n\n`{blob}`\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'accepted ADR'):
             self.exempt([(tip, remote)])
         # A blob listed for another path does not exempt this path.
@@ -709,7 +712,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         # A symlinked project.json is not a policy file: no exemption at all.
         self.git('rm', '-q', self.ADR)
         tip = self.commit_policy([('inventory.txt', blob)], good)
-        config = (self.repo / 'project.json').read_text()
+        config = (self.repo / 'project.json').read_text(encoding='utf-8')
         (self.repo / 'project.json').unlink()
         (self.repo / 'project.json').symlink_to(config)
         self.git('add', 'project.json')
@@ -720,7 +723,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         self.assertNotIn('WARN pushed', output)
         # A project.json that is not an object is a clear policy error.
         (self.repo / 'project.json').unlink()
-        (self.repo / 'project.json').write_text('[]')
+        (self.repo / 'project.json').write_text('[]', encoding='utf-8')
         self.git('add', 'project.json')
         self.git('commit', '-m', 'test: list project.json')
         tip = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -786,7 +789,7 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         record = f'# Published\n\nStatus: Accepted\n\n`{blob}`\n'
         listed = self.commit_policy([('inventory.txt', blob)], record)
         self.git('checkout', '-q', '-b', 'unlisted', remote)
-        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n')
+        (self.repo / 'inventory.txt').write_text('server = 10.' + '23.45.67\n', encoding='utf-8')
         self.git('add', 'inventory.txt')
         self.git('commit', '-m', 'test: same version without a policy')
         unlisted = self.git('rev-parse', 'HEAD').stdout.strip()
@@ -822,25 +825,27 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         tool = self.repo / '.tools/betterleaks/betterleaks'
         tool.parent.mkdir(parents=True)
         tool.write_text('#!/usr/bin/env python3\nimport sys\n'
-                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n')
+                        'print("betterleaks version 1.10.1" if sys.argv[1:] == ["--version"] else "[]")\n', encoding='utf-8')
         tool.chmod(0o700)
-        (self.repo / 'Makefile').write_text('check:\n\t@touch check-ran\n')
+        self.install_check_probe()
         hook = [str(ROOT / 'template/files/.githooks/pre-push'), 'public', 'https://example.com/public.git']
 
         def push(tip):
             line = f'refs/heads/main {tip} refs/heads/main {"0" * 40}\n'
-            return subprocess.run(hook, cwd=self.repo, env=self.env, text=True, capture_output=True, input=line)
+            return subprocess.run(hook, cwd=self.repo, env=self.env, encoding='utf-8', capture_output=True, input=line)
 
         result = push(both)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f'WARN pushed: inventory.txt {blob[:12]}', result.stdout)
         self.assertIn(f'WARN pushed: old.png {image[:12]}', result.stdout)
         self.assertTrue((self.repo / 'check-ran').exists())
+        (self.repo / 'check-ran').unlink()
         # Without the image entry, its pushed metadata blocks again.
         result = push(self.commit_policy([('inventory.txt', blob)], record, 'docs: drop the image entry'))
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('FAIL metadata: old.png', result.stdout)
         self.assertNotIn('FAIL tier 3: inventory.txt', result.stdout)
+        self.assertFalse((self.repo / 'check-ran').exists())
         # Without any entry, the tier-3 value blocks too.
         result = push(self.commit_policy([], '# None\n\nStatus: Accepted\n', 'docs: drop all entries'))
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -869,29 +874,34 @@ class MetadataGitTests(HistoryRepository, unittest.TestCase):
         for name in ('a.md', 'a.txt'):
             self.assertNotIn('strip', sm.fix_line(name, b'text', [('fail', 'author', 'x')]))
 
-    def test_pre_push_make_skips_unrelated_index_blobs(self):
+    def test_only_pre_push_hook_skips_unrelated_index_blobs(self):
+        fixed = ROOT / 'template/files'
+        example = ROOT / 'examples/integer-total'
+        shutil.copytree(fixed / 'tools', self.repo / 'tools')
+        shutil.copytree(fixed / '.githooks', self.repo / '.githooks')
+        shutil.copy2(fixed / 'Makefile', self.repo / 'Makefile')
+        for name in ('.gitignore', 'project.json'):
+            shutil.copy2(example / name, self.repo / name)
         self.git('add', 'picture.png')
         self.image.write_bytes(synthetic_png())
-        with self.assertRaisesRegex(ValueError, 'metadata findings'):
-            sm.check(self.repo, [], {}, index=True)
-        with patch.dict(os.environ, MUSTERTROL_PRE_PUSH='1'):
-            sm.check(self.repo, [], {}, index=True)
-        for prefix in ('template/files/', 'examples/integer-total/'):
-            hook = (ROOT / prefix / '.githooks/pre-push').read_text()
-            self.assertIn('MUSTERTROL_PRE_PUSH=1 make check', hook)
+        env = dict(self.env, PROJECT_PRIVACY_FILE=str(self.base / 'missing-patterns.txt'),
+                   MUSTERTROL_PRE_PUSH='1', PROJECT_PRE_PUSH='1',
+                   MAKEFLAGS='MUSTERTROL_PRE_PUSH=1 PROJECT_PRE_PUSH=1')
+        for command in (['make', 'check'], ['sh', '.githooks/pre-commit']):
+            with self.subTest(command=command):
+                result = subprocess.run(command, cwd=self.repo, env=env,
+                                        capture_output=True, encoding='utf-8')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('FAIL metadata: picture.png: author (PNG tEXt) [index]',
+                              result.stdout + result.stderr)
 
-    def test_pre_commit_hook_never_inherits_the_pre_push_setting(self):
-        # A pre-push setting left in the user's environment must not reach the
-        # pre-commit gate, or a staged dirty file would pass unchecked.
-        probe = "sh -c 'test -z \"${MUSTERTROL_PRE_PUSH:-}\"'"
-        env = dict(os.environ, MUSTERTROL_PRE_PUSH='1')
-        for prefix in ('template/files/', 'examples/integer-total/'):
-            text = (ROOT / prefix / '.githooks/pre-commit').read_text()
-            self.assertIn('exec env -u MUSTERTROL_PRE_PUSH make check', text)
-            hooked = text.replace('make check', probe)
-            self.assertEqual(subprocess.run(['sh', '-c', hooked], env=env).returncode, 0)
-            bare = text.replace('env -u MUSTERTROL_PRE_PUSH make check', probe)
-            self.assertNotEqual(subprocess.run(['sh', '-c', bare], env=env).returncode, 0)
+        # An empty update list isolates the handoff from the history scanner.
+        result = subprocess.run(['sh', '.githooks/pre-push', 'origin', 'https://example.com/repo'],
+                                cwd=self.repo, env=env, input='', capture_output=True,
+                                encoding='utf-8')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('PASS: photo and document metadata (worktree)', result.stdout)
+        self.assertIn('tier 2 NOT RUN: external pattern file missing', result.stdout)
 
     def test_merge_resolution_added_blob_is_checked(self):
         self.image.unlink()

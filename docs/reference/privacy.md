@@ -16,12 +16,19 @@ unmodified. Every diff also needs human privacy inspection.
    some domain suffixes are not detected.
 
 The personal file must stay outside every repository with owner-only permissions.
-Set `PROJECT_PRIVACY_FILE` to its absolute local path. In this development
-checkout the older `MUSTERTROL_PRIVACY_FILE` variable is a fallback, followed by
-`~/.config/mustertrol/personal-patterns.txt`. Copied checks use only
-`PROJECT_PRIVACY_FILE`, followed by
-`~/.config/repository-privacy/personal-patterns.txt`. Actual locations never
-belong in committed answers; record "external user-managed path".
+Set `PROJECT_PRIVACY_FILE` to its absolute local path. The default is
+`~/.config/<project-name>/personal-patterns.txt`. The privacy tools use the
+optional `name` in `project.json` so named projects share the same default
+across worktrees and checkout renames. Mustertrol uses
+`~/.config/mustertrol/personal-patterns.txt`. If `project.json` or its `name`
+key is absent, the tools use the checkout directory name. A default name must
+be a string matching `[A-Za-z0-9][A-Za-z0-9._-]*`. An unsafe name or an
+invalid or unreadable `project.json` blocks default path resolution. For copies
+using the checkout name, set `PROJECT_PRIVACY_FILE` to reuse the same file
+across worktrees or after renaming a checkout. As of round-2t-v28 (2026-12-02),
+set it explicitly to keep using a file configured through
+`MUSTERTROL_PRIVACY_FILE` or stored at the former shared default. Actual
+locations never belong in committed answers. Record "external user-managed path".
 
 Only the privacy scanner and user-run helper may read that file. Agents never
 open, create, fill, convert or run the helper on real personal data. The user
@@ -61,7 +68,8 @@ non-deletion pushed ref: all local refs plus pushed IDs when any ref is new,
 otherwise each line's new commits. The tier-3 infrastructure heuristics also
 run over the added or changed blobs of pushed commits the target remote does
 not have yet ([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)).
-It then runs `make check`. Use the full manual
+It then runs the same gate as `make check` with `--pre-push`, which checks the
+worktree and leaves unrelated staged blobs to the commit hook. Use the full manual
 scan in the chosen schedule. Unreachable objects not explicitly pushed, reflogs,
 author, committer and tagger identity fields are outside the claim. Commit
 and annotated-tag message bodies are scanned in the same scopes as patches. See

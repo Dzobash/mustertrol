@@ -1,15 +1,19 @@
 """Exercise the fixed check users receive, with synthetic files only."""
 import importlib.util
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 import warnings
+from codecs import BOM_UTF8
 from pathlib import Path
 from unittest.mock import patch
 
-FIXED = Path(__file__).resolve().parents[1] / 'template/files'
+ROOT = Path(__file__).resolve().parents[1]
+FIXED = ROOT / 'template/files'
+EXAMPLE = ROOT / 'examples/integer-total'
 sys.path.insert(0, str(FIXED / 'tools'))
 spec = importlib.util.spec_from_file_location('consumer_check', FIXED / 'tools/check.py')
 consumer = importlib.util.module_from_spec(spec)
@@ -22,28 +26,126 @@ class CheckTests(unittest.TestCase):
             root = Path(scratch)
             target = root / 'README.md'
             for body in ('# Title\n\n[missing](absent.md)\n', '# Title\ntrailing \n', '# Title\n<<<<<<< ours\n', '# Title'):
-                target.write_text(body)
+                target.write_text(body, encoding='utf-8')
                 with self.assertRaises(ValueError):
                     consumer.structure([target])
-            target.write_text('# Title\n')
+            target.write_text('# Title\n', encoding='utf-8')
             consumer.structure([target])
 
     def test_gate_stops_before_secret_scanner_when_patterns_missing(self):
-        # An assembled gate also runs this path in the sample suite. Here prove
-        # that a refused privacy stage cannot reach a scanner or downstream tool.
-        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
-            (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "private"}')
-            with patch.object(consumer, 'source_files', return_value=[]), patch.object(consumer, 'validate'), patch.object(consumer, 'required_ignores'), patch.object(consumer, 'structure'), patch.object(consumer, 'instruction_check'), patch.object(consumer, 'pattern_path', return_value=Path('/synthetic/missing')), patch.object(consumer, 'scan', side_effect=ValueError('tier 2 NOT RUN')), patch.object(consumer, 'secrets') as secrets:
-                with self.assertRaisesRegex(ValueError, 'NOT RUN'):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'repo'
+            root.mkdir()
+            missing = root.parent / 'missing-patterns.txt'
+            (root / 'project.json').write_bytes((EXAMPLE / 'project.json').read_bytes())
+            (root / '.gitignore').write_bytes((EXAMPLE / '.gitignore').read_bytes())
+            with patch.object(consumer, 'ROOT', root), \
+                    patch.dict(os.environ, PROJECT_PRIVACY_FILE=str(missing),
+                               GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1'), \
+                    patch('privacy.scan_files') as scanner, \
+                    patch.object(consumer, 'history') as history:
+                subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
+                               check=True, capture_output=True)
+                with self.assertRaisesRegex(ValueError, 'tier 2 NOT RUN: external pattern file missing'):
                     consumer.main()
-                secrets.assert_not_called()
+                scanner.assert_not_called()
+                history.assert_not_called()
+
+    def test_catalogue_and_structure_under_ascii_locale(self):
+        env = dict(os.environ, LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0')
+        python = [sys.executable, '-X', 'warn_default_encoding', '-W', 'error::EncodingWarning']
+        probe = """
+import locale
+import sys
+from pathlib import Path
+
+assert sys.flags.utf8_mode == 0
+assert locale.getencoding() in {'ANSI_X3.4-1968', 'US-ASCII', 'ASCII'}
+sys.path.insert(0, sys.argv[1])
+import check
+path = Path(sys.argv[2])
+check.ROOT = path.parent
+try:
+    check.structure([path])
+except ValueError as error:
+    assert str(error) == 'README.md: trailing whitespace', str(error)
+else:
+    raise AssertionError('structure skipped a UTF-8 file')
+"""
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / 'README.md'
+            path.write_text('# Caf\u00e9 \n', encoding='utf-8')
+            for root in (ROOT, FIXED, EXAMPLE):
+                for args in (['tools/catalogue.py', '--check'],
+                             ['-c', probe, str(root / 'tools'), str(path)]):
+                    with self.subTest(root=root.name, command=args[0]):
+                        result = subprocess.run(python + args, cwd=root, env=env,
+                                                capture_output=True, encoding='utf-8')
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_default_pattern_path_uses_a_valid_project_name_or_checkout_name(self):
+        for root in (ROOT, FIXED, EXAMPLE):
+            spec = importlib.util.spec_from_file_location('checked_privacy', root / 'tools/privacy.py')
+            privacy = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(privacy)
+            with tempfile.TemporaryDirectory() as scratch, \
+                    patch.dict(os.environ, HOME='/home/you', PROJECT_PRIVACY_FILE='',
+                               MUSTERTROL_PRIVACY_FILE='/old/location'):
+                for name in ('example-checkout', 'renamed-worktree'):
+                    checkout = Path(scratch) / name
+                    checkout.mkdir()
+                    project = checkout / 'project.json'
+                    with self.subTest(copy=root, checkout=name):
+                        fallback = Path('/home/you/.config') / name / 'personal-patterns.txt'
+                        self.assertEqual(privacy.pattern_path(checkout), fallback)
+                        project.write_text('{}', encoding='utf-8')
+                        self.assertEqual(privacy.pattern_path(checkout), fallback)
+                        project.write_text('{"name": "Example_1.2-project"}', encoding='utf-8')
+                        self.assertEqual(privacy.pattern_path(checkout),
+                                         Path('/home/you/.config/Example_1.2-project/personal-patterns.txt'))
+                        with patch.dict(os.environ, PROJECT_PRIVACY_FILE='~/separate/rules.txt'):
+                            self.assertEqual(privacy.pattern_path(checkout), Path('/home/you/separate/rules.txt'))
+
+    def test_default_pattern_path_refuses_invalid_project_and_checkout_names(self):
+        for root in (ROOT, FIXED, EXAMPLE):
+            spec = importlib.util.spec_from_file_location('checked_privacy', root / 'tools/privacy.py')
+            privacy = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(privacy)
+            with tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, PROJECT_PRIVACY_FILE=''):
+                checkout = Path(scratch) / '.unsafe-checkout'
+                checkout.mkdir()
+                project = checkout / 'project.json'
+                with self.subTest(copy=root), self.assertRaisesRegex(ValueError, 'checkout directory name'):
+                    privacy.pattern_path(checkout)
+                for name in ('../x', 'one/two', 'one\\two', 42, None, '', '.hidden'):
+                    with self.subTest(copy=root, name=name):
+                        project.write_text(json.dumps({'name': name}), encoding='utf-8')
+                        with self.assertRaisesRegex(ValueError, 'project.json name'):
+                            privacy.pattern_path(checkout)
+                for body in ('[', '[]'):
+                    with self.subTest(copy=root, body=body):
+                        project.write_text(body, encoding='utf-8')
+                        with self.assertRaisesRegex(ValueError, 'project.json.*object'):
+                            privacy.pattern_path(checkout)
+
+    def test_metadata_sources_spell_bom_as_an_escape(self):
+        paths = [root / 'tools/metadata_images.py' for root in (ROOT, FIXED, EXAMPLE)]
+        paths.append(ROOT / 'tests/test_metadata_images.py')
+        for path in paths:
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertEqual(path.read_bytes().count(BOM_UTF8), 0)
+
+    def test_requirements_rows_form_one_table(self):
+        lines = (ROOT / 'docs/reference/requirements.md').read_text(encoding='utf-8').splitlines()
+        rows = [number for number, line in enumerate(lines) if line.startswith('|')]
+        self.assertEqual(rows, list(range(rows[0], rows[-1] + 1)))
 
     def test_metadata_check_runs_before_privacy_scan(self):
         # A PNG's software note trips both checks; the metadata fix line names
         # the cause, so it must come first.
         calls = []
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
-            (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "public"}')
+            (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "public"}', encoding='utf-8')
             with patch.object(consumer, 'source_files', return_value=[]), patch.object(consumer, 'validate'), \
                     patch.object(consumer, 'required_ignores'), patch.object(consumer, 'structure'), \
                     patch.object(consumer, 'instruction_check'), patch.object(consumer, 'pattern_path'), \
@@ -66,11 +168,11 @@ class RequiredIgnoreTests(unittest.TestCase):
             subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=scratch, check=True,
                            capture_output=True)
             if body is not None:
-                (Path(scratch) / '.gitignore').write_text(body)
+                (Path(scratch) / '.gitignore').write_text(body, encoding='utf-8')
             for name, content in (nested or {}).items():
                 path = Path(scratch) / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content)
+                path.write_text(content, encoding='utf-8')
             consumer.required_ignores()
 
     def test_each_missing_rule_is_named(self):
@@ -109,7 +211,7 @@ class RequiredIgnoreTests(unittest.TestCase):
 
     def test_gate_refuses_missing_ignores_before_scanning(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
-            (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "private"}')
+            (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "private"}', encoding='utf-8')
             with patch.object(consumer, 'validate'), patch.object(consumer, 'source_files', return_value=[]), patch.object(consumer, 'scan') as scan:
                 with self.assertRaisesRegex(ValueError, 'missing required line'):
                     consumer.main()
@@ -117,11 +219,11 @@ class RequiredIgnoreTests(unittest.TestCase):
 
     def test_tool_copies_share_ignore_logic(self):
         root = FIXED.parents[1]
-        fixed = (FIXED / 'tools/check.py').read_text()
+        fixed = (FIXED / 'tools/check.py').read_text(encoding='utf-8')
         start = fixed.index('# These six starter rules')
         end = fixed.index('def structure(files):')
         for name in ('tools/check.py', 'examples/integer-total/tools/check.py'):
-            text = (root / name).read_text()
+            text = (root / name).read_text(encoding='utf-8')
             self.assertIn(fixed[start:end], text)
 
     def test_nested_negations_name_the_file_and_line(self):
@@ -178,11 +280,11 @@ class RequiredIgnoreTests(unittest.TestCase):
                 root = Path(scratch)
                 subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root, check=True,
                                capture_output=True)
-                (root / '.gitignore').write_text(body)
+                (root / '.gitignore').write_text(body, encoding='utf-8')
                 for name, text in nested.items():
                     path = root / name
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text(text)
+                    path.write_text(text, encoding='utf-8')
                 path = root / target
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
@@ -212,10 +314,10 @@ class RequiredIgnoreTests(unittest.TestCase):
                 root = Path(scratch)
                 subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
                                check=True, capture_output=True)
-                (root / '.gitignore').write_text(starter + extra)
+                (root / '.gitignore').write_text(starter + extra, encoding='utf-8')
                 (root / 'sub').mkdir()
                 ignore = root / 'sub/.gitignore'
-                ignore.write_text(nested)
+                ignore.write_text(nested, encoding='utf-8')
                 (root / 'sub/.env').touch()
                 if tracked:
                     subprocess.run(['git', 'add', '--', 'sub/.gitignore'], cwd=root,
@@ -239,13 +341,13 @@ class RequiredIgnoreTests(unittest.TestCase):
             names = ('.venv', 'node_modules', 'tracked', 'ignored')
             for name in names:
                 (root / name / 'deeper').mkdir(parents=True)
-                (root / name / '.gitignore').write_text('!.env\n')
+                (root / name / '.gitignore').write_text('!.env\n', encoding='utf-8')
                 (root / name / 'deeper/.gitignore').write_bytes(b'!.env\0x\n')
                 (root / name / '.env').touch()
             subprocess.run(['git', 'add', '--', 'tracked/.gitignore'], cwd=root,
                            check=True, capture_output=True)
             (root / '.gitignore').write_text(starter +
-                                           ''.join(name + '/\n' for name in names))
+                                           ''.join(name + '/\n' for name in names), encoding='utf-8')
             for name in names:
                 result = subprocess.run(['git', 'check-ignore', '-q', '--', name + '/.env'],
                                         cwd=root, capture_output=True)
@@ -269,9 +371,9 @@ class RequiredIgnoreTests(unittest.TestCase):
                 root = Path(scratch)
                 subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
                                check=True, capture_output=True)
-                (root / '.gitignore').write_text(starter + extra)
+                (root / '.gitignore').write_text(starter + extra, encoding='utf-8')
                 (root / name).mkdir()
-                (root / name / '.gitignore').write_text('!.env\n')
+                (root / name / '.gitignore').write_text('!.env\n', encoding='utf-8')
                 result = subprocess.run(['git', 'check-ignore', '-q', '--', './' + name],
                                         cwd=root, capture_output=True)
                 self.assertEqual(result.returncode, 0 if ignored else 1, result.stderr)
@@ -290,15 +392,15 @@ class RequiredIgnoreTests(unittest.TestCase):
                 root.mkdir()
                 subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
                                check=True, capture_output=True)
-                (root / '.gitignore').write_text(starter)
+                (root / '.gitignore').write_text(starter, encoding='utf-8')
                 (root / 'sub').mkdir()
-                (root / 'sub/.gitignore').write_text('!.env\n')
+                (root / 'sub/.gitignore').write_text('!.env\n', encoding='utf-8')
                 if source == 'info/exclude':
                     (root / '.git/info').mkdir(exist_ok=True)
-                    (root / '.git/info/exclude').write_text('sub/\n')
+                    (root / '.git/info/exclude').write_text('sub/\n', encoding='utf-8')
                 else:
                     excludes = base / 'excludes'
-                    excludes.write_text('sub/\n')
+                    excludes.write_text('sub/\n', encoding='utf-8')
                     subprocess.run(['git', 'config', '--local', 'core.excludesFile', str(excludes)],
                                    cwd=root, check=True, capture_output=True)
                 result = subprocess.run(['git', 'check-ignore', '-q', '--', './sub'],
@@ -317,14 +419,14 @@ class RequiredIgnoreTests(unittest.TestCase):
                 root.mkdir()
                 subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
                                check=True, capture_output=True)
-                (root / '.gitignore').write_text(starter)
+                (root / '.gitignore').write_text(starter, encoding='utf-8')
                 vendor = root / 'vendor'
                 vendor.mkdir()
                 args = ['git', 'init', '-b', 'vendor-task']
                 if separate:
                     args.append('--separate-git-dir=' + str(base / 'vendor-git'))
                 subprocess.run(args, cwd=vendor, check=True, capture_output=True)
-                (vendor / '.gitignore').write_text('!.env\n')
+                (vendor / '.gitignore').write_text('!.env\n', encoding='utf-8')
                 iterdir = Path.iterdir
 
                 def outer_only(path):
@@ -342,14 +444,14 @@ class RequiredIgnoreTests(unittest.TestCase):
                 root = Path(scratch)
                 subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
                                check=True, capture_output=True)
-                (root / '.gitignore').write_text(starter)
+                (root / '.gitignore').write_text(starter, encoding='utf-8')
                 (root / 'sub').mkdir()
                 marker = root / 'sub/.git'
                 if directory:
                     marker.mkdir()
                 else:
-                    marker.write_text('not a Git directory\n')
-                (root / 'sub/.gitignore').write_text('!.env\n')
+                    marker.write_text('not a Git directory\n', encoding='utf-8')
+                (root / 'sub/.gitignore').write_text('!.env\n', encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, r'sub/.gitignore:1:.*negation'):
                     consumer.required_ignores()
 

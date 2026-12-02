@@ -169,12 +169,14 @@ Final-check findings (round 2t, `1d198c8`); open unless marked fixed:
   Object-stream members are judged one at a time when the member table is plausible
   (first offset 0; in every member, dictionaries open and close in order outside
   strings and comments); otherwise the stream is judged whole.
-- Low: `MAKEFLAGS='MUSTERTROL_PRE_PUSH=1' git commit` skips the staged check (deliberate, like
-  `--no-verify`). Fixed in round-2t-v5: a new branch trusted commits any
+- Fixed in round-2t-v28: the pre-push hook passes `--pre-push` to the gate.
+  Staged checks in `make check` and the commit hook no longer depend on an environment setting.
+- Fixed in round-2t-v5: a new branch trusted commits any
   remote-tracking ref already had; it now skips only what the push target advertises.
 - Low: a clean `/DCTDecode` JPEG with an indirect `/Length` can fail as data after the end
   marker; WARN-only pushed files still print a fix line; `TargetMode` was matched
-  case-sensitively (fixed in round-2t-v7); raw U+FEFF characters in two source files.
+  case-sensitively (fixed in round-2t-v7); raw U+FEFF literals in source were
+  replaced with escapes in round-2t-v28.
 
 ## Round 2t review 3: push-history gaps (round-2t-v5)
 
