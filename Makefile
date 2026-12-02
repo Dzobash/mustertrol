@@ -8,15 +8,23 @@ export AGENT RECIPE
 override FILE := $(value FILE)
 export FILE
 
-.PHONY: strip-metadata history-scan scanner check privacy-init test container-run
+.PHONY: strip-metadata history-scan scanner check privacy-init test container-run example sync-tools
+# template/files/tools/ is canonical. tools/ holds generated copies for this
+# development gate plus the root-only files listed in tools/tool_tree.py.
 check:
-	python3 tools/check.py
+	python3 tools/check.py --development
 
 privacy-init:
 	python3 tools/privacy_init.py
 
 test:
 	python3 -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tests -v
+
+example:
+	python3 tools/tool_tree.py --example
+
+sync-tools:
+	python3 tools/tool_tree.py --root
 
 container-run:
 	@exec ./tools/container-run "$$RECIPE"

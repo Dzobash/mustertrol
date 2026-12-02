@@ -1,0 +1,104 @@
+"""One canonical tools tree: every copy is checked byte for byte and by mode."""
+import contextlib
+import io
+import shutil
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import check
+import tool_tree
+
+TOOLS = ROOT / 'tools'
+EXAMPLE_TOOLS = ROOT / 'examples/integer-total/tools'
+
+
+class ToolParityTests(unittest.TestCase):
+    def test_root_copies_match_the_canonical_tree(self):
+        self.assertEqual(tool_tree.differences(TOOLS, tool_tree.ROOT_ONLY), [])
+
+    def test_example_copies_match_the_canonical_tree(self):
+        self.assertEqual(tool_tree.differences(EXAMPLE_TOOLS, tool_tree.EXAMPLE_ONLY), [])
+
+    def test_exception_lists_are_explicit_and_present(self):
+        canonical = set(tool_tree.canonical_files())
+        self.assertFalse(canonical & set(tool_tree.ROOT_ONLY))
+        self.assertFalse(canonical & set(tool_tree.EXAMPLE_ONLY))
+        for name in tool_tree.ROOT_ONLY:
+            self.assertTrue((TOOLS / name).is_file(), name)
+        for name in tool_tree.EXAMPLE_ONLY:
+            self.assertTrue((EXAMPLE_TOOLS / name).is_file(), name)
+
+    def test_a_byte_or_mode_difference_is_reported(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / 'tools'
+            shutil.copytree(TOOLS, copy, ignore=shutil.ignore_patterns('__pycache__'))
+            self.assertEqual(tool_tree.differences(copy, tool_tree.ROOT_ONLY), [])
+            name = sorted(tool_tree.canonical_files())[0]
+            target = copy / name
+            target.write_bytes(target.read_bytes() + b'\n')
+            self.assertIn(name + ': copy differs', ' '.join(tool_tree.differences(copy, tool_tree.ROOT_ONLY)))
+            shutil.copy2(TOOLS / name, target)
+            target.chmod(stat.S_IMODE(target.stat().st_mode) ^ 0o100)
+            self.assertIn(name + ': copy differs', ' '.join(tool_tree.differences(copy, tool_tree.ROOT_ONLY)))
+
+    def test_an_unlisted_extra_tool_is_reported(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / 'tools'
+            shutil.copytree(TOOLS, copy, ignore=shutil.ignore_patterns('__pycache__'))
+            (copy / 'stray.py').write_text('# unlisted\n', encoding='utf-8')
+            self.assertIn('stray.py: neither canonical nor a listed exception',
+                          tool_tree.differences(copy, tool_tree.ROOT_ONLY))
+
+    def test_a_symlinked_copy_is_reported_once(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / 'tools'
+            shutil.copytree(TOOLS, copy, ignore=shutil.ignore_patterns('__pycache__'))
+            names = sorted(tool_tree.canonical_files())
+            (copy / names[0]).unlink()
+            (copy / names[0]).symlink_to(copy / names[1])
+            self.assertEqual(tool_tree.differences(copy, tool_tree.ROOT_ONLY),
+                             [names[0] + ': copy must be a regular file'])
+
+    def test_a_subdirectory_is_reported(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / 'tools'
+            shutil.copytree(TOOLS, copy, ignore=shutil.ignore_patterns('__pycache__'))
+            (copy / 'nested').mkdir()
+            self.assertEqual(tool_tree.differences(copy, tool_tree.ROOT_ONLY),
+                             ['nested: copy must be a regular file'])
+
+    def test_sync_repairs_drift_and_removes_unlisted_tools(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch) / 'tools'
+            shutil.copytree(TOOLS, copy, ignore=shutil.ignore_patterns('__pycache__'))
+            name = sorted(tool_tree.canonical_files())[0]
+            (copy / name).write_bytes(b'drifted\n')
+            (copy / name).chmod(0o600)
+            (copy / 'stray.py').write_text('# unlisted\n', encoding='utf-8')
+            with contextlib.redirect_stdout(io.StringIO()):
+                tool_tree.sync(copy, tool_tree.ROOT_ONLY)
+            self.assertEqual(tool_tree.differences(copy, tool_tree.ROOT_ONLY), [])
+            self.assertFalse((copy / 'stray.py').exists())
+
+    def test_the_development_gate_runs_the_generated_copy(self):
+        makefile = (ROOT / 'Makefile').read_text(encoding='utf-8')
+        self.assertIn('python3 tools/check.py --development', makefile)
+        self.assertIn('python3 tools/tool_tree.py --root', makefile)
+        self.assertIn('python3 tools/tool_tree.py --example', makefile)
+
+    def test_development_mode_needs_the_template_source(self):
+        self.assertTrue(check.is_template_source(ROOT))
+        with tempfile.TemporaryDirectory() as scratch:
+            with mock.patch.object(check, 'ROOT', Path(scratch)):
+                with self.assertRaisesRegex(ValueError, 'only for the template source'):
+                    check.main(development=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

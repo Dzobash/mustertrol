@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import template_samples
+import tool_tree
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / 'examples/integer-total'
@@ -33,6 +34,31 @@ class ExampleTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(source.stat().st_mode), stat.S_IMODE((EXAMPLE / target).stat().st_mode), str(target))
         result = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'], cwd=EXAMPLE, capture_output=True, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_regeneration_reproduces_every_fixed_file(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repo = Path(scratch) / 'integer-total'
+            shutil.copytree(EXAMPLE, repo, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+            manifest = json.loads((ROOT / 'template/manifest.json').read_text(encoding='utf-8'))
+            answers = json.loads((repo / 'project.json').read_text(encoding='utf-8'))
+            selected = template_samples.selection(manifest, answers)
+            for _, target in selected:
+                (repo / target).write_bytes(b'drifted\n')
+                (repo / target).chmod(0o600)
+            (repo / 'tools/stray.py').write_text('# unlisted\n', encoding='utf-8')
+            with contextlib.redirect_stdout(io.StringIO()):
+                tool_tree.sync_example(repo, ROOT / 'template')
+            for source, target in selected:
+                path = repo / target
+                self.assertEqual(path.read_bytes(), source.read_bytes(), target.as_posix())
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode),
+                                 stat.S_IMODE(source.stat().st_mode), target.as_posix())
+            self.assertFalse((repo / 'tools/stray.py').exists())
+            self.assertTrue((repo / 'tools/project_checks.py').is_file())
+            (repo / 'project.json').write_text(
+                json.dumps(dict(answers, template_version='round-2t-v0')), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'template_version'):
+                tool_tree.sync_example(repo, ROOT / 'template')
 
     def test_tailored_pins_and_ignores_are_not_fixed(self):
         manifest = json.loads((ROOT / 'template/manifest.json').read_text(encoding='utf-8'))

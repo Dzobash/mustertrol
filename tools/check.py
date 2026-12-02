@@ -12,6 +12,7 @@ from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
 from strip_metadata import check as metadata_check
+from policy import validate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -256,11 +257,24 @@ def history():
     print("PASS: Conventional Commit history")
 
 
-def main(*, pre_push=False):
+def is_template_source(root):
+    """Only the template source keeps the fixed tree; a copy never receives it."""
+    return (root / "template/manifest.json").is_file()
+
+
+def main(*, pre_push=False, development=False):
+    if development and not is_template_source(ROOT):
+        raise ValueError("--development is only for the template source checkout; run make check")
     files = source_files(ROOT)
     config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
+    if not development:
+        # A generated repository confirms kickoff answers; the template source
+        # keeps maintenance configuration in project.json instead.
+        validate(config)
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
+    if config.get("visibility") not in {"public", "private"}:
+        raise ValueError("visibility must be answered")
     required_ignores()
     structure(files)
     instruction_check(ROOT, files)
@@ -270,20 +284,28 @@ def main(*, pre_push=False):
     metadata_check(ROOT, files, config, index=not pre_push)
     scan(ROOT, pattern_path(ROOT), files, config)
     history()
-    if (ROOT / "standards.json").exists():
-        subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
-    subprocess.run([sys.executable, "tools/template_samples.py"], cwd=ROOT, check=True)
-    subprocess.run([sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
-                    "-m", "unittest", "discover", "-s", "tests", "-v"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
+    if development:
+        # The template source keeps its own content checks outside the shipped
+        # tree: assembled samples and the regression suite, both root-only.
+        subprocess.run([sys.executable, "tools/template_samples.py"], cwd=ROOT, check=True)
+        subprocess.run([sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
+                        "-m", "unittest", "discover", "-s", "tests", "-v"], cwd=ROOT, check=True)
+    else:
+        tailored = ROOT / "tools/project_checks.py"
+        if not tailored.is_file():
+            raise ValueError("language/content checks NOT RUN: tools/project_checks.py is missing")
+        subprocess.run([sys.executable, str(tailored)], cwd=ROOT, check=True)
     print("PASS: make check at maturity 1; levels 2/3 inactive")
 
 
 if __name__ == "__main__":
     try:
         args = sys.argv[1:]
-        if args not in ([], ["--pre-push"]):
-            raise ValueError("usage: check.py [--pre-push]")
-        main(pre_push=bool(args))
+        if (any(arg not in ("--pre-push", "--development") for arg in args)
+                or len(set(args)) != len(args)):
+            raise ValueError("usage: check.py [--pre-push] [--development]")
+        main(pre_push="--pre-push" in args, development="--development" in args)
     except (ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}")
         sys.exit(1)
