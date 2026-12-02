@@ -6,3 +6,8 @@ __pycache__/
 .tools/
 .env.*
 !.env.example
+.worktrees/
+.claude/worktrees/
+.claude/settings.local.json
+*.pem
+*.key
