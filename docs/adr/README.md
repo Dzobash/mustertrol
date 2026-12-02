@@ -38,7 +38,7 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0023: Use native forge security](0023-forge-native-security.md) — Superseded by 0027 for the consumer scheduled scan. 0053 records the GitHub rollout for mustertrol.
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Superseded in stated scope by 0029 (template tooling only); other decisions retained
 - [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Historical proposal for the unadopted Copier candidate. See 0028 for creation and 0031 and 0034 for scanner decisions.
-- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d reviewed at 4699606 with G1 remaining ([known issue](../reference/known-issues.md)); [approval gate](../../AGENTS.md#container-boundary-round-2c)
+- [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; frozen by 0054 (revisit at 0.1.0); two source revisions passed live; round-2d reviewed at 4699606 with G1 remaining ([known issue](../reference/known-issues.md)); [approval gate](../how-to/containers.md)
 - [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Starter initialization superseded by 0034; other decisions retained
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted; the update-guide deferral is superseded by 0044
 - [0029: Ship a small Linux-first version 1](0029-small-v1.md) — Starter count/membership superseded by 0030; other scope retained
@@ -66,3 +66,4 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0051: Check pushed history for tier 3 and trust only the push target](0051-push-target-scope-and-history-tier-three.md) — Accepted (owner, 2026-11-30); amends 0049 scope and 0007; council note 2026-12-01: new branches check every pushed commit
 - [0052: Exempt exact blobs already published](0052-exempt-exact-published-blobs.md) — Accepted (owner, 2026-12-01); `published_blobs` in project.json
 - [0053: Run the gate and code scanning on GitHub](0053-github-ci-and-native-security.md) — Accepted (owner, 2026-12-01); option A: gate workflow, CodeQL default setup, Dependabot for actions
+- [0054: Freeze the development container runner and keep public audit records](0054-freeze-container-runner-and-keep-audit-records.md) — Accepted (owner, 2026-12-02, full-auto: option b); amends 0026; runner frozen until 0.1.0; `.audit/` reviewed and kept tracked
