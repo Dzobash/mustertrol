@@ -1,6 +1,9 @@
 # Check inventory
 
 `make check` runs `tools/check.py` without downloads or source mutations.
+This template source adds its own stages through the root-only
+`tools/dev_check.py`, which calls the same gate and then the sample and
+regression checks; the shipped `tools/check.py` stays consumer-only.
 Python 3.11+, Git 2.36+, make and the Betterleaks pin in `tools/scanner-pin.json`
 are required. [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md)
 records the pin and advisory decision; ADR 0031's secret-filter limit remains.
