@@ -270,11 +270,17 @@ class ReviewRegressionTests(unittest.TestCase):
                 while i < len(lines) and lines[i].strip(): i += 1
             while i < len(lines) and not lines[i].strip(): i += 1
             return ''.join(lines[i:])
+        # The owner withdrew ADR 0025 on 2026-12-02; that change appended one
+        # dated line to its status note without altering any existing text.
+        adr_0025_note = '\nThe owner withdrew this proposal on 2026-12-02.\n'
         for name in names:
             result = subprocess.run(['git', 'show', baseline + ':' + name], cwd=ROOT,
                                     capture_output=True, text=True, encoding='utf-8', check=True)
-            self.assertEqual(body(result.stdout, False),
-                             body((ROOT / name).read_text(encoding='utf-8'), True), name)
+            current = body((ROOT / name).read_text(encoding='utf-8'), True)
+            if name == 'docs/adr/0025-toolchain-maintenance-checkpoint.md':
+                self.assertIn(adr_0025_note, current, name)
+                current = current.replace(adr_0025_note, '', 1)
+            self.assertEqual(body(result.stdout, False), current, name)
 
 
 

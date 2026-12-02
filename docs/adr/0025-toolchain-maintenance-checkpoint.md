@@ -1,6 +1,6 @@
 # 0025: Resolve candidate toolchain findings before adoption
 
-Status: Proposed
+Status: Withdrawn (owner, 2026-12-02)
 
 ## Context
 
@@ -115,3 +115,5 @@ replaced Copier with the interview and fixed-file creation process.
 Betterleaks decision and the scope of the earlier dependency-alert evidence.
 [ADR 0034](0034-betterleaks-v1-10-1-and-personal-rules.md) records the current
 v1.10.1 pin. This proposal remains a historical maintenance checkpoint.
+
+The owner withdrew this proposal on 2026-12-02.
