@@ -15,7 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  pr-title:
+    name: pr-title
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

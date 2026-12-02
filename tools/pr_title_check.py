@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from commitlint import RULE
@@ -18,16 +19,26 @@ REQUIRED_ENV = ("PR_TITLE", "PR_HEAD_SHA", "PR_BASE_SHA")
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
+def has_forbidden_control(text):
+    """True for any C0/C1 control, DEL or Unicode line/paragraph separator."""
+    return any(unicodedata.category(char) in ("Cc", "Zl", "Zp") for char in text)
+
+
 def branch_subjects(root, base, head):
     """Subjects of the commits on the branch, newest first; fail closed."""
     result = subprocess.run(
-        ["git", "-c", "i18n.logOutputEncoding=utf-8", "log", "--format=%s",
+        ["git", "-c", "i18n.logOutputEncoding=utf-8", "log", "-z", "--format=%s",
          base + ".." + head],
         cwd=root, capture_output=True)
     if result.returncode:
         raise ValueError("cannot read the branch commits: the base or head is unknown")
+    raw = result.stdout
+    if not raw:
+        return []
+    if not raw.endswith(b"\0"):
+        raise ValueError("unexpected git log output: missing NUL terminator")
     try:
-        return result.stdout.decode("utf-8").splitlines()
+        return raw[:-1].decode("utf-8").split("\0")
     except UnicodeDecodeError as error:
         raise ValueError("a branch commit subject is not valid UTF-8") from error
 
@@ -35,6 +46,8 @@ def branch_subjects(root, base, head):
 def problems(title, subjects):
     """Every reason the title fails, so one run reports all findings."""
     found = []
+    if has_forbidden_control(title):
+        found.append("the title contains control or line-separator characters")
     if not RULE.fullmatch(title):
         found.append("the title is not a Conventional Commit subject (type: purpose)")
     if title not in subjects:
