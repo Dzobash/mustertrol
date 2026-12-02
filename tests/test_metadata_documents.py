@@ -1218,7 +1218,7 @@ class EmbeddedImagesTests(unittest.TestCase):
             "def findings(path, data):\n"
             "    return [('fail', 'custom', 'PNG tEXt')]\n"
             "def strip(path, data):\n"
-            "    return b'cleaned png' if bytes(data) != b'cleaned png' else bytes(data)\n"
+            "    return b'cleaned png' if bytes(data) != b'cleaned png' else bytes(data)\n", encoding='utf-8'
         )
         md._IMAGES = None
         sys.modules.pop("metadata_images", None)

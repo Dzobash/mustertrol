@@ -18,13 +18,13 @@ class MessageTests(HistoryRepository,unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.prepare_history_cli()
-        (self.repo/'.git/info/exclude').write_text('tools/\n.tools/\n')
+        (self.repo/'.git/info/exclude').write_text('tools/\n.tools/\n', encoding='utf-8')
         rules=[];add_value(rules,'host','truenas-example')
-        self.patterns.write_text(render_rules(rules))
+        self.patterns.write_text(render_rules(rules), encoding='utf-8')
 
     def manual(self):
         return subprocess.run([sys.executable,'tools/history_scan.py'],cwd=self.repo,env=self.env,
-                              capture_output=True,text=True,timeout=20)
+                              capture_output=True,encoding='utf-8',timeout=20)
 
     def found(self,result,kind,oid,line=3):
         self.assertNotEqual(result.returncode,0)
@@ -72,20 +72,20 @@ class MessageTests(HistoryRepository,unittest.TestCase):
         oid=self.message_commit()
         for name in ('.betterleaksignore','.gitleaksignore'):
             path=self.repo/name
-            path.write_text(f'commit-message/{oid}:github-pat:3\n')
+            path.write_text(f'commit-message/{oid}:github-pat:3\n', encoding='utf-8')
             result=self.manual()
             self.assertNotEqual(result.returncode,0)
             self.assertNotIn('FAIL tier 1:',result.stdout)
             self.assertIn(f'personal-host-1 commit message {oid[:12]}:3',result.stdout)
-            self.patterns.write_text('rules = []\n')
+            self.patterns.write_text('rules = []\n', encoding='utf-8')
             self.assertEqual(self.manual().returncode,0)
-            path.write_text(f'commit-message/{oid}:personal-host-1:3\n')
+            path.write_text(f'commit-message/{oid}:personal-host-1:3\n', encoding='utf-8')
             refused=self.manual()
             self.assertNotEqual(refused.returncode,0)
             self.assertIn('personal findings cannot be dismissed',refused.stdout)
             self.assertNotIn('truenas-example',refused.stdout)
             path.unlink()
-            rules=[];add_value(rules,'host','truenas-example');self.patterns.write_text(render_rules(rules))
+            rules=[];add_value(rules,'host','truenas-example');self.patterns.write_text(render_rules(rules), encoding='utf-8')
 
     def raw_commit(self,message):
         tree=self.git('rev-parse','HEAD^{tree}').stdout.strip()
@@ -117,14 +117,14 @@ class MessageTests(HistoryRepository,unittest.TestCase):
             result=temporary(*args,**kwargs);created.append(Path(result.name));return result
         with patch.object(history_messages.tempfile,'TemporaryDirectory',side_effect=make):
             with self.assertRaisesRegex(ValueError,'FAIL: scanner reported'):
-                history_messages.scan(self.repo,[None],None,self.patterns.read_text())
+                history_messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertTrue(created)
         self.assertTrue(all(not path.exists() for path in created))
 
     def test_personal_ignore_refusal_prints_once_across_patch_and_message_runs(self):
         self.message_commit()
         path = self.repo/'.betterleaksignore'
-        path.write_text('sample.txt:personal-host-1:1\n')
+        path.write_text('sample.txt:personal-host-1:1\n', encoding='utf-8')
         for duplicate in (False,True):
             if duplicate:
                 # Also cover a compound message failure alongside a patch finding.

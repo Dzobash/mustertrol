@@ -17,11 +17,11 @@ class VersionLockTests(unittest.TestCase):
     def fixture(self, root):
         (root / 'template/files').mkdir(parents=True)
         (root / 'template/files/tool').write_bytes(b'synthetic\n')
-        (root / 'template/files/.gitignore').write_text('.env\n')
-        (root / 'template/files/mise.toml').write_text('[tools]\n')
+        (root / 'template/files/.gitignore').write_text('.env\n', encoding='utf-8')
+        (root / 'template/files/mise.toml').write_text('[tools]\n', encoding='utf-8')
         data = dict(template_version='v1', files=[dict(source='files/tool', target='tool',
                     when=dict(ai_tools_contains='example-tool'))], tailored_files=['project.json', '.gitignore', 'mise.toml'])
-        (root / 'template/manifest.json').write_text(json.dumps(data))
+        (root / 'template/manifest.json').write_text(json.dumps(data), encoding='utf-8')
         version_lock.update(root)
         return data
 
@@ -51,16 +51,16 @@ class VersionLockTests(unittest.TestCase):
                     data['files'].clear()
                 else:
                     name = '.gitignore' if kind == 'ignore-starter' else 'mise.toml'
-                    (root / 'template/files' / name).write_text('changed\n')
+                    (root / 'template/files' / name).write_text('changed\n', encoding='utf-8')
                 manifest = root / 'template/manifest.json'
-                manifest.write_text(json.dumps(data))
+                manifest.write_text(json.dumps(data), encoding='utf-8')
                 locked = (root / 'template/version-lock.json').read_bytes()
                 for action in (version_lock.check, version_lock.update):
                     with self.assertRaisesRegex(ValueError, 'set a new template_version.*--update'):
                         action(root)
                     self.assertEqual((root / 'template/version-lock.json').read_bytes(), locked)
                 data['template_version'] = 'v2'
-                manifest.write_text(json.dumps(data))
+                manifest.write_text(json.dumps(data), encoding='utf-8')
                 version_lock.update(root)
                 version_lock.check(root)
 
@@ -69,7 +69,7 @@ class VersionLockTests(unittest.TestCase):
             root = Path(directory)
             data = self.fixture(root)
             data['template_version'] = 'v2'
-            (root / 'template/manifest.json').write_text(json.dumps(data))
+            (root / 'template/manifest.json').write_text(json.dumps(data), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'differs from manifest version'):
                 version_lock.check(root)
             version_lock.update(root)
@@ -79,7 +79,7 @@ class VersionLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             data = self.fixture(root)
-            (root / 'template/manifest.json').write_text(json.dumps(data, indent=4, sort_keys=True))
+            (root / 'template/manifest.json').write_text(json.dumps(data, indent=4, sort_keys=True), encoding='utf-8')
             source = root / 'template/files/tool'
             source.chmod(0o600)
             version_lock.check(root)
@@ -90,7 +90,7 @@ class VersionLockTests(unittest.TestCase):
             data = self.fixture(root)
             for value in ('../AGENTS.md', '/synthetic/absent', 'files/link'):
                 data['files'][0]['source'] = value
-                (root / 'template/manifest.json').write_text(json.dumps(data))
+                (root / 'template/manifest.json').write_text(json.dumps(data), encoding='utf-8')
                 if value == 'files/link':
                     (root / 'template/files/link').symlink_to('tool')
                 with self.assertRaisesRegex(ValueError, 'regular file'):
@@ -102,18 +102,18 @@ class VersionLockTests(unittest.TestCase):
             data = self.fixture(root)
             for version in ('v2', 'v3'):
                 data['template_version'] = version
-                (root / 'template/manifest.json').write_text(json.dumps(data))
+                (root / 'template/manifest.json').write_text(json.dumps(data), encoding='utf-8')
                 version_lock.update(root)
             locked = (root / 'template/version-lock.json').read_bytes()
             for version in ('v1', 'v2'):
                 data['template_version'] = version
-                (root / 'template/manifest.json').write_text(json.dumps(data))
+                (root / 'template/manifest.json').write_text(json.dumps(data), encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'already used'):
                     version_lock.update(root)
                 self.assertEqual((root / 'template/version-lock.json').read_bytes(), locked)
 
     def test_repository_history_includes_earlier_names(self):
-        locked = json.loads((version_lock.ROOT / 'template/version-lock.json').read_text())
+        locked = json.loads((version_lock.ROOT / 'template/version-lock.json').read_text(encoding='utf-8'))
         for version in ('round-2r-v1', 'round-2s-v1'):
             self.assertIn(version, locked['history'])
 
@@ -123,12 +123,12 @@ class VersionLockTests(unittest.TestCase):
                 root = Path(directory)
                 self.fixture(root)
                 path = root / 'template/version-lock.json'
-                locked = json.loads(path.read_text())
+                locked = json.loads(path.read_text(encoding='utf-8'))
                 if history is None:
                     del locked['history']
                 else:
                     locked['history'] = history
-                path.write_text(json.dumps(locked))
+                path.write_text(json.dumps(locked), encoding='utf-8')
                 before = path.read_bytes()
                 with self.assertRaisesRegex(ValueError, 'template version history missing or invalid'):
                     version_lock.check(root)

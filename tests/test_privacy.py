@@ -30,7 +30,7 @@ class PrivacyTests(unittest.TestCase):
         (self.root / ".git").mkdir()
         self.patterns = self.base / "personal.txt"
         self.file = self.root / "sample.txt"
-        self.file.write_text("safe text\n")
+        self.file.write_text("safe text\n", encoding='utf-8')
         self.double = patch.object(consumer, 'scan_files')
         self.scanner = self.double.start()
         self.addCleanup(self.double.stop)
@@ -54,7 +54,7 @@ class PrivacyTests(unittest.TestCase):
     def test_personal_rules_are_passed_separately_after_upstream(self):
         rules = []
         add_value(rules, 'username', 'example-user')
-        self.patterns.write_text(render_rules(rules))
+        self.patterns.write_text(render_rules(rules), encoding='utf-8')
         self.patterns.chmod(0o600)
         scan(self.root, self.patterns, [self.file], self.config)
         self.assertEqual(self.scanner.call_count, 2)
@@ -62,7 +62,7 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(self.scanner.call_args_list[1].kwargs['personal_config'], render_rules(rules))
 
     def test_insecure_or_legacy_rules_fail_before_scanner(self):
-        self.patterns.write_text('example-user\n')
+        self.patterns.write_text('example-user\n', encoding='utf-8')
         self.patterns.chmod(0o644)
         with self.assertRaisesRegex(ValueError, 'owner-only'):
             scan(self.root, self.patterns, [self.file], self.config)
@@ -75,7 +75,7 @@ class PrivacyTests(unittest.TestCase):
         fresh = self.base / "starter.txt"
         fresh.write_bytes((copied.parent / "privacy-patterns.txt").read_bytes())
         fresh.chmod(0o600)
-        text = fresh.read_text()
+        text = fresh.read_text(encoding='utf-8')
         self.assertTrue(all(line.startswith("#") for line in text.splitlines()))
         for category in ("Full name", "Username", "E-mail", "Home path", "Host and device", "Phone", "Employer or client"):
             self.assertIn(category, text)
@@ -90,7 +90,7 @@ class PrivacyTests(unittest.TestCase):
             validate_external(self.root / "patterns.txt", self.root)
         other = self.base / "other"
         other.mkdir()
-        (other / ".git").write_text("gitdir: elsewhere")
+        (other / ".git").write_text("gitdir: elsewhere", encoding='utf-8')
         with self.assertRaises(ValueError):
             validate_external(other / "patterns.txt", self.root)
         self.patterns.touch(mode=0o600)
@@ -101,7 +101,7 @@ class PrivacyTests(unittest.TestCase):
 
     def test_tier3_public_blocks_private_warns(self):
         self.patterns.touch(mode=0o600)
-        self.file.write_text("address = " + "10." + "23.45.67\n")
+        self.file.write_text("address = " + "10." + "23.45.67\n", encoding='utf-8')
         with self.assertRaises(ValueError):
             scan(self.root, self.patterns, [self.file], self.config)
         self.config["visibility"] = "private"
@@ -120,7 +120,7 @@ class PrivacyTests(unittest.TestCase):
             scan(self.root, self.patterns, [image], self.config)
         self.assertIn("FAIL tier 3: logo.png (value redacted)", output.getvalue())
         self.assertIn("make strip-metadata FILE=logo.png", output.getvalue())
-        self.file.write_text("address = " + "10." + "23.45.67\n")
+        self.file.write_text("address = " + "10." + "23.45.67\n", encoding='utf-8')
         output = io.StringIO()
         with contextlib.redirect_stdout(output), self.assertRaises(ValueError):
             scan(self.root, self.patterns, [self.file], self.config)
@@ -165,9 +165,9 @@ class PrivacyTests(unittest.TestCase):
 
     def test_tier3_designation_requires_exact_adr_path(self):
         self.patterns.touch(mode=0o600)
-        self.file.write_text("address = " + "10." + "23.45.67\n")
+        self.file.write_text("address = " + "10." + "23.45.67\n", encoding='utf-8')
         self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
-        (self.root / "decision.md").write_text("Status: Accepted\nAccept `sample.txt` as inventory.")
+        (self.root / "decision.md").write_text("Status: Accepted\nAccept `sample.txt` as inventory.", encoding='utf-8')
         scan(self.root, self.patterns, [self.file], self.config)
         self.config["tier3_files"] = ["*.txt"]
         with self.assertRaises(ValueError):
@@ -187,7 +187,7 @@ class PrivacyTests(unittest.TestCase):
     def test_proposed_adr_cannot_exempt_inventory(self):
         self.patterns.touch(mode=0o600)
         self.config.update(tier3_files=["sample.txt"], tier3_adr="decision.md")
-        (self.root / "decision.md").write_text("Status: Proposed\nAccept `sample.txt`.")
+        (self.root / "decision.md").write_text("Status: Proposed\nAccept `sample.txt`.", encoding='utf-8')
         with self.assertRaisesRegex(ValueError, "accepted"):
             scan(self.root, self.patterns, [self.file], self.config)
 
@@ -258,7 +258,7 @@ assert seen.read_bytes() == text.encode('utf-8'), 'scanner config was not exact 
                 scratch = self.base / label
                 scratch.mkdir()
                 result = subprocess.run([sys.executable, '-B', '-c', probe, str(tools), str(scratch)],
-                                        env=env, capture_output=True, text=True, timeout=20)
+                                        env=env, capture_output=True, encoding='utf-8', timeout=20)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
 

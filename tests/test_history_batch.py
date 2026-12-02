@@ -28,7 +28,7 @@ class BatchTests(padding.PaddingTests):
             if 'cat-file' in args: calls.append(args)
             return popen(args,**kwargs)
         with patch.dict(os.environ,self.env), patch.object(messages.subprocess,'Popen',side_effect=start), contextlib.redirect_stdout(io.StringIO()):
-            messages.scan(self.repo,[None],None,self.patterns.read_text())
+            messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertEqual(len(calls),1)
         self.assertTrue('--batch' in calls[0] or '--batch-command' in calls[0])
 
@@ -48,7 +48,7 @@ class BatchTests(padding.PaddingTests):
             return process
         with patch.dict(os.environ,self.env), patch.object(messages.subprocess,'Popen',side_effect=start), contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(ValueError,'NOT RUN: Git message object exceeds supported size'):
-                messages.scan(self.repo,[None],None,self.patterns.read_text())
+                messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertEqual(len(readers),1)
         self.assertNotIn(b'contents '+oid.encode()+b'\n',requests)
         self.assertIsNotNone(readers[0].poll())
@@ -70,7 +70,7 @@ class BatchTests(padding.PaddingTests):
         output = io.StringIO()
         with patch.dict(os.environ,self.env), patch.object(messages.subprocess,'Popen',side_effect=start), contextlib.redirect_stdout(output):
             with self.assertRaisesRegex(ValueError,'NOT RUN'):
-                messages.scan(self.repo,[None],None,self.patterns.read_text())
+                messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertEqual(len(readers),1)
         self.assertIsNotNone(readers[0].poll())
         self.assertNotIn('synthetic-private-diagnostic',output.getvalue())

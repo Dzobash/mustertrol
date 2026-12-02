@@ -69,19 +69,19 @@ class TemplatePolicyTests(unittest.TestCase):
             policy.validate(config)
 
     def test_skeleton_is_short_and_independent_of_answers(self):
-        text = (path.parents[1] / 'AGENTS.md').read_text()
+        text = (path.parents[1] / 'AGENTS.md').read_text(encoding='utf-8')
         self.assertLess(len(text.splitlines()), 150)
         self.assertIn('including under full auto', text)
         self.assertNotIn('never Docker', text)
 
     def test_review_and_logging_rules_have_one_clear_contract(self):
         fixed = path.parents[1]
-        agents = ' '.join((fixed / 'AGENTS.md').read_text().split())
+        agents = ' '.join((fixed / 'AGENTS.md').read_text(encoding='utf-8').split())
         self.assertIn('Amend only a local commit neither pushed nor reviewed.', agents)
         self.assertIn('After review or push, a fix is a new commit and needs a new review.', agents)
         self.assertIn('Co-Authored-By: <model name> <address>', agents)
         self.assertIn('for the full format.', agents)
-        self.assertNotIn('terminal   INFO', (fixed / 'AGENTS.md').read_text())
-        standard = (fixed / 'standards/01-structured-logging.md').read_text()
+        self.assertNotIn('terminal   INFO', (fixed / 'AGENTS.md').read_text(encoding='utf-8'))
+        standard = (fixed / 'standards/01-structured-logging.md').read_text(encoding='utf-8')
         self.assertIn('Each record is flat:', standard)
         self.assertIn('terminal   INFO', standard)

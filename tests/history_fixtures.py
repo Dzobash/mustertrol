@@ -13,7 +13,7 @@ class HistoryRepository:
         self.repo = self.base/'repo'; self.repo.mkdir()
         self.home = self.base/'home'; self.home.mkdir()
         self.patterns = self.base/'synthetic.toml'
-        self.patterns.write_text('rules = []\n'); self.patterns.chmod(0o600)
+        self.patterns.write_text('rules = []\n', encoding='utf-8'); self.patterns.chmod(0o600)
         self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home),
                         PROJECT_PRIVACY_FILE=str(self.patterns), GIT_CONFIG_GLOBAL=os.devnull,
                         GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Example Agent',
@@ -24,10 +24,10 @@ class HistoryRepository:
 
     def git(self, *args, check=True):
         return subprocess.run(['git', *args], cwd=self.repo, env=self.env,
-                              check=check, capture_output=True, text=True)
+                              check=check, capture_output=True, encoding='utf-8')
 
     def commit(self, content, message='test: synthetic history'):
-        (self.repo/'sample.txt').write_text(content)
+        (self.repo/'sample.txt').write_text(content, encoding='utf-8')
         self.git('add', '.')
         self.git('commit', '-m', message, '-m', 'Co-Authored-By: GPT-6.1-Sol <person@example.com>')
         return self.git('rev-parse', 'HEAD').stdout.strip()
@@ -43,7 +43,7 @@ class HistoryRepository:
 
     def transient_side_value(self, value='truenas-example'):
         self.git('branch', 'side')
-        (self.repo/'other.txt').write_text('main\n'); self.commit('base\n')
+        (self.repo/'other.txt').write_text('main\n', encoding='utf-8'); self.commit('base\n')
         self.git('switch', 'side')
         introduced = self.commit(value+'\n')
         self.commit('base\n')

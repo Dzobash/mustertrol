@@ -27,7 +27,7 @@ class IsoTests(padding.PaddingTests):
 
     def test_iso_shift_preserves_original_line_ignores_and_personal_findings(self):
         oid = self.iso_commit()
-        (self.repo/'.betterleaksignore').write_text(f'commit-message/{oid}:github-pat:2\n')
+        (self.repo/'.betterleaksignore').write_text(f'commit-message/{oid}:github-pat:2\n', encoding='utf-8')
         result = self.manual()
         self.assertNotIn('FAIL tier 1:', result.stdout)
         self.assertIn(f'personal-host-1 commit message {oid[:12]}:2', result.stdout)

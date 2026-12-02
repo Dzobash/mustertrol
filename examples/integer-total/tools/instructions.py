@@ -25,15 +25,15 @@ def check(root, files):
     for path in files:
         name = path.relative_to(root).as_posix()
         if path.name in RULE_NAMES or name.startswith(RULE_DIRS):
-            if path.read_text().strip() not in IMPORTS:
+            if path.read_text(encoding='utf-8').strip() not in IMPORTS:
                 raise ValueError("instruction drift: tool rule files must only import AGENTS.md (path withheld)")
         if name.startswith((".claude/", ".vibe/", ".grok/", ".gemini/", ".codex/")) or name == "opencode.json":
             if path.suffix in {".json", ".toml"}:
-                config = (json.loads if path.suffix == ".json" else tomllib.loads)(path.read_text())
+                config = (json.loads if path.suffix == ".json" else tomllib.loads)(path.read_text(encoding='utf-8'))
                 if contains_rules(config):
                     raise ValueError("instruction drift: project rules found in tool settings (path withheld)")
         if name == ".claude/settings.json":
-            settings = json.loads(path.read_text())
+            settings = json.loads(path.read_text(encoding='utf-8'))
             if settings.get("autoMemoryEnabled") is not False:
                 raise ValueError("instruction drift: automatic memory needs an owner ADR")
     print("PASS: tool instruction imports and project memory default")

@@ -1,7 +1,6 @@
 """CORE-001: one fail-closed gate; no downloads and no formatting mutations."""
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +11,6 @@ from instructions import check as instruction_check
 from commitlint import valid
 from files import source_files
 from privacy import pattern_path, scan
-from scanner import scan_files
 from strip_metadata import check as metadata_check
 from policy import validate
 
@@ -221,7 +219,7 @@ def structure(files):
         if path.suffix == ".rej":
             errors.append(f"{name}: unresolved update rejection")
         try:
-            content = path.read_text()
+            content = path.read_text(encoding='utf-8')
         except UnicodeError:
             continue
         if content and not content.endswith("\n"):
@@ -248,24 +246,20 @@ def structure(files):
     print("NOT RUN: external link availability and Markdown anchor validation (offline gate)")
 
 
-def secrets(files):
-    scan_files(ROOT, files)
-
-
 def history():
     probe = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, capture_output=True)
     if probe.returncode:
         print("NOT RUN: commit history lint (unborn branch); commit-msg hook covers first commit")
         return
-    subjects = subprocess.run(["git", "log", "--format=%s"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
+    subjects = subprocess.run(["git", "log", "--format=%s"], cwd=ROOT, check=True, capture_output=True, encoding='utf-8').stdout.splitlines()
     if not all(valid(s) for s in subjects):
         raise ValueError("commit history contains a non-Conventional subject")
     print("PASS: Conventional Commit history")
 
 
-def main():
+def main(*, pre_push=False):
     files = source_files(ROOT)
-    config = json.loads((ROOT / "project.json").read_text())
+    config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
     validate(config)
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
@@ -276,7 +270,8 @@ def main():
     instruction_check(ROOT, files)
     # Metadata first: its fix line names the cause when a value such as
     # Inkscape's software note in a PNG would also trip tier 3.
-    metadata_check(ROOT, files, config, index=True)
+    # Pre-push already checked the pushed blobs. Its gate still checks the worktree.
+    metadata_check(ROOT, files, config, index=not pre_push)
     scan(ROOT, pattern_path(), files, config)
     history()
     subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
@@ -289,7 +284,10 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        args = sys.argv[1:]
+        if args not in ([], ["--pre-push"]):
+            raise ValueError("usage: check.py [--pre-push]")
+        main(pre_push=bool(args))
     except (ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}")
         sys.exit(1)

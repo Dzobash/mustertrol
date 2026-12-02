@@ -86,7 +86,7 @@ class HistoryTests(unittest.TestCase):
                                  'tier 2 NOT RUN: external pattern file missing; run make privacy-init')
                 run.assert_not_called()
                 for content in ('', '# synthetic blank rules\n', 'rules = []\n'):
-                    patterns.write_text(content); patterns.chmod(0o600)
+                    patterns.write_text(content, encoding='utf-8'); patterns.chmod(0o600)
                     for _ in range(2):
                         output = io.StringIO()
                         with contextlib.redirect_stdout(output):
@@ -104,7 +104,7 @@ class HistoryTests(unittest.TestCase):
         root=Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
             base=Path(directory); repo=base/'repo'; repo.mkdir()
-            (repo/'Makefile').write_text('check:\n\t@python3 -c \"from pathlib import Path; Path(\'check-ran\').touch()\"\n')
+            (repo/'Makefile').write_text('check:\n\t@python3 -c \"from pathlib import Path; Path(\'check-ran\').touch()\"\n', encoding='utf-8')
             (repo/'tools').mkdir()
             for source in (root/'template/files/tools').glob('*.py'):
                 shutil.copy2(source,repo/'tools'/source.name)
@@ -113,13 +113,13 @@ class HistoryTests(unittest.TestCase):
             for name in ('git','make','python3'):
                 (toolbox/name).symlink_to(shutil.which(name))
             rules=[];add_value(rules,'username','example-user')
-            patterns=base/'synthetic.toml';patterns.write_text(render_rules(rules));patterns.chmod(0o600)
+            patterns=base/'synthetic.toml';patterns.write_text(render_rules(rules), encoding='utf-8');patterns.chmod(0o600)
             env=dict(os.environ,PATH=str(toolbox),PROJECT_PRIVACY_FILE=str(patterns),
                      GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_NOSYSTEM='1')
             def git(*args):
                 return subprocess.run(['git','-c','user.name=Example Agent','-c','user.email=person@example.com',*args],
                                cwd=repo,env=env,check=True,capture_output=True).stdout
-            git('init','-b','sample-task');(repo/'sample.txt').write_text('example-user\n')
+            git('init','-b','sample-task');(repo/'sample.txt').write_text('example-user\n', encoding='utf-8')
             git('add','sample.txt');git('commit','-m','test: synthetic history')
             pushed = git('rev-parse','HEAD').decode().strip()
             subprocess.run(['make','check'],cwd=repo,env=env,check=True,capture_output=True)
@@ -132,10 +132,10 @@ class HistoryTests(unittest.TestCase):
                     tool.write_text('#!/usr/bin/env python3\nimport sys\n'
                         'if sys.argv[1:] == ["--version"]: print("betterleaks version 1.10.1")\n'
                         'elif "--config" in sys.argv and sys.argv[1] == "git":\n    print('+repr(item)+'); sys.exit(1)\n'
-                        'else: print("[]")\n')
+                        'else: print("[]")\n', encoding='utf-8')
                     tool.chmod(0o755)
                 result=subprocess.run([str(root/'template/files/.githooks/pre-push')],cwd=repo,env=env,
-                    input=f'refs/heads/task {pushed} refs/heads/task {"0"*40}\n',capture_output=True,text=True)
+                    input=f'refs/heads/task {pushed} refs/heads/task {"0"*40}\n',capture_output=True,encoding='utf-8')
                 self.assertNotEqual(result.returncode,0)
                 self.assertFalse((repo/'check-ran').exists())
                 self.assertNotIn('example-user',result.stdout+result.stderr)

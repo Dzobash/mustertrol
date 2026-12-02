@@ -91,5 +91,5 @@ else:
                 env = dict(self.env, LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0')
                 result = subprocess.run([sys.executable, '-B', '-c', probe,
                         str(Path(__file__).resolve().parents[1]/'tools'), str(root), mode],
-                        env=env, capture_output=True, text=True, timeout=10)
+                        env=env, capture_output=True, encoding='utf-8', timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr)

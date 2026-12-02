@@ -51,7 +51,7 @@ class IgnoreEntryTests(unittest.TestCase):
                           'a'*40 + ':file.txt:personal-host-2:3',
                           'drive:extra:part:personal-future-kind-12:3',
                           ' file.txt : personal-username-1 : 3 '):
-                path.write_text('# comment\n\n'+entry+'\n')
+                path.write_text('# comment\n\n'+entry+'\n', encoding='utf-8')
                 for history in (False, True):
                     with patch.object(scanner, 'executable', side_effect=AssertionError('must refuse before scanner')):
                         with self.assertRaisesRegex(ValueError, f'ignore file \\({name}:3\\)') as raised:
@@ -70,7 +70,7 @@ class IgnoreEntryTests(unittest.TestCase):
         for name in ('.betterleaksignore', '.gitleaksignore'):
             with self.subTest(name=name):
                 path = self.root/name
-                path.write_text('sample.txt:personal-username-1:1\n')
+                path.write_text('sample.txt:personal-username-1:1\n', encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'personal findings cannot be dismissed'):
                     scanner.check_personal_ignores(self.root)
                 path.unlink()
@@ -79,12 +79,12 @@ class IgnoreEntryTests(unittest.TestCase):
         root = self.root/'repo'; root.mkdir()
         subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root,
                        check=True, capture_output=True)
-        (root/'.gitignore').write_text('.betterleaksignore\n.gitleaksignore\n')
-        (root/'sample.txt').write_text('safe synthetic text\n')
+        (root/'.gitignore').write_text('.betterleaksignore\n.gitleaksignore\n', encoding='utf-8')
+        (root/'sample.txt').write_text('safe synthetic text\n', encoding='utf-8')
         for name in ('.betterleaksignore', '.gitleaksignore'):
             with self.subTest(name=name):
                 path = root/name
-                path.write_text('sample.txt:personal-username-1:1\n')
+                path.write_text('sample.txt:personal-username-1:1\n', encoding='utf-8')
                 files = source_files(root)
                 self.assertIn(root/'sample.txt', files)
                 self.assertNotIn(path, files)
@@ -102,7 +102,7 @@ class IgnoreEntryTests(unittest.TestCase):
         for name in ('.betterleaksignore', '.gitleaksignore'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
                 cwd = Path(directory)
-                (cwd/name).write_text('sample.txt:personal-username-1:1\n')
+                (cwd/name).write_text('sample.txt:personal-username-1:1\n', encoding='utf-8')
                 result = subprocess.CompletedProcess([], 0, b'[]', b'')
                 with patch.object(scanner.tempfile, 'TemporaryDirectory') as temporary, \
                         patch.object(scanner, 'executable', return_value='/synthetic/scanner'), \
@@ -115,11 +115,11 @@ class IgnoreEntryTests(unittest.TestCase):
 
     def test_secret_entries_comments_and_both_filenames_are_read(self):
         (self.root/'.betterleaksignore').write_text('file.txt:github-pat:1\n'
-            'personal-username-1:github-pat:1\n' + 'a'*40 + ':personal-host-1:other-rule:2\n')
+            'personal-username-1:github-pat:1\n' + 'a'*40 + ':personal-host-1:other-rule:2\n', encoding='utf-8')
         secondary=self.root/'.gitleaksignore'
-        secondary.write_text('\u2003# file.txt:personal-username-1:1\n\nfile.txt:other-rule:3\n')
+        secondary.write_text('\u2003# file.txt:personal-username-1:1\n\nfile.txt:other-rule:3\n', encoding='utf-8')
         scanner.check_personal_ignores(self.root)
-        secondary.write_text('file.txt:personal-username-1:3\n')
+        secondary.write_text('file.txt:personal-username-1:3\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'gitleaksignore:1'):
             scanner.check_personal_ignores(self.root)
 
@@ -129,7 +129,7 @@ class IgnoreEntryTests(unittest.TestCase):
             if kind=='directory': path.mkdir()
             elif kind=='fifo': os.mkfifo(path)
             else: path.symlink_to(self.root/('absent' if kind=='broken-symlink' else 'safe'))
-            if kind=='symlink': (self.root/'safe').write_text('file.txt:other-rule:3\n')
+            if kind=='symlink': (self.root/'safe').write_text('file.txt:other-rule:3\n', encoding='utf-8')
             # The FIFO iteration needs the probe's own deadline: a removed
             # guard must fail the suite, never hang it.
             with fifo_probe_timeout(10):

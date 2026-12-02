@@ -20,7 +20,6 @@ Trace changed IDs through commits, code/checks and manual records.
 | CONT-004 | Every attempted recipe MUST append one audit record and archive its exact inputs | `test_CONT004_snapshot_rejects_tampering_and_hash_covers_enforcement`, transaction tests check one PASS/FAIL line, shared-lock test checks clean/dirty source metadata; crash/SIGKILL durability NOT RUN |
 | CONT-005 | Cleanup MUST refuse links and mounted workspaces and retain failures | `test_CONT005_linked_ledger_and_nested_mount_refused`, `test_CONT005_mounted_workspace_retained_before_cleanup`, `test_CONT004_success_and_cleanup_failure_are_distinct`, `test_CONT003_nonzero_exit_status_retains_failure`; fake cleanup only |
 | CONT-006 | Worktrees MUST share a budget; cancellation MUST drain started work before unlock | `test_CONT006_shared_lock_and_group_cancellation_drain_worker` (real lock/process-group signals, fake transaction), `test_CONT006_memory_reserve_refused_before_engine`; aggregate live budgets NOT RUN |
-
 | GEN-002 | Fixed consumer files MUST be selected from the manifest and copied unchanged | Stdlib sample assembly and byte/mode checks |
 | GEN-003 | Template version and complete confirmed answers MUST be recorded | project.json in each sample; kickoff guide |
 | GEN-004 | Exactly seven starter standards MUST be active; others are available | Catalogue negative/drift tests |

@@ -11,6 +11,6 @@ def valid(message):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or not valid(Path(sys.argv[1]).read_text()):
+    if len(sys.argv) != 2 or not valid(Path(sys.argv[1]).read_text(encoding='utf-8')):
         print("FAIL: use a Conventional Commit subject (type: purpose)")
         sys.exit(1)

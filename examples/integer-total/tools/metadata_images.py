@@ -524,7 +524,7 @@ def _svg_start(data):
     # Linear scan: each prolog item is skipped with one str.find, never a backtracking regex.
     pos = 0
     while True:
-        while pos < len(text) and (text[pos] == "﻿" or text[pos].isspace()):
+        while pos < len(text) and (text[pos] == "\ufeff" or text[pos].isspace()):
             pos += 1
         if text.startswith("<?", pos):
             end = text.find("?>", pos + 2)

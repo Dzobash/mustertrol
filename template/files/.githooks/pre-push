@@ -3,4 +3,4 @@ set -eu
 # Read the update list once for history, changed-blob metadata and tier-3 scans.
 # A new branch gets every pushed commit checked, whichever remote it goes to.
 python3 tools/strip_metadata.py --pre-push "$@"
-exec env MUSTERTROL_PRE_PUSH=1 make check
+exec python3 tools/check.py --pre-push

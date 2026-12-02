@@ -150,7 +150,7 @@ def published_pairs(root, commit):
 
 def lazy_fetch_off(root):
     """GIT_NO_LAZY_FETCH exists from Git 2.45; older Git would ignore it."""
-    result = subprocess.run(['git', 'version'], cwd=root, env=environment(), capture_output=True, text=True)
+    result = subprocess.run(['git', 'version'], cwd=root, env=environment(), capture_output=True, encoding='utf-8')
     found = re.match(r'git version (\d+)\.(\d+)', result.stdout)
     return result.returncode == 0 and bool(found) and (int(found[1]), int(found[2])) >= (2, 45)
 
@@ -353,10 +353,6 @@ def report(entries, names, root=None):
 
 
 def check(root, files, config, *, index=False):
-    # The pre-push hook already checked the pushed blobs; unrelated staged
-    # files are not its business. Worktree files are still checked.
-    if os.environ.get('MUSTERTROL_PRE_PUSH') == '1':
-        index = False
     names = exemptions(root, config)
 
     def entries():
@@ -386,7 +382,7 @@ def pre_push(root):
         updates = pushed_updates(sys.stdin)
         if updates:
             scan_history(root, updates=updates)
-            config = json.loads((root / 'project.json').read_text())
+            config = json.loads((root / 'project.json').read_text(encoding='utf-8'))
             entries = unpublished(root, list(pushed_entries(root, updates)), updates)
             failures = []
             # Run both checks so one push shows every finding.

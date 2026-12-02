@@ -309,7 +309,7 @@ class MetadataImageTests(unittest.TestCase):
         started = time.monotonic()
         self.assertFalse(meta.handles("renamed.txt", unclosed))
         self.assertLess(time.monotonic() - started, 1)
-        self.assertTrue(meta.handles("bom.txt", "﻿ <?xml version='1.0'?><!-- c --> <svg/>".encode()))
+        self.assertTrue(meta.handles("bom.txt", "\ufeff <?xml version='1.0'?><!-- c --> <svg/>".encode()))
 
     def test_jpeg_big_endian_orientation_and_unsafe_files(self):
         tiff = b"MM\x00\x2a\x00\x00\x00\x08" + b"\x00\x02"
@@ -523,7 +523,7 @@ class MetadataImageTests(unittest.TestCase):
         blobs = [path.read_bytes() for path in paths]
         self.assertEqual(blobs[0], blobs[1])
         self.assertEqual(blobs[0], blobs[2])
-        manifest = json.loads((ROOT / "template/manifest.json").read_text())
+        manifest = json.loads((ROOT / "template/manifest.json").read_text(encoding='utf-8'))
         entry = next(item for item in manifest["files"] if item["target"] == "tools/metadata_images.py")
         self.assertEqual(entry["source"], "files/tools/metadata_images.py")
         self.assertNotIn("when", entry)

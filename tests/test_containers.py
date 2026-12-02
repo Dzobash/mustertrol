@@ -35,11 +35,11 @@ class ContainerTests(unittest.TestCase):
         leaf = self.groups / 'test'
         leaf.mkdir(parents=True)
         for file, value in c.LIMITS.items():
-            (leaf / file).write_text(value)
-        (self.proc / '123/cgroup').write_text('0::/test\n')
-        (self.proc / '123/stat').write_text('123 (entry (waiting)) ' + ' '.join(['S'] + ['0'] * 15 + ['10']))
-        (self.proc / '123/net/dev').write_text('header\nheader\n lo: 0\n')
-        (self.proc / '123/mountinfo').write_text('1 2 0:1 / /sys/fs/cgroup ro,nosuid - cgroup2 cgroup rw\n')
+            (leaf / file).write_text(value, encoding='utf-8')
+        (self.proc / '123/cgroup').write_text('0::/test\n', encoding='utf-8')
+        (self.proc / '123/stat').write_text('123 (entry (waiting)) ' + ' '.join(['S'] + ['0'] * 15 + ['10']), encoding='utf-8')
+        (self.proc / '123/net/dev').write_text('header\nheader\n lo: 0\n', encoding='utf-8')
+        (self.proc / '123/mountinfo').write_text('1 2 0:1 / /sys/fs/cgroup ro,nosuid - cgroup2 cgroup rw\n', encoding='utf-8')
 
     def test_CONT001_arguments_and_environment_are_fixed(self):
         work = self.root / '.tmp/run-12345678'
@@ -63,11 +63,11 @@ class ContainerTests(unittest.TestCase):
 
     def test_CONT001_front_door_discards_extra_arguments_and_python_environment(self):
         hook = self.root / 'tools/container_runner.py'
-        hook.write_text('import json, os, sys\nprint(json.dumps([sys.argv[1:], dict(os.environ)]))\n')
+        hook.write_text('import json, os, sys\nprint(json.dumps([sys.argv[1:], dict(os.environ)]))\n', encoding='utf-8')
         env = dict(os.environ, AGENT='gpt-6.1-sol', FLAGS='--privileged',
                    SSH_AUTH_SOCK='/agent', PYTHONPATH='/host', BASH_ENV='/host')
         result = subprocess.run(['/bin/sh', str(self.root / 'tools/container-run'), 'self-test', '--privileged'],
-                                env=env, capture_output=True, text=True, check=True)
+                                env=env, capture_output=True, encoding='utf-8', check=True)
         argv, actual = json.loads(result.stdout)
         self.assertEqual(argv, ['self-test', 'gpt-6.1-sol'])
         self.assertFalse(set(actual) & {'FLAGS', 'SSH_AUTH_SOCK', 'PYTHONPATH', 'BASH_ENV', 'AGENT'})
@@ -75,10 +75,10 @@ class ContainerTests(unittest.TestCase):
     def test_CONT001_entire_image_id_is_validated(self):
         path = self.root / 'image'
         for text in ('sha256:' + 'a' * 64 + '\nmalicious\n', 'latest', '', 'sha256:' + 'a' * 63):
-            path.write_text(text)
+            path.write_text(text, encoding='utf-8')
             with self.assertRaises(ValueError):
                 c.read_image(path)
-        path.write_text('sha256:' + 'a' * 64 + '\n')
+        path.write_text('sha256:' + 'a' * 64 + '\n', encoding='utf-8')
         self.assertEqual(c.read_image(path), 'sha256:' + 'a' * 64)
 
     def test_CONT001_hooks_cannot_come_from_writable_workspace(self):
@@ -88,7 +88,7 @@ class ContainerTests(unittest.TestCase):
         args = call.call_args.args[0]
         hooks = next(arg for arg in args if str(arg).startswith('--hooks-dir='))
         self.assertEqual(hooks, f'--hooks-dir={self.root}/containers/empty-hooks')
-        (self.root / 'containers/empty-hooks/host-hook.json').write_text('{}')
+        (self.root / 'containers/empty-hooks/host-hook.json').write_text('{}', encoding='utf-8')
         with self.assertRaises(ValueError):
             c.recipe_hash(self.root, 'self-test')
 
@@ -131,7 +131,7 @@ class ContainerTests(unittest.TestCase):
         pin = 'example.com/base@sha256:' + 'a' * 64
         for content in (f'FROM {pin}\n', f'from {pin} as build\nFROM BUILD AS final\n',
                         f'FROM {pin} AS build\nFROM \\\n build\n'):
-            path.write_text(content)
+            path.write_text(content, encoding='utf-8')
             c.pinned_bases(path)
         for content in ('FROM debian:latest\n', 'FROM debian:stable\n', 'FROM scratch\n',
                         'FROM $BASE\n', 'ARG BASE=debian:latest\nFROM ${BASE}\n',
@@ -144,48 +144,48 @@ class ContainerTests(unittest.TestCase):
                         f'FROM {pin}\nFROM \\\n debian:latest\n',
                         f'FROM {pin}\nRUN incomplete \\\n', '', '# FROM ignored\n'):
             with self.subTest(content=content):
-                path.write_text(content)
+                path.write_text(content, encoding='utf-8')
                 with self.assertRaises(ValueError):
                     c.pinned_bases(path)
 
     def test_CONT002_unpinned_probe_or_recipe_refused_before_engine(self):
         for name in ('containers/probe.Containerfile', 'containers/recipes/self-test/Containerfile'):
             path = self.root / name
-            original = path.read_text()
-            path.write_text('FROM debian:latest\n')
+            original = path.read_text(encoding='utf-8')
+            path.write_text('FROM debian:latest\n', encoding='utf-8')
             with self.subTest(name=name), patch.object(c.Runner, 'engine') as engine:
                 with self.assertRaises(ValueError):
                     c.recipe_hash(self.root, 'self-test')
                 engine.assert_not_called()
-            path.write_text(original)
+            path.write_text(original, encoding='utf-8')
 
     def test_CONT002_build_worker_checks_archived_bases_before_engine(self):
         digest = 'b' * 64
         target = c.snapshot(self.root, 'self-test', digest)
         for path in (target / 'Containerfile', self.root / 'containers/probe.Containerfile'):
-            original = path.read_text()
-            path.write_text('FROM debian:latest\n')
+            original = path.read_text(encoding='utf-8')
+            path.write_text('FROM debian:latest\n', encoding='utf-8')
             with self.subTest(path=path.name), patch.object(c, 'ROOT', self.root), \
                     patch.object(c.Runner, 'engine') as engine:
                 with self.assertRaisesRegex(ValueError, 'FROM must use'):
                     c.build_worker(self.root / '.tmp/run-12345678', digest)
                 engine.assert_not_called()
-            path.write_text(original)
+            path.write_text(original, encoding='utf-8')
 
     def test_CONT002_each_kernel_limit_is_required(self):
         for file, value in c.LIMITS.items():
             path = self.groups / 'test' / file
-            path.write_text('max')
+            path.write_text('max', encoding='utf-8')
             with self.assertRaises(ValueError):
                 c.prove_limits('/test', self.groups)
-            path.write_text(value)
+            path.write_text(value, encoding='utf-8')
         c.prove_limits('/test', self.groups)
 
     def test_CONT002_build_worker_requires_scope_before_engine(self):
         c.snapshot(self.root, 'self-test', 'a' * 64)
         with patch.object(c, 'ROOT', self.root), patch.object(c, 'PROC', self.proc):
             (self.proc / 'self').mkdir()
-            (self.proc / 'self/cgroup').write_text('0::/unlimited\n')
+            (self.proc / 'self/cgroup').write_text('0::/unlimited\n', encoding='utf-8')
             with patch.object(c.Runner, 'engine') as engine:
                 with self.assertRaises(ValueError):
                     c.build_worker(self.root / '.tmp/run-12345678', 'a' * 64)
@@ -200,18 +200,18 @@ class ContainerTests(unittest.TestCase):
         scope = self.groups / group.lstrip('/')
         scope.mkdir()
         for file, value in c.LIMITS.items():
-            (scope / file).write_text(value)
+            (scope / file).write_text(value, encoding='utf-8')
         (self.proc / 'self').mkdir()
-        (self.proc / 'self/cgroup').write_text('0::' + group + '\n')
+        (self.proc / 'self/cgroup').write_text('0::' + group + '\n', encoding='utf-8')
         c.snapshot(self.root, 'self-test', 'b' * 64)
         calls = []
 
         def engine(_runner, _work, *args, **kwargs):
             calls.append((args, kwargs))
-            self.assertEqual(json.loads((work / 'registry-auth.json').read_text()), {'auths': {}})
+            self.assertEqual(json.loads((work / 'registry-auth.json').read_text(encoding='utf-8')), {'auths': {}})
             self.assertEqual(list((work / 'registry-certs').iterdir()), [])
             if args[0] == 'build':
-                Path(args[args.index('--iidfile') + 1]).write_text('sha256:' + 'a' * 64)
+                Path(args[args.index('--iidfile') + 1]).write_text('sha256:' + 'a' * 64, encoding='utf-8')
 
         with patch.object(c, 'ROOT', self.root), patch.object(c, 'PROC', self.proc), \
                 patch.object(c, 'prove_limits', return_value=scope), patch.object(c.Runner, 'engine', engine):
@@ -229,7 +229,7 @@ class ContainerTests(unittest.TestCase):
               self.root / '.audit/recipes' / ('b' * 64) / 'Containerfile',
               self.root / '.audit/recipes' / ('b' * 64)), {'build': True, 'nice': True})])
         self.assertFalse((work / 'registry-auth.json').exists())
-        probe = (ROOT / 'containers/probe.Containerfile').read_text()
+        probe = (ROOT / 'containers/probe.Containerfile').read_text(encoding='utf-8')
         self.assertEqual(probe.count('RUN /bin/sh /probe.sh'), 2)
 
     def test_CONT003_runtime_proof_rejects_each_mismatch(self):
@@ -239,11 +239,11 @@ class ContainerTests(unittest.TestCase):
                      ('mountinfo', '1 2 0:1 / /sys/fs/cgroup rw - cgroup2 cgroup rw\n')]
         for name, content in mutations:
             path = self.proc / '123' / name
-            old = path.read_text()
-            path.write_text(content)
+            old = path.read_text(encoding='utf-8')
+            path.write_text(content, encoding='utf-8')
             with self.assertRaises(ValueError, msg=name):
                 c.prove_runtime('123', self.proc, self.groups)
-            path.write_text(old)
+            path.write_text(old, encoding='utf-8')
 
     def test_CONT003_mount_inventory_refuses_extra_mount(self):
         work = self.root / '.tmp/run-12345678'
@@ -276,7 +276,7 @@ class ContainerTests(unittest.TestCase):
         with patch.object(c, 'ROOT', self.root), patch.object(c, 'Runner', return_value=runner), \
                 patch.object(runner, 'git', side_effect=git), patch.object(c, 'transaction', transaction):
             self.assertEqual(c.main('self-test', 'test'), 0)
-        line = (self.root / '.audit/runs.log').read_text()
+        line = (self.root / '.audit/runs.log').read_text(encoding='utf-8')
         self.assertIn(' branch= commit=' + 'a' * 40 + ' dirty=no\n', line)
 
     def test_CONT004_recipe_runner_namespace_refused_before_hash_or_snapshot(self):
@@ -285,7 +285,7 @@ class ContainerTests(unittest.TestCase):
         for name in ('_runner/tools/container_runner.py', '_runner/other.txt', '_runner'):
             path = folder / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('not enforcement\n')
+            path.write_text('not enforcement\n', encoding='utf-8')
             with self.subTest(name=name):
                 with self.assertRaisesRegex(ValueError, 'reserved _runner'):
                     c.recipe_hash(self.root, 'self-test')
@@ -301,20 +301,20 @@ class ContainerTests(unittest.TestCase):
         digest = c.recipe_hash(self.root, 'self-test')
         target = c.snapshot(self.root, 'self-test', digest)
         c.snapshot(self.root, 'self-test', digest)
-        (target / 'commands.sh').write_text('changed\n')
+        (target / 'commands.sh').write_text('changed\n', encoding='utf-8')
         with self.assertRaises(ValueError):
             c.snapshot(self.root, 'self-test', digest)
-        (self.root / 'tools/container_runner.py').write_text('changed\n')
+        (self.root / 'tools/container_runner.py').write_text('changed\n', encoding='utf-8')
         self.assertNotEqual(c.recipe_hash(self.root, 'self-test'), digest)
 
     def test_CONT005_linked_ledger_and_nested_mount_refused(self):
         outside = self.root / 'outside'
-        outside.write_text('keep')
+        outside.write_text('keep', encoding='utf-8')
         ledger = self.root / '.audit/runs.log'
         ledger.symlink_to(outside)
         with self.assertRaises(ValueError):
             c.audit(self.root, {'result': 'PASS'})
-        self.assertEqual(outside.read_text(), 'keep')
+        self.assertEqual(outside.read_text(encoding='utf-8'), 'keep')
         ledger.unlink()
         os.link(outside, ledger)
         with self.assertRaises(ValueError):
@@ -365,14 +365,14 @@ sys.exit(c.main('self-test', 'test'))
         processes = []
         try:
             first = subprocess.Popen([sys.executable, '-I', '-c', program, str(self.root), str(common), 'one'],
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', start_new_session=True)
             processes.append(first)
             ready, _, _ = select.select([first.stdout], [], [], 5)
             self.assertTrue(ready, 'fake transaction did not start')
             self.assertEqual(first.stdout.readline(), 'started\n')
             os.killpg(first.pid, signal.SIGTERM)
             other = subprocess.Popen([sys.executable, '-I', '-c', program, str(second), str(common), 'two'],
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', start_new_session=True)
             processes.append(other)
             ready, _, _ = select.select([other.stdout], [], [], 5)
             self.assertTrue(ready, 'waiting runner did not report contention')
@@ -382,13 +382,13 @@ sys.exit(c.main('self-test', 'test'))
             other_output, errors = other.communicate(timeout=5)
             self.assertNotIn('Waiting for', first_output)
             self.assertNotIn('Waiting for', other_output)
-            self.assertEqual(json.loads((common / 'source-one').read_text()),
+            self.assertEqual(json.loads((common / 'source-one').read_text(encoding='utf-8')),
                              {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'no'})
-            self.assertEqual(json.loads((common / 'source-two').read_text()),
+            self.assertEqual(json.loads((common / 'source-two').read_text(encoding='utf-8')),
                              {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'yes'})
             self.assertEqual(first.returncode, 143)
             self.assertEqual(other.returncode, 0, errors)
-            self.assertEqual((common / 'events').read_text().splitlines(),
+            self.assertEqual((common / 'events').read_text(encoding='utf-8').splitlines(),
                              ['begin-one', 'end-one', 'begin-two', 'end-two'])
         finally:
             (common / 'release-one').touch()
@@ -398,12 +398,12 @@ sys.exit(c.main('self-test', 'test'))
                 process.communicate(timeout=5)
 
     def test_CONT001_make_variables_are_literal_data(self):
-        (self.root / 'Makefile').write_text((ROOT / 'Makefile').read_text())
+        (self.root / 'Makefile').write_text((ROOT / 'Makefile').read_text(encoding='utf-8'), encoding='utf-8')
         hook = self.root / 'tools/container_runner.py'
-        hook.write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n')
+        hook.write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n', encoding='utf-8')
         payload = '$(shell touch injected)'
         result = subprocess.run(['/usr/bin/make', '--no-print-directory', 'container-run', 'RECIPE=' + payload, 'AGENT=' + payload,
-                                 'FLAGS=--privileged'], cwd=self.root, capture_output=True, text=True, check=True)
+                                 'FLAGS=--privileged'], cwd=self.root, capture_output=True, encoding='utf-8', check=True)
         self.assertEqual(json.loads(result.stdout), [payload, payload])
         self.assertFalse((self.root / 'injected').exists())
 
@@ -466,7 +466,7 @@ sys.exit(c.main('self-test', 'test'))
                     '-p', 'TasksMax=256', '-p', 'MemoryMax=512M', '-p', 'MemorySwapMax=0',
                     '/usr/bin/env', '-i', 'PATH=/usr/bin:/bin', '/usr/bin/python3', '-I',
                     root / 'tools/container_runner.py', '@build', work, digest])
-                (work / 'recipe.image').write_text('sha256:' + 'a' * 64)
+                (work / 'recipe.image').write_text('sha256:' + 'a' * 64, encoding='utf-8')
                 if scope_fails:
                     raise ValueError('fake scope failed after image build')
                 return
@@ -488,7 +488,7 @@ sys.exit(c.main('self-test', 'test'))
             if '{{.State.ExitCode}}' in command:
                 return exit_code + '\n'
             if command[:1] == ['start'] and tamper_image:
-                (work / 'recipe.image').write_text('sha256:' + 'c' * 64)
+                (work / 'recipe.image').write_text('sha256:' + 'c' * 64, encoding='utf-8')
             if command[:2] == ['image', 'rm']:
                 self.assertEqual(command, ['image', 'rm', 'sha256:' + 'a' * 64])
                 if image_removal_fails:
@@ -505,10 +505,10 @@ sys.exit(c.main('self-test', 'test'))
             if fail:
                 raise ValueError('fake host proof failure')
 
-        (self.proc / 'meminfo').write_text(f'MemAvailable: {memory} kB\n')
+        (self.proc / 'meminfo').write_text(f'MemAvailable: {memory} kB\n', encoding='utf-8')
         (self.proc / 'self').mkdir()
         mountpoint = work / 'nested' if mounted else Path('/')
-        (self.proc / 'self/mountinfo').write_text(f'1 2 0:1 / {mountpoint} rw - ext4 disk rw\n')
+        (self.proc / 'self/mountinfo').write_text(f'1 2 0:1 / {mountpoint} rw - ext4 disk rw\n', encoding='utf-8')
         source = {'branch': 'feat/test', 'commit': 'a' * 40, 'dirty': 'no'}
         runner = c.Runner(root)
         with patch.object(c, 'PROC', self.proc), patch.object(c.os, 'getuid', return_value=uid), \
@@ -529,7 +529,7 @@ sys.exit(c.main('self-test', 'test'))
             if not fail and stopped_at not in ('exit', 'cleanup', 'image'):
                 expected += ['unshare']
         self.assertEqual(events, expected)
-        lines = (root / '.audit/runs.log').read_text().splitlines()
+        lines = (root / '.audit/runs.log').read_text(encoding='utf-8').splitlines()
         self.assertEqual(len(lines), 1)
         self.assertIn('result=' + ('FAIL' if failed else 'PASS'), lines[0])
         self.assertNotIn(str(root), lines[0])
@@ -541,7 +541,7 @@ sys.exit(c.main('self-test', 'test'))
                        'memory': 'cannot reserve 4 GiB', 'exit': 'recipe exit status failed',
                        'mounts': 'unexpected container mounts', 'cleanup': 'workspace contains a mount',
                        'image': 'fake image removal failure', 'scope': 'fake scope failed after image build'}
-            self.assertIn(message[stopped_at], log.read_text())
+            self.assertIn(message[stopped_at], log.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

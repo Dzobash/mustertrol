@@ -29,7 +29,7 @@ class AssemblyTests(unittest.TestCase):
                     self.assertEqual((root / starter).read_bytes(), (samples.TEMPLATE / 'files' / starter).read_bytes())
 
     def test_manifest_refuses_escapes_duplicates_and_unknown_conditions_before_writes(self):
-        manifest = json.loads((samples.TEMPLATE / 'manifest.json').read_text())
+        manifest = json.loads((samples.TEMPLATE / 'manifest.json').read_text(encoding='utf-8'))
         answers = samples.samples()[0][1]
         with tempfile.TemporaryDirectory() as directory:
             for change in ({'target': '../outside'}, {'source': '../AGENTS.md'},
@@ -42,7 +42,7 @@ class AssemblyTests(unittest.TestCase):
                 self.assertFalse(dest.exists())
 
     def test_checks_page_stays_a_short_user_page(self):
-        page = (samples.TEMPLATE / 'files/docs/reference/checks.md').read_text()
+        page = (samples.TEMPLATE / 'files/docs/reference/checks.md').read_text(encoding='utf-8')
         self.assertLessEqual(len(page.splitlines()), 120,
                              'checks.md must stay a short user page')
 
@@ -68,7 +68,7 @@ class AssemblyTests(unittest.TestCase):
                 'print(json.dumps(reports))\n'
                 'sys.exit(1 if reports else 0)\n'
             )
-            scanner.write_text(canary_double)
+            scanner.write_text(canary_double, encoding='utf-8')
             scanner.chmod(0o755)
             print('TEST DOUBLE ONLY: scanner wiring, not a secret scan')
             for name, answers in samples.samples():
@@ -89,7 +89,7 @@ class AssemblyTests(unittest.TestCase):
                                           ('![.[:foo]env', 'negation'),
                                           ('!.env\0x', 'NUL byte'),
                                           ('![[:digit:]z-a]env', 'invalid pattern')):
-                    nested.write_text(pattern + '\n')
+                    nested.write_text(pattern + '\n', encoding='utf-8')
                     refused = samples.command(root, env, ['make', 'check'])
                     self.assertNotEqual(refused.returncode, 0)
                     self.assertIn('FAIL: sub/.gitignore:', refused.stdout)
@@ -97,12 +97,12 @@ class AssemblyTests(unittest.TestCase):
                     self.assertNotIn('Traceback', refused.stdout + refused.stderr)
                 nested.unlink()
                 # Meaningful project checks and scanner failures remain blocking.
-                (root / 'docs/requirements.md').write_text('# Requirements\n\nMissing ID.\n')
+                (root / 'docs/requirements.md').write_text('# Requirements\n\nMissing ID.\n', encoding='utf-8')
                 self.assertNotEqual(samples.command(root, env, ['make', 'check']).returncode, 0)
-                (root / 'docs/requirements.md').write_text('# Requirements\n\nDOC-001: restored.\n')
-                scanner.write_text('#!/bin/sh\nexit 7\n')
+                (root / 'docs/requirements.md').write_text('# Requirements\n\nDOC-001: restored.\n', encoding='utf-8')
+                scanner.write_text('#!/bin/sh\nexit 7\n', encoding='utf-8')
                 self.assertNotEqual(samples.command(root, env, ['make', 'check']).returncode, 0)
-                scanner.write_text(canary_double)
+                scanner.write_text(canary_double, encoding='utf-8')
 
     def test_sample_plan_rule_is_required_for_every_autonomy(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -111,14 +111,14 @@ class AssemblyTests(unittest.TestCase):
                 samples.assemble(root, answers)
                 samples.check_plan_rule(root)
                 path = root / 'AGENTS.md'
-                text = path.read_text()
-                path.write_text(text.replace('Choose nothing silently.', ''))
+                text = path.read_text(encoding='utf-8')
+                path.write_text(text.replace('Choose nothing silently.', ''), encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'planning rule'):
                     samples.check_plan_rule(root)
 
     def test_reduced_catalogue_preserves_exact_active_rules(self):
-        full = json.loads((samples.ROOT / 'standards.json').read_text())
-        reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text())
+        full = json.loads((samples.ROOT / 'standards.json').read_text(encoding='utf-8'))
+        reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text(encoding='utf-8'))
         self.assertEqual(reduced['standards'], [e for e in full['standards'] if e['starter_status'] == 'active'])
         self.assertEqual(reduced['available'], [dict(id=e['id'], title=e['title']) for e in full['standards'] if e['starter_status'] == 'available'])
         self.assertEqual(len(list((samples.TEMPLATE / 'files/standards').glob('*.md'))), 7)
@@ -129,7 +129,7 @@ class AssemblyTests(unittest.TestCase):
     def test_reduced_catalogue_refuses_lost_rules_and_metadata_drift(self):
         import runpy
         render = runpy.run_path(str(samples.TEMPLATE / 'files/tools/catalogue.py'))['render']
-        reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text())
+        reduced = json.loads((samples.TEMPLATE / 'files/standards.json').read_text(encoding='utf-8'))
         for field in ('standards', 'available'):
             changed = copy.deepcopy(reduced)
             changed[field].pop()
@@ -141,7 +141,7 @@ class AssemblyTests(unittest.TestCase):
             render(changed)
 
     def test_tailored_starters_are_validated_before_writes(self):
-        manifest = json.loads((samples.TEMPLATE / 'manifest.json').read_text())
+        manifest = json.loads((samples.TEMPLATE / 'manifest.json').read_text(encoding='utf-8'))
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             template = base / 'template'
@@ -152,7 +152,7 @@ class AssemblyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'tailored starter must be a regular file'):
                 samples.selection(manifest, samples.samples()[0][1], template)
             source.unlink()
-            source.write_text('[tools]\n')
+            source.write_text('[tools]\n', encoding='utf-8')
             manifest['tailored_files'].remove('mise.toml')
             with self.assertRaisesRegex(ValueError, 'starter must remain a tailored file'):
                 samples.selection(manifest, samples.samples()[0][1], template)
@@ -163,7 +163,7 @@ class AssemblyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / name
             samples.assemble(root, answers)
-            source = (root / 'sample.py').read_text()
+            source = (root / 'sample.py').read_text(encoding='utf-8')
             for forbidden in ('Body', 'SeverityText', 'Attributes', 'Resource'):
                 self.assertNotIn(forbidden, source)
             result = samples.command(
@@ -188,7 +188,7 @@ class AssemblyTests(unittest.TestCase):
                 'import json\nprint(json.dumps(' + repr({
                     'Body': 'Work skipped', 'SeverityText': 'INFO',
                     'Attributes': {'decision': 'skip', 'reason': 'no-work'},
-                }) + '))\n')
+                }) + '))\n', encoding='utf-8')
             result = samples.command(root, env, check)
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -198,6 +198,6 @@ class AssemblyTests(unittest.TestCase):
             template = base / 'real/repo/template'
             shutil.copytree(samples.TEMPLATE, template)
             (base / 'linked').symlink_to('real', target_is_directory=True)
-            manifest = json.loads((template / 'manifest.json').read_text())
+            manifest = json.loads((template / 'manifest.json').read_text(encoding='utf-8'))
             selected = samples.selection(manifest, samples.samples()[0][1], base / 'linked/repo/template')
             self.assertTrue(selected)

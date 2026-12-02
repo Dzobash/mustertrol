@@ -45,7 +45,7 @@ class SkipRouteTests(unittest.TestCase):
         (self.root / 'tools').mkdir()
         digest = '0' * 64
         (self.root / 'tools/scanner-pin.json').write_text(json.dumps(
-            dict(version=self.PIN_VERSION, sha256={'x64': digest, 'arm64': digest})))
+            dict(version=self.PIN_VERSION, sha256={'x64': digest, 'arm64': digest})), encoding='utf-8')
         worktree.scanner_double(scanner.local_path(self.root))
 
     def token(self, personal):
@@ -281,7 +281,7 @@ class SkipRouteTests(unittest.TestCase):
                 target = Path(argv[2])
                 listing = sorted(p.relative_to(target).as_posix()
                                  for p in target.rglob('*') if p.is_file())
-                lines = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text().splitlines()
+                lines = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text(encoding='utf-8').splitlines()
                 observed.append((target, listing, lines))
             return real_run(argv, *args, **kwargs)
 
@@ -322,7 +322,7 @@ class SkipRouteTests(unittest.TestCase):
                 canaries = sorted(target.glob('scan-canary-*.txt'))
                 ignore = None
                 if '--gitleaks-ignore-path' in argv:
-                    ignore = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text()
+                    ignore = Path(argv[argv.index('--gitleaks-ignore-path') + 1]).read_text(encoding='utf-8')
                 # Read now: the scan copy is removed when scan_files returns.
                 observed.append((
                     [p.parent == target for p in canaries],
@@ -485,7 +485,7 @@ class SkipRouteTests(unittest.TestCase):
         tool.write_text('#!/usr/bin/env python3\nimport sys\n'
                         'if sys.argv[1:] == ["--version"]:\n'
                         '    print("betterleaks version 1.10.0"); sys.exit(0)\n'
-                        'print("[]"); sys.exit(0)\n')
+                        'print("[]"); sys.exit(0)\n', encoding='utf-8')
         tool.chmod(0o755)
         path = self.write('notes.txt', self.TIER1 + b'\n')
         error, output = self.scan([path])
@@ -530,7 +530,7 @@ class RealSkipRouteTests(SkipRouteTests):
         filtered.mkdir(parents=True)
         refused = subprocess.run(
             [sys.executable, '-B', '-c', probe, tools, str(self.root)],
-            env=dict(env, TMPDIR=str(filtered)), capture_output=True, text=True, timeout=60)
+            env=dict(env, TMPDIR=str(filtered)), capture_output=True, encoding='utf-8', timeout=60)
         self.assertNotEqual(refused.returncode, 0, refused.stdout)
         self.assertEqual(refused.stdout,
                          'tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)')

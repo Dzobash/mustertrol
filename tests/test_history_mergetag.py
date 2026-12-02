@@ -51,11 +51,11 @@ class MergetagTests(padding.PaddingTests):
         for name in ('.betterleaksignore','.gitleaksignore'):
             path = self.repo/name
             for line, dismissed in ((1,False),(2,True)):
-                path.write_text(f'mergetag-message/{oid}:github-pat:{line}\n')
+                path.write_text(f'mergetag-message/{oid}:github-pat:{line}\n', encoding='utf-8')
                 result = self.manual()
                 self.assertEqual('FAIL tier 1:' not in result.stdout,dismissed)
                 self.assertEqual(result.stdout.count(f'personal-host-1 mergetag message {oid[:12]}:2'),2)
-            path.write_text(f'mergetag-message/{oid}:personal-host-1:2\n')
+            path.write_text(f'mergetag-message/{oid}:personal-host-1:2\n', encoding='utf-8')
             self.assertIn('personal findings cannot be dismissed',self.manual().stdout)
             path.unlink()
 

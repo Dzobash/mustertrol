@@ -110,7 +110,7 @@ def local_candidates(root):
                                 ('email', 'user.email', 'Git e-mail address')):
         try:
             found = subprocess.run(['git', 'config', '--get', setting], cwd=root,
-                                   env=env, capture_output=True, text=True)
+                                   env=env, capture_output=True, encoding='utf-8')
             value = found.stdout.strip() if found.returncode == 0 else ''
         except OSError:
             value = ''
@@ -220,7 +220,7 @@ def save(path, root, original, rules):
 def write_rules(path, root, original, rules):
     # Validate the complete output and destination before creating any directory.
     try:
-        content = (ROOT / 'tools/privacy-patterns.txt').read_text() + render_rules(rules)
+        content = (ROOT / 'tools/privacy-patterns.txt').read_text(encoding='utf-8') + render_rules(rules)
         parse_rules(content)
     except (ValueError, UnicodeError):
         raise InitRefusal('rules') from None

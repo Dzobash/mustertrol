@@ -25,7 +25,7 @@ def render(data):
         path = (ROOT / entry["path"]).resolve()
         if not path.is_relative_to((ROOT / "standards").resolve()) or not path.is_file():
             raise ValueError("standard document missing")
-        body = path.read_text()
+        body = path.read_text(encoding='utf-8')
         for value in (entry["id"], entry["title"], entry["level_1"], entry["later"], entry["evidence"]):
             if value not in body:
                 raise ValueError("standard document differs from metadata: " + entry["id"])
@@ -53,14 +53,14 @@ def render(data):
 
 
 def main():
-    output = render(json.loads((ROOT / "standards.json").read_text()))
+    output = render(json.loads((ROOT / "standards.json").read_text(encoding='utf-8')))
     target = ROOT / "docs/reference/standards.md"
     if sys.argv[1:] == ["--check"]:
-        if not target.exists() or target.read_text() != output:
+        if not target.exists() or target.read_text(encoding='utf-8') != output:
             raise ValueError("starter overview drift: run python3 tools/catalogue.py")
         print("PASS: standards schema, document metadata and generated playbook")
     elif not sys.argv[1:]:
-        target.write_text(output)
+        target.write_text(output, encoding='utf-8')
     else:
         raise ValueError("usage: catalogue.py [--check]")
 

@@ -116,5 +116,5 @@ else:
                 os.mkfifo(root/basename, 0o600)
                 result = subprocess.run([sys.executable, '-B', '-c', probe,
                         str(Path(__file__).resolve().parents[1]/'tools'), str(root)],
-                        capture_output=True, text=True, timeout=5)
+                        capture_output=True, encoding='utf-8', timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)

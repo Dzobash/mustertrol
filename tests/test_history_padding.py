@@ -25,9 +25,9 @@ class PaddingTests(HistoryRepository, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.prepare_history_cli()
-        (self.repo/'.git/info/exclude').write_text('tools/\n.tools/\n')
+        (self.repo/'.git/info/exclude').write_text('tools/\n.tools/\n', encoding='utf-8')
         rules = []; add_value(rules,'host','truenas-example')
-        self.patterns.write_text(render_rules(rules))
+        self.patterns.write_text(render_rules(rules), encoding='utf-8')
     manual = existing.MessageTests.manual
     found = existing.MessageTests.found
     raw_commit = existing.MessageTests.raw_commit
@@ -55,7 +55,7 @@ class PaddingTests(HistoryRepository, unittest.TestCase):
             for line, rule, identity, dismissed in ((2,'github-pat',oid,True),
                     (1,'github-pat',oid,False), (2,'other-rule',oid,False),
                     (2,'github-pat','f'*40,False)):
-                ignore.write_text(f'commit-message/{identity}:{rule}:{line}\ntag-message/{tag}:github-pat:2\n')
+                ignore.write_text(f'commit-message/{identity}:{rule}:{line}\ntag-message/{tag}:github-pat:2\n', encoding='utf-8')
                 result = self.manual()
                 self.assertEqual(f'github-pat commit message {oid[:12]}:2' not in result.stdout, dismissed)
                 self.assertNotIn(f'github-pat tag message {tag[:12]}', result.stdout)
@@ -76,7 +76,7 @@ class PaddingTests(HistoryRepository, unittest.TestCase):
         output = io.StringIO()
         with patch.dict(os.environ,self.env), patch.object(messages.subprocess,'run',side_effect=execute), contextlib.redirect_stdout(output):
             with self.assertRaisesRegex(ValueError,'NOT RUN'):
-                messages.scan(self.repo,[None],None,self.patterns.read_text())
+                messages.scan(self.repo,[None],None,self.patterns.read_text(encoding='utf-8'))
         self.assertNotIn('FAIL tier', output.getvalue())
 
 
@@ -123,7 +123,7 @@ class RealPaddingTests(PaddingTests):
             for line,rule,identity,dismissed in ((2,'github-pat',oid,True),
                     (1,'github-pat',oid,False), (2,'other-rule',oid,False),
                     (2,'github-pat','f'*40,False)):
-                ignore.write_text(f'commit-message/{identity}:{rule}:{line}\ntag-message/{tag}:github-pat:2\n')
+                ignore.write_text(f'commit-message/{identity}:{rule}:{line}\ntag-message/{tag}:github-pat:2\n', encoding='utf-8')
                 result = self.manual()
                 self.assertEqual(f'github-pat commit message {oid[:12]}:2' not in result.stdout,dismissed)
                 self.assertNotIn(f'github-pat tag message {tag[:12]}',result.stdout)
