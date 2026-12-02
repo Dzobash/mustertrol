@@ -1,6 +1,8 @@
 # 0039: Scan merge patches and pushed objects
 
 Status: Accepted (owner, 2026-11-28)
+Superseded-by: 0040
+Amends: 0034, 0037
 
 ## Context and evidence
 

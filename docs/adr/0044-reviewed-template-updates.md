@@ -1,6 +1,7 @@
 # 0044: Update repositories with a reviewed copy plan
 
 Status: Accepted (owner, 2026-11-29)
+Supersedes: 0028
 
 Supersedes: only ADR 0028's sentence that "an update guide is outside this
 round". Its creation route and reviewed branch changes remain.

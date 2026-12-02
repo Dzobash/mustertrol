@@ -1,6 +1,8 @@
 # 0030: Keep structured logging in the seven-standard v1 starter
 
 Status: Accepted (owner, 2026-11-09, after the round-2e brief was sent)
+Supersedes: 0029
+Superseded-by: 0032
 
 Supersedes: ADR 0029's six-standard starter count and membership only.
 All other v1 scope, creation and interview decisions remain unchanged.

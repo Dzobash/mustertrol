@@ -1,6 +1,7 @@
 # 0001: Separate standards, patterns and choices
 
 Status: Accepted
+Superseded-by: 0027
 
 ## Context
 

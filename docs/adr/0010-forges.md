@@ -1,6 +1,7 @@
 # 0010: Separate forge from visibility
 
 Status: Accepted
+Superseded-by: 0029
 
 ## Context
 

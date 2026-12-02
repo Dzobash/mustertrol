@@ -1,6 +1,8 @@
 # 0035: Keep secret suppressions out of personal scans
 
 Status: Accepted (owner, 2026-11-28)
+Supersedes: 0034
+Superseded-by: 0037
 
 ## Context
 

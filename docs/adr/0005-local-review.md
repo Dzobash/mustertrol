@@ -1,6 +1,7 @@
 # 0005: Review every exact commit locally before push
 
 Status: Accepted
+Superseded-by: 0027
 
 ## Context
 

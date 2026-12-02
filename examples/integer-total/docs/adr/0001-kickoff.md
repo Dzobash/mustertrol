@@ -1,6 +1,6 @@
 # 0001: Illustrative kickoff for integer total
 
-Status: Accepted for this example by the round-2f brief, 2026-11-10
+Status: Accepted (example round-2f brief, 2026-11-10)
 
 ## Context
 

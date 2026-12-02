@@ -1,6 +1,7 @@
 # 0041: Pad scanner text inputs and preserve original lines
 
 Status: Accepted (owner's round-2o brief, 2026-11-29)
+Amends: 0039, 0040
 
 ## Context and sources
 

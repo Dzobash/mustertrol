@@ -1,6 +1,7 @@
 # 0051: Check pushed history for tier 3 and trust only the push target
 
 Status: Accepted (owner, 2026-11-30)
+Amends: 0007, 0049
 
 This amends [ADR 0049](0049-photo-and-document-metadata.md) for the pushed-blob
 scope and [ADR 0007](0007-tier-three.md) for where tier 3 runs.

@@ -1,6 +1,8 @@
 # 0027: Separate four decision kinds
 
 Status: Accepted (owner, 2026-11-09)
+Supersedes: 0001, 0005, 0006, 0021, 0023
+Superseded-by: 0034
 
 Supersedes: 0001; template-wide portions of 0005, 0006, 0021 and 0023.
 

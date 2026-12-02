@@ -307,7 +307,8 @@ Write these tailored files from the confirmed choices:
   otherwise omit it and report that updates use UPDATING §1's candidate rule (b).
 - Write `docs/adr/README.md` and initial decisions for kickoff, language/tools,
   maintenance, privacy paths and review. Leave licence and security contact
-  Proposed until chosen; a Proposed licence blocks publication.
+  Proposed until chosen; a Proposed licence blocks publication. Then run
+  `python3 tools/adr_index.py --write` to create the decisions-in-force view.
 - Write `LICENSE` and `SECURITY.md` only from the user's chosen licence and
   private reporting route, reply target and supported-release policy. Otherwise
   leave the choices Proposed and report the publication block.

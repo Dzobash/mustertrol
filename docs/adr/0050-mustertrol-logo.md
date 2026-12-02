@@ -1,6 +1,7 @@
 # 0050: A blueprint pattern-grid logo for mustertrol
 
 Status: Accepted (owner, 2026-11-29)
+Supersedes: 0014, 0016
 
 ## Context
 

@@ -1,6 +1,8 @@
 # 0026: Route all containers through a proven, audited rootless runner
 
 Status: Accepted (owner's SPEC standard 29; implementation not live-validated)
+Supersedes: 0018
+Superseded-by: 0028
 
 Supersedes: ADR 0018's direct engine wrapper and external writable target mount.
 The Debian-package and signed Betterleaks rework remains pending ADR 0025.

@@ -1,6 +1,7 @@
 # 0023: Use native forge security in addition to local scans
 
 Status: Accepted
+Superseded-by: 0027
 
 ## Context
 

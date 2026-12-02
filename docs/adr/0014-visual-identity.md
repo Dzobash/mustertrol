@@ -1,6 +1,7 @@
 # 0014: Offer visual identity as an optional module
 
 Status: Accepted
+Superseded-by: 0029, 0050
 
 ## Context
 

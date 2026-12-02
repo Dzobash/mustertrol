@@ -1,6 +1,7 @@
 # 0037: Scan personal history directly and reserve personal ignore IDs
 
 Status: Accepted (owner, 2026-11-28)
+Supersedes: 0035
 
 ## Context
 

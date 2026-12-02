@@ -1,6 +1,7 @@
 # 0002: Compose core, one profile and stacks
 
 Status: Accepted
+Superseded-by: 0028, 0029
 
 ## Context
 

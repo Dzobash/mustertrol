@@ -1,6 +1,7 @@
 # 0016: Choose a mustertrol identity
 
-Status: Proposed
+Status: Superseded
+Superseded-by: 0050
 
 ## Context
 

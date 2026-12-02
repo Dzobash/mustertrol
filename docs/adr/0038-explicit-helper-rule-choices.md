@@ -1,6 +1,7 @@
 # 0038: Choose personal values or blank rules inside the helper
 
 Status: Accepted (owner, 2026-11-28)
+Amends: 0036
 
 ## Context
 

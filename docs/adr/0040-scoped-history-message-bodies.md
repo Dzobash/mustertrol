@@ -1,6 +1,8 @@
 # 0040: Scan scoped history message bodies
 
 Status: Accepted (owner, 2026-11-28)
+Supersedes: 0039
+Amends: 0038
 
 ## Context
 

@@ -1,6 +1,8 @@
 # 0029: Ship a small Linux-first version 1
 
 Status: Accepted (owner, 2026-11-09)
+Supersedes: 0002, 0003, 0004, 0010, 0014, 0024
+Superseded-by: 0030
 
 Supersedes: 0002 layers/stacks; 0003 and 0024 template gate tooling; 0004 starter activation; 0010 forge matrix; 0014 module delivery.
 
