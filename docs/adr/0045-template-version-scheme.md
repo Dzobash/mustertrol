@@ -42,3 +42,11 @@ history. `--update` refuses a previously used name; an unchanged current lock
 may be checked or written again. Symlink checks stop at `template/`, allowing
 a checkout beneath symlinked host folders while refusing symlinks inside the
 template tree. The lock and its history remain development-only.
+
+## Status note — 2026-12-02
+
+Superseded by [ADR 0055](0055-semver-template-version.md) for the
+`template_version` format and ordering rules. New versions use SemVer
+(`0.y.z` and `0.y.z-dev.<n>` before `1.0.0`, starting at `0.1.0-dev.1`),
+while the development-only version lock, SHA-256 digest check and historical
+`round-2*-v<n>` entries in `template/version-lock.json` remain.

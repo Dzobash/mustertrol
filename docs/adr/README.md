@@ -57,7 +57,7 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0042: Close remaining text-scan skip paths](0042-close-text-scan-skip-paths.md) — ISO citation and small-archive sentence corrected 2026-11-29; decision retained
 - [0043: Refuse a tier-1 pass when the scan copy is unread](0043-scan-copy-canary-and-scanner-stop.md) — Accepted (owner, 2026-11-29); scanner work stops here except high severity or a silent PASS
 - [0044: Update repositories with a reviewed copy plan](0044-reviewed-template-updates.md) — Accepted (owner, 2026-11-29); records `template_commit` and the candidate-commit rule; supersedes only 0028's update-guide deferral
-- [0045: Bump the template version when fixed files change](0045-template-version-scheme.md) — Accepted; bump `template_version` on every fixed-file or selection change; tags mark published releases
+- [0045: Bump the template version when fixed files change](0045-template-version-scheme.md) — Superseded by 0055 for the version format and ordering rules; development-only version lock and history preservation retained
 - [0046: Tailor gitignore and mise.toml](0046-tailored-gitignore-and-mise.md) — Accepted; `.gitignore` and `mise.toml` are tailored from `round-2s-v1`
 - [0047: Keep a missing tool as NOT RUN and explain install routes](0047-missing-dependency-install-help.md) — Accepted; a missing tool stays NOT RUN unless the user accepts an ADR
 - [0048: Recommend MIT and private security reporting for new repositories](0048-new-repository-licence.md) — Accepted; the user still chooses the licence and the contact
@@ -67,3 +67,4 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0052: Exempt exact blobs already published](0052-exempt-exact-published-blobs.md) — Accepted (owner, 2026-12-01); `published_blobs` in project.json
 - [0053: Run the gate and code scanning on GitHub](0053-github-ci-and-native-security.md) — Accepted (owner, 2026-12-01); option A: gate workflow, CodeQL default setup, Dependabot for actions
 - [0054: Freeze the development container runner and keep public audit records](0054-freeze-container-runner-and-keep-audit-records.md) — Accepted (owner, 2026-12-02, full-auto: option b); amends 0026; runner frozen until 0.1.0; `.audit/` reviewed and kept tracked
+- [0055: Version the template with SemVer](0055-semver-template-version.md) — Accepted (owner, 2026-12-02); supersedes 0045; SemVer `0.y.z` / `0.y.z-dev.<n>` starting at `0.1.0-dev.1`, tags `v<0.y.z>`, historical codenames kept in lock history
