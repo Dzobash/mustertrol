@@ -7,8 +7,10 @@ or publishing or redistributing this work.
 
 Use branches such as `feat/short-purpose` or `fix/short-purpose`. Keep one
 coherent change per Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`,
-`chore:`); use a scope when useful. Link stable requirement IDs. Use draft,
-small PRs and squash on merge once a forge exists.
+`chore:`); use a scope when useful. Link stable requirement IDs. Open small
+draft pull requests after the owner authorizes publication. Use a
+Conventional Commit subject in the PR title so GitHub's default merge
+commit subject passes the history check. See [ADR 0053](docs/adr/0053-github-ci-and-native-security.md).
 
 Run `make check` before a commit. Failed or unavailable gates block readiness
 and must be reported; never weaken the gate to make it pass.
@@ -25,7 +27,8 @@ Every AI commit names its model in a Co-Authored-By trailer.
 Before **every** push, get an independent local review on the exact commit.
 Use a new session for one tool or a different allowed provider with several.
 Record executed and unrun checks. Fixes invalidate the previous review SHA.
-Publication requires owner authorization. No remote exists for this build.
+Changes to the public GitHub repository, including pushes and releases,
+require the owner's authorization.
 
 Documentation follows [Diátaxis](docs/explanation/architecture.md). New rules
 have one home; decisions change through superseding ADRs. Improvements learned

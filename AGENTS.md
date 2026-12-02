@@ -22,9 +22,11 @@ and push; never bypass a hook or open its external personal-pattern list.
 
 Rootless Podman only. Every pull, build and run belongs to the one audited
 runner in ADR 0026. Owner decision, 2026-11-09: approval for each pull, each
-build and each run stays required until F1 and F2 are fixed and that commit has
-a clean review; the owner then closes the gate in writing. Name the image and
-purpose in each approval request. Afterwards use only
+build and each run stays required. The gate stays open while
+[G1](docs/reference/known-issues.md#g1-unpinned-images-outside-from-medium-deferred)
+is unresolved. Closing it requires a G1 fix, a clean review of the exact
+commit and the owner's confirmation in writing. Name the image and purpose
+in each approval request. Afterwards use only
 `make container-run RECIPE=<name> AGENT=<model>`.
 Typed docker/podman/buildah, rootful engines, wrapper bypasses and host installs
 are forbidden. A missing capability fails; never weaken a limit or change

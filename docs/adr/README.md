@@ -28,16 +28,16 @@ retained unchanged. ADR 0043 was Proposed until its acceptance on 2026-11-29.
 - [0013: Keep release evidence portable](0013-portable-artifacts.md) — Accepted
 - [0014: Offer visual identity as an optional module](0014-visual-identity.md) — Superseded in stated scope by 0029 (v1 module delivery); other decisions retained
 - [0015: Choose the source and asset licences](0015-licence.md) — Accepted; MIT for this template's code and docs; publication still needs the owner
-- [0016: Choose a mustertrol identity](0016-mustertrol-identity.md) — Proposed
+- [0016: Choose a mustertrol identity](0016-mustertrol-identity.md) — Superseded by 0050
 - [0017: Keep supplied design material out of distribution](0017-implementation-boundary.md) — Accepted
 - [0018: Run Copier in a hardened container](0018-container-bootstrap.md) — Superseded in stated scope by 0028 (creation); 0026 (development runner); other decisions retained
-- [0019: Choose the disclosure route](0019-security-contact.md) — Accepted; GitHub private vulnerability reporting; nothing is published yet
+- [0019: Choose the disclosure route](0019-security-contact.md) — Accepted. Private reporting is enabled on GitHub (verified 2026-12-02).
 - [0020: Keep this build free of infrastructure spend](0020-no-spend-build.md) — Accepted
 - [0021: Apply risk-scaled dependency trust](0021-dependency-trust.md) — Superseded in stated scope by 0027 (consumer scheduled scan only); other decisions retained
 - [0022: Keep rules only in AGENTS.md](0022-instruction-sources.md) — Accepted
-- [0023: Use native forge security](0023-forge-native-security.md) — Superseded in stated scope by 0027 (consumer scheduled scan only); other decisions retained
+- [0023: Use native forge security](0023-forge-native-security.md) — Superseded by 0027 for the consumer scheduled scan. 0053 records the GitHub rollout for mustertrol.
 - [0024: Apply post-review owner decisions](0024-post-review-owner-decisions.md) — Superseded in stated scope by 0029 (template tooling only); other decisions retained
-- [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Proposed
+- [0025: Resolve candidate toolchain findings before adoption](0025-toolchain-maintenance-checkpoint.md) — Historical proposal for the unadopted Copier candidate. See 0028 for creation and 0031 and 0034 for scanner decisions.
 - [0026: Use audited rootless containers](0026-audited-containers.md) — Accepted decision; two source revisions passed live; round-2d reviewed at 4699606 with G1 remaining ([known issue](../reference/known-issues.md)); [approval gate](../../AGENTS.md#container-boundary-round-2c)
 - [0027: Separate four decision kinds](0027-four-decision-kinds.md) — Starter initialization superseded by 0034; other decisions retained
 - [0028: Create repositories from fixed files and an interview](0028-ai-creation-route.md) — Accepted; the update-guide deferral is superseded by 0044

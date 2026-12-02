@@ -343,7 +343,7 @@
       ],
       "level_1": "Keep secrets out of git; inventory secret purpose/owner role and planned lifecycle without values.",
       "later": "2: expiry and rotation runbook for each secret; use OIDC only where installed forge capability is verified. 3: exercise rotation and revocation.",
-      "evidence": "Gitleaks blocks at L1; human lifecycle review; real non-production rotation/OIDC tests before operational use.",
+      "evidence": "Betterleaks secret findings block the level-1 gate. Before operational use, review the lifecycle and run real non-production tests for rotation and any OIDC in use.",
       "starter_status": "available"
     },
     {

@@ -53,22 +53,25 @@ See the [working integer-total example](examples/integer-total/README.md),
 including its program, log contract, tests and tailored decisions.
 It demonstrates the files, not a completed real-user kickoff.
 
-Tested on Linux only. macOS is untested; Windows is unsupported in version 1.
-There is no release. The licence is [MIT](LICENSE). Publication still needs
-the owner's authorization: do not publish or redistribute this checkout until
-the owner allows it. Kickoff trial 1 is recorded in
-[known issues](docs/reference/known-issues.md#kickoff-trial-1-k1k5-fixed); it used
-blank synthetic personal rules. A real-user trial with `make privacy-init`
-and a real update trial remain NOT RUN. Full dependency scans and hosted CI
-remain unverified. Scanner verification covers synthetic scratch fixtures
-only. Betterleaks has an accepted
-[detection limit](docs/reference/known-issues.md); a passing scan is no guarantee.
-The example's exact runtime check also needs the recorded Python version.
+Tested on Linux only. macOS is untested. Windows is unsupported in version 1.
+The [MIT-licensed](LICENSE) source has been public on GitHub since 2026-12-01.
+As of 2026-12-02, there are no tagged releases. New pushes and release
+publication require the owner's authorization.
+
+GitHub Actions runs `make check`. The [passing run on 2026-12-01](https://github.com/Dzobash/mustertrol/actions/runs/46752368724)
+used an empty personal-pattern file. See [ADR 0053](docs/adr/0053-github-ci-and-native-security.md)
+for the hosted controls and the local checks they leave to the owner.
+Kickoff trial 1 used blank synthetic personal rules. The
+[round-2s validation](docs/reference/round-2s-validation.md#remaining-limits-and-not-run)
+records a real-user privacy trial, a real consumer update trial and full
+dependency vulnerability and licence scans as NOT RUN. Betterleaks has a
+[known detection limit](docs/reference/known-issues.md). The example's exact
+runtime check needs the recorded Python version.
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) ·
 [Security](SECURITY.md) · [Decisions](docs/adr/README.md) ·
 [Licence](LICENSE) (MIT)
 
-mustertrol generalises practices developed in apptrol; its owner will supply
-the source link. Development rules and the container runner belong to this
-template's development checkout and are not copied into new repositories.
+mustertrol generalises practices developed in [apptrol](https://github.com/Dzobash/apptrol).
+Development rules and the container runner belong to this template's
+development checkout and are not copied into new repositories.

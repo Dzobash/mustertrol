@@ -20,7 +20,7 @@ software: build/runtime tokens; infrastructure: state/provider/admin; docs: publ
 
 ## How checked
 
-Gitleaks blocks at L1; human lifecycle review; real non-production rotation/OIDC tests before operational use.
+Betterleaks secret findings block the level-1 gate. Before operational use, review the lifecycle and run real non-production tests for rotation and any OIDC in use.
 
 Human evidence is explicit; a document existing does not prove an operational
 control. See [actual check coverage](../docs/reference/checks.md). Inactive higher
