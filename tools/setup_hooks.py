@@ -41,8 +41,28 @@ def shipped(root=ROOT):
     return found
 
 
+def configured_hooks_path(root):
+    """Return the exact effective core.hooksPath value, or None when unset."""
+    result = subprocess.run(
+        ["git", "config", "-z", "--get", "core.hooksPath"],
+        cwd=root, capture_output=True)
+    if result.returncode == 1:
+        return None
+    if result.returncode != 0:
+        raise ValueError("git config failed: "
+                         + result.stderr.decode("utf-8", "replace").strip())
+    if not result.stdout.endswith(b"\0"):
+        raise ValueError("git config returned unexpected output for core.hooksPath")
+    try:
+        return result.stdout[:-1].decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError("core.hooksPath is not valid UTF-8") from error
+
+
 def resolves_to_hooks(root, value):
-    """True when the configured path already names the shipped hooks."""
+    """True when the exact configured path already names the shipped hooks."""
+    if not value:
+        return False
     path = Path(value)
     resolved = path if path.is_absolute() else root / path
     return resolved.resolve() == (root / HOOKS_PATH).resolve()
@@ -50,7 +70,7 @@ def resolves_to_hooks(root, value):
 
 def default_directory(root):
     """The hooks directory Git uses while core.hooksPath is unset."""
-    value = git(root, "rev-parse", "--git-path", "hooks").stdout.strip()
+    value = git(root, "rev-parse", "--git-path", "hooks").stdout.removesuffix("\n")
     path = Path(value)
     return path if path.is_absolute() else root / path
 
@@ -69,12 +89,15 @@ def plan(root=ROOT):
     found = shipped(root)
     if found:
         return found
-    configured = git(root, "config", "--get", "core.hooksPath", allowed=(0, 1))
-    value = configured.stdout.strip()
-    if configured.returncode == 0 and value:
+    value = configured_hooks_path(root)
+    if value is not None:
         if resolves_to_hooks(root, value):
             return "installed"
-        return ["core.hooksPath is set to " + value + "; refusing to replace it"]
+        if value == "":
+            return ["core.hooksPath is set to an empty value; refusing to replace it"]
+        shown = (repr(value) if value.strip() != value or any(ord(c) < 32 for c in value)
+                 else value)
+        return ["core.hooksPath is set to " + shown + "; refusing to replace it"]
     hidden = shadowed_hooks(root)
     if hidden:
         return ["the default hooks directory already holds " + ", ".join(hidden)

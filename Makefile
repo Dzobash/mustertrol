@@ -22,7 +22,7 @@ privacy-init:
 	python3 tools/privacy_init.py
 
 test:
-	python3 -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tests -v
+	python3 tools/dev_check.py --test
 
 example:
 	python3 tools/tool_tree.py --example
