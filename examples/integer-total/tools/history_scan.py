@@ -48,7 +48,7 @@ def push_scopes(root, updates):
 
 
 def scan_history(root=ROOT, *, updates=None):
-    personal_config = load_rules(pattern_path(), root)
+    personal_config = load_rules(pattern_path(root), root)
     checks = [['rev-parse', '--is-shallow-repository']]
     if updates is None:
         checks.insert(0, ['rev-parse', '--verify', 'HEAD'])

@@ -17,8 +17,14 @@ unmodified. Every diff also needs human privacy inspection.
 
 The personal file must stay outside every repository with owner-only permissions.
 Set `PROJECT_PRIVACY_FILE` to its absolute local path. The default is
-`~/.config/<checkout-name>/personal-patterns.txt` in development and copied
-repositories. Set `PROJECT_PRIVACY_FILE` explicitly to reuse the same file
+`~/.config/<project-name>/personal-patterns.txt`. The privacy tools use the
+optional `name` in `project.json` so named projects share the same default
+across worktrees and checkout renames. Mustertrol uses
+`~/.config/mustertrol/personal-patterns.txt`. If `project.json` or its `name`
+key is absent, the tools use the checkout directory name. A default name must
+be a string matching `[A-Za-z0-9][A-Za-z0-9._-]*`. An unsafe name or an
+invalid or unreadable `project.json` blocks default path resolution. For copies
+using the checkout name, set `PROJECT_PRIVACY_FILE` to reuse the same file
 across worktrees or after renaming a checkout. As of round-2t-v28 (2026-12-02),
 set it explicitly to keep using a file configured through
 `MUSTERTROL_PRIVACY_FILE` or stored at the former shared default. Actual

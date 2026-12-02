@@ -272,7 +272,7 @@ def main(*, pre_push=False):
     # Inkscape's software note in a PNG would also trip tier 3.
     # Pre-push already checked the pushed blobs. Its gate still checks the worktree.
     metadata_check(ROOT, files, config, index=not pre_push)
-    scan(ROOT, pattern_path(), files, config)
+    scan(ROOT, pattern_path(ROOT), files, config)
     history()
     subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
     tailored = ROOT / "tools/project_checks.py"

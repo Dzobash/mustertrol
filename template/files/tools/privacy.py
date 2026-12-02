@@ -19,11 +19,23 @@ BLANK_WARNING = ('WARNING: Personal data is not checked: the rules file is blank
                  'Run make privacy-init to add values.')
 
 
-def pattern_path():
+def pattern_path(root):
     configured = os.environ.get("PROJECT_PRIVACY_FILE")
     if configured:
         return Path(configured).expanduser()
-    return Path.home() / ".config" / ROOT.name / "personal-patterns.txt"
+    try:
+        project = json.loads((root / "project.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        project = {}
+    except (OSError, ValueError):
+        raise ValueError("project.json must be a readable UTF-8 JSON object for the default privacy path") from None
+    if not isinstance(project, dict):
+        raise ValueError("project.json must contain a JSON object for the default privacy path")
+    name = project.get("name", root.name)
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        source = "project.json name" if "name" in project else "checkout directory name"
+        raise ValueError(f"{source} must be a string matching [A-Za-z0-9][A-Za-z0-9._-]* for the default privacy path")
+    return Path.home() / ".config" / name / "personal-patterns.txt"
 
 
 def validate_external(path, root):
@@ -206,7 +218,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:]:
             raise ValueError('use make privacy-init for the user-run helper')
-        scan(ROOT, pattern_path(), source_files(ROOT), json.loads((ROOT / "project.json").read_text(encoding='utf-8')))
+        scan(ROOT, pattern_path(ROOT), source_files(ROOT), json.loads((ROOT / "project.json").read_text(encoding='utf-8')))
     except (ValueError, OSError) as error:
         # Do not print exception paths/values from a pattern-file read failure.
         print(str(error) if isinstance(error, ValueError) else "FAIL: privacy file unavailable or unreadable")

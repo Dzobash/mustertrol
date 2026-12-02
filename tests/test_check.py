@@ -1,5 +1,6 @@
 """Exercise the fixed check users receive, with synthetic files only."""
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -82,20 +83,50 @@ else:
                                                 capture_output=True, encoding='utf-8')
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_default_pattern_path_uses_checkout_name_and_honors_override(self):
+    def test_default_pattern_path_uses_a_valid_project_name_or_checkout_name(self):
         for root in (ROOT, FIXED, EXAMPLE):
             spec = importlib.util.spec_from_file_location('checked_privacy', root / 'tools/privacy.py')
             privacy = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(privacy)
-            for name in ('example-one', 'example-two'):
-                with self.subTest(root=root.name, project=name), \
-                        patch.object(privacy, 'ROOT', Path('/tmp') / name), \
-                        patch.dict(os.environ, HOME='/home/you', PROJECT_PRIVACY_FILE='',
-                                   MUSTERTROL_PRIVACY_FILE='/old/location'):
-                    self.assertEqual(privacy.pattern_path(),
-                                     Path('/home/you/.config') / name / 'personal-patterns.txt')
-                    with patch.dict(os.environ, PROJECT_PRIVACY_FILE='~/separate/rules.txt'):
-                        self.assertEqual(privacy.pattern_path(), Path('/home/you/separate/rules.txt'))
+            with tempfile.TemporaryDirectory() as scratch, \
+                    patch.dict(os.environ, HOME='/home/you', PROJECT_PRIVACY_FILE='',
+                               MUSTERTROL_PRIVACY_FILE='/old/location'):
+                for name in ('example-checkout', 'renamed-worktree'):
+                    checkout = Path(scratch) / name
+                    checkout.mkdir()
+                    project = checkout / 'project.json'
+                    with self.subTest(copy=root, checkout=name):
+                        fallback = Path('/home/you/.config') / name / 'personal-patterns.txt'
+                        self.assertEqual(privacy.pattern_path(checkout), fallback)
+                        project.write_text('{}', encoding='utf-8')
+                        self.assertEqual(privacy.pattern_path(checkout), fallback)
+                        project.write_text('{"name": "Example_1.2-project"}', encoding='utf-8')
+                        self.assertEqual(privacy.pattern_path(checkout),
+                                         Path('/home/you/.config/Example_1.2-project/personal-patterns.txt'))
+                        with patch.dict(os.environ, PROJECT_PRIVACY_FILE='~/separate/rules.txt'):
+                            self.assertEqual(privacy.pattern_path(checkout), Path('/home/you/separate/rules.txt'))
+
+    def test_default_pattern_path_refuses_invalid_project_and_checkout_names(self):
+        for root in (ROOT, FIXED, EXAMPLE):
+            spec = importlib.util.spec_from_file_location('checked_privacy', root / 'tools/privacy.py')
+            privacy = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(privacy)
+            with tempfile.TemporaryDirectory() as scratch, patch.dict(os.environ, PROJECT_PRIVACY_FILE=''):
+                checkout = Path(scratch) / '.unsafe-checkout'
+                checkout.mkdir()
+                project = checkout / 'project.json'
+                with self.subTest(copy=root), self.assertRaisesRegex(ValueError, 'checkout directory name'):
+                    privacy.pattern_path(checkout)
+                for name in ('../x', 'one/two', 'one\\two', 42, None, '', '.hidden'):
+                    with self.subTest(copy=root, name=name):
+                        project.write_text(json.dumps({'name': name}), encoding='utf-8')
+                        with self.assertRaisesRegex(ValueError, 'project.json name'):
+                            privacy.pattern_path(checkout)
+                for body in ('[', '[]'):
+                    with self.subTest(copy=root, body=body):
+                        project.write_text(body, encoding='utf-8')
+                        with self.assertRaisesRegex(ValueError, 'project.json.*object'):
+                            privacy.pattern_path(checkout)
 
     def test_metadata_sources_spell_bom_as_an_escape(self):
         paths = [root / 'tools/metadata_images.py' for root in (ROOT, FIXED, EXAMPLE)]

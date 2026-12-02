@@ -47,12 +47,14 @@ class HistoryTests(unittest.TestCase):
 
     def test_both_runs_execute_even_if_first_reports_a_finding(self):
         completed=subprocess.CompletedProcess([], 0, 'false\n', '')
+        root = Path('/synthetic/repo')
         with patch.object(history, 'scan_messages'), patch.object(history, 'load_rules', return_value='rules = []\n'), \
-                patch.object(history, 'pattern_path', return_value=Path('/synthetic/rules')), \
+                patch.object(history, 'pattern_path', return_value=Path('/synthetic/rules')) as resolve_path, \
                 patch.object(history.subprocess, 'run', return_value=completed), \
                 patch.object(history, 'run_scan', side_effect=[ValueError('tier 1 FAIL'), None]) as run:
             with self.assertRaisesRegex(ValueError, 'tier 1 FAIL'):
-                history.scan_history()
+                history.scan_history(root)
+            resolve_path.assert_called_once_with(root)
             self.assertEqual(run.call_count, 2)
             self.assertIsNone(run.call_args_list[0].kwargs['personal_config'])
             self.assertEqual(run.call_args_list[1].kwargs['personal_config'], 'rules = []\n')

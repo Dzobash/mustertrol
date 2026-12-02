@@ -358,11 +358,16 @@ def main():
         print(REFUSALS['terminal'])
         return 1
     try:
+        path = pattern_path(ROOT)
+    except ValueError as error:
+        print(str(error))
+        return 1
+    try:
         print('This helper shows the values you type and the local values it offers.')
         print('Run it once in a private place, not during a screen share or recording,')
         print('and not where other people can see the screen.')
         input('Press Enter to continue, or Ctrl-C to cancel. ')
-        interview(pattern_path(), ROOT)
+        interview(path, ROOT)
     except InitRefusal as error:
         print(str(error))
         return 1
