@@ -34,6 +34,7 @@ EXAMPLE = ROOT / 'examples/integer-total'
 ROOT_ONLY = (
     'container-run',
     'container_runner.py',
+    'dev_check.py',
     'template_samples.py',
     'tool_tree.py',
     'version_lock.py',

@@ -257,20 +257,8 @@ def history():
     print("PASS: Conventional Commit history")
 
 
-def is_template_source(root):
-    """Only the template source keeps the fixed tree; a copy never receives it."""
-    return (root / "template/manifest.json").is_file()
-
-
-def main(*, pre_push=False, development=False):
-    if development and not is_template_source(ROOT):
-        raise ValueError("--development is only for the template source checkout; run make check")
-    files = source_files(ROOT)
-    config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
-    if not development:
-        # A generated repository confirms kickoff answers; the template source
-        # keeps maintenance configuration in project.json instead.
-        validate(config)
+def stages(files, config, *, pre_push=False):
+    """Run the stages the consumer gate and the root-only development gate share."""
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
     if config.get("visibility") not in {"public", "private"}:
@@ -284,28 +272,34 @@ def main(*, pre_push=False, development=False):
     metadata_check(ROOT, files, config, index=not pre_push)
     scan(ROOT, pattern_path(ROOT), files, config)
     history()
+
+
+def main(*, pre_push=False):
+    """The consumer gate: confirmed kickoff answers, then the fixed checks.
+
+    No development mode lives here. The template source runs the root-only
+    tools/dev_check.py instead, so a copy that happens to hold a fixed-tree file
+    such as template/manifest.json can never select other stages.
+    """
+    files = source_files(ROOT)
+    config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
+    # A generated repository confirms its kickoff answers in project.json.
+    validate(config)
+    stages(files, config, pre_push=pre_push)
     subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
-    if development:
-        # The template source keeps its own content checks outside the shipped
-        # tree: assembled samples and the regression suite, both root-only.
-        subprocess.run([sys.executable, "tools/template_samples.py"], cwd=ROOT, check=True)
-        subprocess.run([sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
-                        "-m", "unittest", "discover", "-s", "tests", "-v"], cwd=ROOT, check=True)
-    else:
-        tailored = ROOT / "tools/project_checks.py"
-        if not tailored.is_file():
-            raise ValueError("language/content checks NOT RUN: tools/project_checks.py is missing")
-        subprocess.run([sys.executable, str(tailored)], cwd=ROOT, check=True)
+    tailored = ROOT / "tools/project_checks.py"
+    if not tailored.is_file():
+        raise ValueError("language/content checks NOT RUN: tools/project_checks.py is missing")
+    subprocess.run([sys.executable, str(tailored)], cwd=ROOT, check=True)
     print("PASS: make check at maturity 1; levels 2/3 inactive")
 
 
 if __name__ == "__main__":
     try:
         args = sys.argv[1:]
-        if (any(arg not in ("--pre-push", "--development") for arg in args)
-                or len(set(args)) != len(args)):
-            raise ValueError("usage: check.py [--pre-push] [--development]")
-        main(pre_push="--pre-push" in args, development="--development" in args)
+        if any(arg != "--pre-push" for arg in args) or len(set(args)) != len(args):
+            raise ValueError("usage: check.py [--pre-push]")
+        main(pre_push="--pre-push" in args)
     except (ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}")
         sys.exit(1)

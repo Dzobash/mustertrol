@@ -12,6 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import dev_check
 import tool_tree
 
 TOOLS = ROOT / 'tools'
@@ -160,6 +161,22 @@ class ToolParityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'symlinked destination'):
                 tool_tree.sync_example(example, ROOT / 'template')
             self.assertEqual(marker.read_bytes(), b'# outside checks that must keep its bytes\n')
+
+    def test_the_development_gate_is_root_only_and_listed(self):
+        makefile = (ROOT / 'Makefile').read_text(encoding='utf-8')
+        self.assertIn('python3 tools/dev_check.py', makefile)
+        self.assertNotIn('--development', makefile)
+        self.assertIn('python3 tools/tool_tree.py --root', makefile)
+        self.assertIn('python3 tools/tool_tree.py --example', makefile)
+        self.assertIn('dev_check.py', tool_tree.ROOT_ONLY)
+        self.assertFalse((ROOT / 'template/files/tools/dev_check.py').exists())
+
+    def test_development_gate_needs_the_template_source(self):
+        self.assertTrue(dev_check.is_template_source(ROOT))
+        with tempfile.TemporaryDirectory() as scratch:
+            with mock.patch.object(dev_check, 'ROOT', Path(scratch)):
+                with self.assertRaisesRegex(ValueError, 'only for the template source'):
+                    dev_check.main()
 
 
 if __name__ == '__main__':

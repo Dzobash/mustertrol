@@ -10,9 +10,10 @@ export FILE
 
 .PHONY: strip-metadata history-scan scanner check privacy-init test container-run example sync-tools
 # template/files/tools/ is canonical. tools/ holds generated copies for this
-# development gate plus the root-only files listed in tools/tool_tree.py.
+# development gate plus the root-only files listed in tools/tool_tree.py. The
+# gate is root-only; the shipped check.py stays consumer-only.
 check:
-	python3 tools/check.py --development
+	python3 tools/dev_check.py
 
 privacy-init:
 	python3 tools/privacy_init.py
