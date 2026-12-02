@@ -19,6 +19,7 @@ Work only on a named task branch, never main. Every new AI commit names its
 model in a Co-Authored-By trailer. Check the diff for private data before each
 commit and push; never bypass a hook or open its external personal-pattern list.
 
+<a id="container-boundary-round-2c"></a>
 ## Containers
 
 The development container runner is frozen ([ADR 0054](docs/adr/0054-freeze-container-runner-and-keep-audit-records.md));

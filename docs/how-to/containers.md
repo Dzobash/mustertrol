@@ -14,9 +14,11 @@ Rules and open approval gate (moved from `AGENTS.md` per ADR 0054):
   runner in [ADR 0026](../adr/0026-audited-containers.md).
 - **Approval gate (open):** explicit owner approval for each pull, each build
   and each run stays required while the runner is frozen and
-  [G1](../reference/known-issues.md) remains unfixed. Name the image and
-  purpose in each approval request. Only the owner closes this gate in writing
-  after the required fixes and a clean exact-commit review.
+  [G1](../reference/known-issues.md#g1-unpinned-images-outside-from-medium-deferred)
+  is unresolved (F1 and F2 were committed with F1–F8 in round 2d, leaving G1
+  open). Name the image and purpose in each approval request. Closing the gate
+  requires fixing G1 alongside the earlier F1 and F2 fixes, a clean review of
+  the exact commit and the owner's confirmation in writing.
 - After approval (or if the gate is ever closed), use only
   `make container-run RECIPE=<name> AGENT=<model>`.
 - Typed `docker`/`podman`/`buildah`, rootful engines, wrapper bypasses and host
