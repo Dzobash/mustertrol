@@ -30,20 +30,27 @@ recorded in GitHub issue #11).
 ### Repository settings (owner applies)
 
 1. **Squash merging only.** `allow_squash_merge` on; `allow_merge_commit` and
-   `allow_rebase_merge` off. The squash commit title defaults to the pull
-   request title (`squash_merge_commit_title: PR_TITLE`) and the message body
-   to the branch commit messages
-   (`squash_merge_commit_message: COMMIT_MESSAGES`).
+   `allow_rebase_merge` off. Repository settings set GitHub's squash dialog
+   **defaults** to the pull request title
+   (`squash_merge_commit_title: PR_TITLE`) and the branch commit messages
+   (`squash_merge_commit_message: COMMIT_MESSAGES`). Because GitHub still lets
+   the merger edit the generated squash subject and body before confirming,
+   the merger must keep the pull request title as the commit subject and the
+   branch commit messages as the body.
 2. **A pull request is required** before merging, with 0 required approvals
    while there is one maintainer (the owner). A second maintainer raises the
    count; record that change as a dated note here.
-3. **Required, strict checks.** The `check` workflow's run and the `pr-title`
-   workflow's run (`pr-title / check`) are required, and the branch must be
-   up to date before merging. The scope-guard check joins the required list
-   when it lands.
-4. **Admins, force-pushes, branch deletion.** Administrators are included;
-   force pushes to and deletion of `main` stay blocked; merged head branches
-   are deleted automatically (`delete_branch_on_merge`).
+3. **Required, strict checks.** Two distinct status-check contexts from the
+   GitHub Actions app are required, and the branch must be up to date before
+   merging:
+   - `check` (from `.github/workflows/check.yml`, job `check`)
+   - `pr-title` (from `.github/workflows/pr-title.yml`, explicit job
+     `name: pr-title`)
+   The scope-guard check joins the required list when it lands.
+4. **Admins, force-pushes, branch deletion.** Administrators are included
+   (no bypass actors); non-fast-forward updates (force pushes) to and deletion
+   of `main` stay blocked; merged head branches are deleted automatically
+   (`delete_branch_on_merge`).
 5. **Wiki and Projects stay disabled.** Their use, if the owner ever enables
    them, is recorded here as a dated note.
 
@@ -52,9 +59,14 @@ recorded in GitHub issue #11).
 `.github/workflows/pr-title.yml` runs on `pull_request` types `opened`,
 `edited`, `synchronize` and `reopened`, in its own concurrency group
 (`pr-title-<ref>`, cancelling older runs) and with `permissions:
-contents: read`. The event's title, head and base reach the step through
-`env`, never a shell; `tools/pr_title_check.py` fails unless the title is a
-Conventional Commit subject and equals the subject of one commit on the
+contents: read`. Its job sets explicit `name: pr-title` so its required
+status-check context (`pr-title`) never collides with `check.yml`'s `check`
+context. The event's title, head and base reach the step through `env`, never
+a shell; `tools/pr_title_check.py` reads branch commit subjects with
+NUL-delimited Git output (`git log -z --format=%s`), rejects any C0/C1
+control character, DEL or Unicode line/paragraph separator (such as U+2028,
+U+2029, U+0085, tab or CR) in the title, and fails unless the title is a
+Conventional Commit subject equal to the exact subject of one commit on the
 branch (`base..head`). The check is CI-only: the forge event context does not
 exist locally, so CORE-001's single gate is unchanged and the inventory in
 [checks.md](../reference/checks.md) gains no local stage.
@@ -65,31 +77,69 @@ ADR 0053, full history, `persist-credentials: false`.
 ### Owner verification
 
 The owner applies the settings above (classic branch protection or a
-ruleset) and appends the outputs of these reads as a dated note here:
+ruleset), runs these API reads, and appends the verified values as a dated
+note here:
 
     gh api repos/Dzobash/mustertrol --jq '{allow_squash_merge, squash_merge_commit_title, squash_merge_commit_message, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge, has_wiki, has_projects}'
     gh api repos/Dzobash/mustertrol/branches/main/protection
+    gh api repos/Dzobash/mustertrol/rules/branches/main
     gh api repos/Dzobash/mustertrol/rulesets
+    gh api repos/Dzobash/mustertrol/rulesets/<id>
 
-### Local hooks and the two contributing rules
+Run `gh api repos/Dzobash/mustertrol/rulesets/<id>` for each applicable
+ruleset returned by the list read (the list endpoint omits the full `rules`
+and `bypass_actors` arrays; `rules/branches/main` shows the effective rules
+applied to `main`). In the dated verification note, record every one of:
+
+- repository merge and feature flags (`allow_squash_merge`,
+  `squash_merge_commit_title`, `squash_merge_commit_message`,
+  `allow_merge_commit`, `allow_rebase_merge`, `delete_branch_on_merge`,
+  `has_wiki`, `has_projects`);
+- required status-check contexts (`check` and `pr-title`, plus their GitHub
+  Actions app source) and strictness (up-to-date branch required);
+- pull request requirement and required approving review count (`0` while
+  there is one maintainer);
+- bypass actors (from each ruleset detail read, or `enforce_admins` under
+  classic branch protection);
+- non-fast-forward (force-push) block on `main`;
+- branch deletion block on `main`.
+
+### Local hooks and the contributing rules
 
 `make setup` runs the root-only `tools/setup_hooks.py`: it installs the
 shipped hooks (`.githooks/commit-msg`, `pre-commit`, `pre-push`) through
-`git config --local core.hooksPath .githooks` and refuses to replace a
-different existing configuration — a `core.hooksPath` set in any scope, or
-real hooks in the default hooks directory. The root `pre-push` runs the
-push-time scan plus `make check`, because the consumer
-`tools/check.py --pre-push` refuses this checkout's maintenance
-`project.json` by design; `commit-msg` matches the template's shipped hook
-byte for byte. Both gate hooks first drop git's hook-plumbing variables
-(`GIT_DIR`, `GIT_INDEX_FILE`, the author and committer overrides, the push
-quarantine): the development gate spawns its own Git queries and test
-fixtures, which must discover the repository exactly as a manual
-`make check` does — the consumer template needs no scrub because its gate
-never runs the regression suite.
+`git config --local core.hooksPath .githooks`. It reads effective
+`core.hooksPath` losslessly (`git config -z --get core.hooksPath`),
+distinguishes an explicit empty value from an absent key, compares the exact
+path without stripping whitespace, and refuses to replace any different
+existing configuration — including a global/local `core.hooksPath`, an empty
+value, a mismatched path with trailing spaces, or real hooks in the default
+hooks directory. The root `pre-push` runs the push-time scan plus
+`make check`, because the consumer `tools/check.py --pre-push` refuses this
+checkout's maintenance `project.json` by design; `commit-msg` matches the
+template's shipped hook byte for byte.
 
-CONTRIBUTING states two rules:
+Both gate hooks clear Git's full repository-local variable set
+(`git rev-parse --local-env-vars`, including `GIT_COMMON_DIR`, `GIT_DIR` and
+`GIT_WORK_TREE`) plus routing and hook overrides (`GIT_NAMESPACE`,
+`GIT_INTERNAL_SUPER_PREFIX`, quarantine, author/committer/editor/pager), with
+one deliberate exception in `pre-commit`: `pre-commit` preserves
+`GIT_INDEX_FILE` so `tools/strip_metadata.py` checks Git's temporary
+candidate index (for example during `git commit --only`). `tools/dev_check.py`
+preserves `GIT_INDEX_FILE` for the checkout's own staged metadata check and
+then clears the full repository-local variable set — including
+`GIT_INDEX_FILE` and `GIT_COMMON_DIR` — before launching
+`tools/template_samples.py` and the `unittest` suite (`make test` runs
+through `tools/dev_check.py --test`), so fixture repositories never resolve
+to an enclosing checkout or linked worktree regardless of how the suite
+starts. The consumer template needs no fixture scrub because its gate never
+runs the regression suite.
 
+CONTRIBUTING states the merge and recovery rules:
+
+- Keep the squash dialog's defaults unedited at merge time: the pull request
+  title stays as the squash commit subject and the branch commit messages
+  stay as the body.
 - Never use the forge's "Update branch". Update locally instead — rebase the
   task branch, or `git merge --no-commit origin/main` and a Conventional
   commit — and give the new head a short focused review before pushing.
@@ -118,13 +168,31 @@ CONTRIBUTING states two rules:
 
 ## Consequences
 
-Every merge produces one commit whose subject a branch commit already had
-and whose body preserves the branch's own messages and trailers. Editing a
-title reruns the check (`edited`), so a merged title always passed against
-the branch it merged. Fork pull requests get the title check without secrets;
-CodeQL still analyses their code on `main` after merge (ADR 0053). Dependabot
-pull requests pass only while their title equals their bump commit's subject.
-The pre-push hook runs the full development gate, so pushes take the gate's
-time; the owner applies the settings and owns the verification record. A
-superseded note stays on ADR 0053 for every future reader of its merge and
-protection sections.
+Editing a pull request title reruns the `pr-title` check (`edited`), so the
+title is validated against the branch's commits before merge. With the
+squash dialog defaults kept unedited, each merge produces one commit whose
+subject a branch commit already had and whose body preserves the branch's own
+messages and trailers. Fork pull requests get the title check without
+secrets; CodeQL still analyses their code on `main` after merge (ADR 0053).
+Dependabot pull requests pass only while their title equals their bump
+commit's subject. The pre-push hook runs the full development gate, so pushes
+take the gate's time; the owner applies the settings and owns the
+verification record. A superseded note stays on ADR 0053 for every future
+reader of its merge and protection sections.
+
+### Residual risks
+
+- **Candidate-code execution on `pull_request`:** `.github/workflows/pr-title.yml`
+  runs on `pull_request`, so GitHub executes the workflow definition and
+  `tools/pr_title_check.py` from the merge candidate. A pull request that
+  edits the workflow or checker could weaken or bypass the check within the
+  same PR; preventing that relies on the owner's exact-SHA review before
+  merging (while branch protection still requires the `pr-title` check
+  context to pass).
+- **Editable squash merge fields:** `squash_merge_commit_title` and
+  `squash_merge_commit_message` only set defaults in GitHub's merge dialog;
+  GitHub still permits the merger to edit both fields before confirming.
+  Keeping the PR title as the commit subject and the branch commit messages
+  as the body therefore depends on the merger leaving the defaults intact
+  (the post-merge `check` run on `main` still catches non-Conventional
+  subjects, with ADR 0053's rename-and-force-push recovery as fallback).

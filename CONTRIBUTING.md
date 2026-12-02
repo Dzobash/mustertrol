@@ -12,9 +12,12 @@ draft pull requests after the owner authorizes publication.
 
 Squash merges are the only merge method and a pull request is required:
 give the pull request a Conventional Commit subject as its title, equal to
-the subject of one commit on the branch. The squash keeps that title as the
-commit subject and the branch commit messages as the body, and the
-`pr-title` workflow enforces both
+the subject of one commit on the branch; the `pr-title` workflow checks
+that title against the branch commits. Repository settings default the
+squash commit subject to the pull request title and its body to the branch
+commit messages, but GitHub still lets the merger edit both fields at merge
+time — keep the pull request title as the commit subject and the branch
+commit messages as the body
 ([ADR 0056](docs/adr/0056-squash-only-prs-with-title-check.md)). Never use
 the forge's "Update branch": update locally (rebase the task branch, or
 `git merge --no-commit origin/main` and a Conventional commit) and give the

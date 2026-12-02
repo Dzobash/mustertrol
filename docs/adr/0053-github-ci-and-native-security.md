@@ -81,8 +81,9 @@ Note (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)):
 "Merge commits on `main` must keep Conventional subjects ... or
 rebase-merge" above is superseded in stated scope: merging is squash-only,
 the pull request title (a Conventional subject equal to one branch commit's
-subject) becomes the commit subject, and the branch commit messages the
-body. Dependabot keeps the `ci` prefix.
+subject) is the default squash commit subject, and the branch commit messages
+are the default body (kept unedited by the merger). Dependabot keeps the `ci`
+prefix.
 
 A pull request run checks GitHub's merge candidate, so the gate judges the tree
 that merging would produce even when `main` has moved. Only the synthetic merge
@@ -204,8 +205,9 @@ Rollout, with the owner's authorization:
 - Note (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)): the
   default-merge subject handling in the previous bullet is superseded in
   stated scope by squash-only merging with the pull request title as the
-  commit subject; its rename-and-force-push precedent stays the recorded
-  recovery route for a bad subject already on `main`.
+  default commit subject and branch commit messages as the default body (kept
+  unedited by the merger); its rename-and-force-push precedent stays the
+  recorded recovery route for a bad subject already on `main`.
 - Merged head branches are deleted automatically.
 
 Follow-ups from the final review of `01fa327`:
