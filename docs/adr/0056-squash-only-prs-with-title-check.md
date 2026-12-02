@@ -108,16 +108,28 @@ applied to `main`). In the dated verification note, record every one of:
 
 `make setup` runs the root-only `tools/setup_hooks.py`: it installs the
 shipped hooks (`.githooks/commit-msg`, `pre-commit`, `pre-push`) through
-`git config --local core.hooksPath .githooks`. It reads effective
-`core.hooksPath` losslessly (`git config -z --get core.hooksPath`),
-distinguishes an explicit empty value from an absent key, compares the exact
-path without stripping whitespace, and refuses to replace any different
-existing configuration — including a global/local `core.hooksPath`, an empty
-value, a mismatched path with trailing spaces, or real hooks in the default
-hooks directory. The root `pre-push` runs the push-time scan plus
-`make check`, because the consumer `tools/check.py --pre-push` refuses this
-checkout's maintenance `project.json` by design; `commit-msg` matches the
-template's shipped hook byte for byte.
+`git config --local core.hooksPath .githooks`. Before querying, writing or
+verifying configuration, it clears inherited repository-routing variables
+(`git rev-parse --local-env-vars`, including `GIT_DIR` and `GIT_COMMON_DIR`)
+and config overrides that either apply only to `git config` (`GIT_CONFIG`) or
+inject transient command-scoped values (`GIT_CONFIG_PARAMETERS`,
+`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_*`, `GIT_CONFIG_VALUE_*`), so its config
+query, write and hook-path verification all run under the same environment Git
+itself will use. It reads effective `core.hooksPath` losslessly
+(`git config -z --get core.hooksPath`) for refusal diagnostics, distinguishes
+an explicit empty value from an absent key, and reports success — both when
+already installed and after installing — only after verifying via
+`git rev-parse --git-path hooks/<name>` for every shipped hook that the path
+Git actually resolves exists through the OS filesystem without collapsing
+missing parent components (for example refusing `missing/../.githooks`) and
+refers to the exact same regular, executable file as `.githooks/<name>`. It
+refuses to replace any different existing configuration — including a
+global/local `core.hooksPath`, an empty value, a path with missing parent
+components or trailing spaces, or real hooks in the default hooks directory.
+The root `pre-push` runs the push-time scan plus `make check`, because the
+consumer `tools/check.py --pre-push` refuses this checkout's maintenance
+`project.json` by design; `commit-msg` matches the template's shipped hook
+byte for byte.
 
 Both gate hooks clear Git's full repository-local variable set
 (`git rev-parse --local-env-vars`, including `GIT_COMMON_DIR`, `GIT_DIR` and
@@ -128,12 +140,18 @@ one deliberate exception in `pre-commit`: `pre-commit` preserves
 candidate index (for example during `git commit --only`). `tools/dev_check.py`
 preserves `GIT_INDEX_FILE` for the checkout's own staged metadata check and
 then clears the full repository-local variable set — including
-`GIT_INDEX_FILE` and `GIT_COMMON_DIR` — before launching
-`tools/template_samples.py` and the `unittest` suite (`make test` runs
-through `tools/dev_check.py --test`), so fixture repositories never resolve
-to an enclosing checkout or linked worktree regardless of how the suite
-starts. The consumer template needs no fixture scrub because its gate never
-runs the regression suite.
+`GIT_INDEX_FILE` and `GIT_COMMON_DIR` — and isolates global/system Git config
+before launching `tools/template_samples.py` and the `unittest` suite
+(`make test` runs through `tools/dev_check.py --test`). At the test fixture
+boundary, every Git-invoking test module imports `tests/git_isolation.py`,
+scrubs `os.environ` at module import (`isolate_process_git_env()`), and builds
+custom fixture environments through `fixture_env()` (delegating to
+`dev_check.fixture_env()`), enforced by a guard test across `tests/*.py`. As a
+result, fixture repositories stay isolated from any enclosing checkout or
+linked worktree regardless of whether the suite starts via `make check`,
+`make test`, or plain `python3 -m unittest` (top-level `discover -s tests`,
+dotted module target, or file path). The consumer template needs no fixture
+scrub because its gate never runs the regression suite.
 
 CONTRIBUTING states the merge and recovery rules:
 

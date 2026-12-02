@@ -10,6 +10,11 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = ROOT / 'template/files'
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(FIXED / 'tools'))
 spec = importlib.util.spec_from_file_location('consumer_check', FIXED / 'tools/check.py')
 consumer = importlib.util.module_from_spec(spec)
@@ -40,9 +45,8 @@ class IgnoreRuleTests(unittest.TestCase):
         self.excludes = Path(home.name) / 'excludes'
         self.excludes.write_bytes(b'')
         self.git = ['git', '-c', 'core.excludesFile=' + str(self.excludes)]
-        isolated = patch.dict(os.environ, HOME=home.name, XDG_CONFIG_HOME=home.name,
-                              GIT_CONFIG_GLOBAL=os.devnull,
-                              GIT_CONFIG_SYSTEM=os.devnull)
+        isolated = patch.dict(os.environ, git_isolation.fixture_env(
+            HOME=home.name, XDG_CONFIG_HOME=home.name), clear=True)
         isolated.start()
         self.addCleanup(isolated.stop)
 

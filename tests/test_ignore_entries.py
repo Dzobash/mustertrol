@@ -9,6 +9,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import scanner
 from files import source_files
@@ -40,8 +45,8 @@ class IgnoreEntryTests(unittest.TestCase):
         self.space = tempfile.TemporaryDirectory()
         self.addCleanup(self.space.cleanup)
         self.root = Path(self.space.name)
-        env = patch.dict(os.environ, PROJECT_PRIVACY_FILE=str(self.root/'synthetic.toml'),
-                         GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        env = patch.dict(os.environ, git_isolation.fixture_env(
+            PROJECT_PRIVACY_FILE=str(self.root/'synthetic.toml')), clear=True)
         env.start(); self.addCleanup(env.stop)
 
     def test_personal_entries_fail_both_modes_with_file_and_physical_line_only(self):

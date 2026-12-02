@@ -1,8 +1,15 @@
 """Real disposable Git repositories with synthetic identities and an empty home."""
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 
 
 class HistoryRepository:
@@ -14,11 +21,12 @@ class HistoryRepository:
         self.home = self.base/'home'; self.home.mkdir()
         self.patterns = self.base/'synthetic.toml'
         self.patterns.write_text('rules = []\n', encoding='utf-8'); self.patterns.chmod(0o600)
-        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home),
-                        PROJECT_PRIVACY_FILE=str(self.patterns), GIT_CONFIG_GLOBAL=os.devnull,
-                        GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Example Agent',
-                        GIT_COMMITTER_NAME='Example Agent', GIT_AUTHOR_EMAIL='person@example.com',
-                        GIT_COMMITTER_EMAIL='person@example.com', GIT_CONFIG_COUNT='0')
+        self.env = git_isolation.fixture_env(
+            HOME=str(self.home), XDG_CONFIG_HOME=str(self.home),
+            PROJECT_PRIVACY_FILE=str(self.patterns),
+            GIT_AUTHOR_NAME='Example Agent', GIT_COMMITTER_NAME='Example Agent',
+            GIT_AUTHOR_EMAIL='person@example.com', GIT_COMMITTER_EMAIL='person@example.com',
+            GIT_CONFIG_COUNT='0')
         self.git('init', '-b', 'sample-task')
         self.commit('base\n')
 

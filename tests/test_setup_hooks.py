@@ -1,4 +1,5 @@
 """make setup installs the shipped hooks and refuses to shadow any other."""
+import ast
 import os
 import shutil
 import subprocess
@@ -11,19 +12,16 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
+import git_isolation
+git_isolation.isolate_process_git_env()
 import dev_check
 import setup_hooks
 from test_metadata_documents import synthetic_png
 
 
 def _clean_git_env(base=None):
-    """Fallback isolation for tests even before dev_check.fixture_env exists."""
-    if hasattr(dev_check, 'fixture_env'):
-        return dev_check.fixture_env(base)
-    env = dict(os.environ if base is None else base)
-    env['GIT_CONFIG_GLOBAL'] = os.devnull
-    env['GIT_CONFIG_NOSYSTEM'] = '1'
-    return env
+    """Git-isolated fixture environment via the shared test helper."""
+    return git_isolation.fixture_env(base)
 
 
 def _snapshot_git_state(git_dir):
@@ -41,6 +39,18 @@ def _snapshot_git_state(git_dir):
             if path.is_file() and (folder == 'refs' or path.name in ('HEAD', 'config')):
                 files[path.relative_to(git_dir).as_posix()] = path.read_bytes()
     return files
+
+
+def _snapshot_git_objects(git_dir):
+    """Capture the exact set of object files and sizes under .git/objects."""
+    objects_dir = git_dir / 'objects'
+    if not objects_dir.is_dir():
+        return {}
+    return {
+        path.relative_to(objects_dir).as_posix(): path.stat().st_size
+        for path in sorted(objects_dir.rglob('*'))
+        if path.is_file()
+    }
 
 
 class Repository(unittest.TestCase):
@@ -99,6 +109,58 @@ class InstallTests(Repository):
     def test_the_repository_hooks_are_shipped(self):
         self.assertEqual(setup_hooks.shipped(ROOT), [])
 
+    def test_git_config_env_mismatch_does_not_report_false_success(self):
+        fake = self.root / 'fake-config'
+        fake.write_text('[core]\n\thooksPath = .githooks\n', encoding='utf-8')
+        with mock.patch.dict(os.environ, {'GIT_CONFIG': str(fake)}):
+            self.assertEqual(setup_hooks.plan(self.root), 'install')
+            self.assertEqual(setup_hooks.main(self.root), 0)
+        self.assertEqual(self.local_hooks_path(), '.githooks')
+
+    def test_transient_git_config_overrides_do_not_report_false_success(self):
+        with tempfile.TemporaryDirectory() as other_dir:
+            other = Path(other_dir)
+            subprocess.run(['git', 'init', '-b', 'main', '.'], cwd=other,
+                           check=True, capture_output=True)
+            subprocess.run(['git', 'config', '--local', 'core.hooksPath', '.githooks'],
+                           cwd=other, check=True, capture_output=True)
+            overrides = [
+                {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.hooksPath',
+                 'GIT_CONFIG_VALUE_0': '.githooks'},
+                {'GIT_CONFIG_PARAMETERS': "'core.hooksPath'='.githooks'"},
+                {'GIT_DIR': str(other / '.git')},
+                {'GIT_COMMON_DIR': str(other / '.git')},
+            ]
+            for extra in overrides:
+                with self.subTest(extra=extra), mock.patch.dict(os.environ, extra):
+                    self.assertEqual(setup_hooks.plan(self.root), 'install')
+
+    def test_setup_enforces_commit_msg_hook_end_to_end(self):
+        shutil.copy2(ROOT / '.githooks/commit-msg', self.root / '.githooks/commit-msg')
+        (self.root / '.githooks/commit-msg').chmod(0o755)
+        tools_dir = self.root / 'tools'
+        tools_dir.mkdir()
+        shutil.copy2(ROOT / 'tools/commitlint.py', tools_dir / 'commitlint.py')
+        self.git('config', '--local', 'user.name', 'Example Agent')
+        self.git('config', '--local', 'user.email', 'person@example.com')
+
+        # Even when GIT_CONFIG points to a fake file claiming .githooks is set,
+        # setup must install into local config so normal git commits run hooks.
+        fake = self.root / 'fake-config'
+        fake.write_text('[core]\n\thooksPath = .githooks\n', encoding='utf-8')
+        with mock.patch.dict(os.environ, {'GIT_CONFIG': str(fake)}):
+            self.assertEqual(setup_hooks.main(self.root), 0)
+
+        rejected = subprocess.run(
+            ['git', 'commit', '--allow-empty', '-m', 'not a conventional commit'],
+            cwd=self.root, capture_output=True, text=True, encoding='utf-8')
+        self.assertNotEqual(rejected.returncode, 0,
+                            'non-Conventional commit must be rejected after setup')
+        accepted = subprocess.run(
+            ['git', 'commit', '--allow-empty', '-m', 'feat: valid subject'],
+            cwd=self.root, capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
+
 
 class RefusalTests(Repository):
     def test_a_different_hooks_path_is_refused_before_replacing(self):
@@ -107,6 +169,25 @@ class RefusalTests(Repository):
             setup_hooks.plan(self.root),
             ['core.hooksPath is set to .husky; refusing to replace it'])
         self.assertEqual(setup_hooks.main(self.root), 1)
+        self.assertEqual(self.local_hooks_path(), '.husky')
+
+    def test_missing_parent_component_hooks_path_is_refused(self):
+        self.git('config', '--local', 'core.hooksPath', 'missing/../.githooks')
+        self.assertEqual(
+            setup_hooks.plan(self.root),
+            ['core.hooksPath is set to missing/../.githooks; refusing to replace it'])
+        self.assertEqual(setup_hooks.main(self.root), 1)
+        self.assertEqual(self.local_hooks_path(), 'missing/../.githooks')
+
+    def test_git_config_env_does_not_mask_existing_different_hooks_path(self):
+        self.git('config', '--local', 'core.hooksPath', '.husky')
+        fake = self.root / 'fake-config'
+        fake.write_text('[core]\n\thooksPath = .githooks\n', encoding='utf-8')
+        with mock.patch.dict(os.environ, {'GIT_CONFIG': str(fake)}):
+            self.assertEqual(
+                setup_hooks.plan(self.root),
+                ['core.hooksPath is set to .husky; refusing to replace it'])
+            self.assertEqual(setup_hooks.main(self.root), 1)
         self.assertEqual(self.local_hooks_path(), '.husky')
 
     def test_a_trailing_space_hooks_path_is_refused(self):
@@ -391,6 +472,242 @@ class HookEnvironmentTests(unittest.TestCase):
             self.assertNotEqual(only_dirty.returncode, 0,
                                 'commit --only photo.png must fail on dirty candidate index')
             self.assertIn('FAIL metadata: photo.png:', only_dirty.stdout + only_dirty.stderr)
+
+    def test_plain_unittest_with_git_common_dir_leaves_enclosing_repo_unchanged(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            enclosing = base / 'enclosing'
+            enclosing.mkdir()
+            clean_env = {
+                'PATH': os.environ.get('PATH', ''),
+                'HOME': str(base),
+                'GIT_CONFIG_GLOBAL': os.devnull,
+                'GIT_CONFIG_NOSYSTEM': '1',
+            }
+            self._run_git(enclosing, 'init', '-b', 'main', env=clean_env)
+            self._run_git(enclosing, 'config', '--local', 'user.name', 'Example Agent',
+                          env=clean_env)
+            self._run_git(enclosing, 'config', '--local', 'user.email', 'person@example.com',
+                          env=clean_env)
+            (enclosing / 'README.md').write_text('# Enclosing\n', encoding='utf-8')
+            self._run_git(enclosing, 'add', 'README.md', env=clean_env)
+            self._run_git(enclosing, 'commit', '-m', 'feat: initial commit', env=clean_env)
+
+            wt = base / 'worktree'
+            self._run_git(enclosing, 'worktree', 'add', '-b', 'task-branch', str(wt),
+                          env=clean_env)
+
+            before_state = _snapshot_git_state(enclosing / '.git')
+            before_objects = _snapshot_git_objects(enclosing / '.git')
+            before_counts = self._run_git(
+                enclosing, 'count-objects', '-v', env=clean_env).stdout
+
+            fake_cfg = base / 'fake-config'
+            fake_cfg.write_text('[core]\n\thooksPath = .githooks\n', encoding='utf-8')
+            hostile = dict(
+                clean_env,
+                GIT_COMMON_DIR=str(enclosing / '.git'),
+                GIT_DIR=str(enclosing / '.git/worktrees/worktree'),
+                GIT_WORK_TREE=str(wt),
+                GIT_INDEX_FILE=str(enclosing / '.git/worktrees/worktree/index'),
+                GIT_OBJECT_DIRECTORY=str(enclosing / '.git/objects'),
+                GIT_ALTERNATE_OBJECT_DIRECTORIES=str(enclosing / '.git/objects'),
+                GIT_CONFIG=str(fake_cfg),
+                GIT_CONFIG_PARAMETERS="'user.name'='Leak'",
+                GIT_CONFIG_COUNT='1',
+                GIT_CONFIG_KEY_0='core.bare',
+                GIT_CONFIG_VALUE_0='true',
+                GIT_PREFIX='sub/',
+                GIT_NAMESPACE='leak',
+                GIT_SHALLOW_FILE=str(base / 'shallow'),
+                GIT_GRAFT_FILE=str(base / 'graft'),
+                GIT_REPLACE_REF_BASE='refs/leak/',
+                GIT_INTERNAL_SUPER_PREFIX='leak/',
+            )
+
+            common_only = dict(
+                clean_env,
+                GIT_COMMON_DIR=str(enclosing / '.git'),
+            )
+
+            # Plain `python3 -m unittest` (NOT dev_check.py --test): both dotted
+            # targets and top-level `discover -s tests` (where tests/__init__.py
+            # does not run) must keep the enclosing repo's config, refs and
+            # objects untouched under both GIT_COMMON_DIR alone and the full
+            # hostile variable set.
+            commands = [
+                [sys.executable, '-m', 'unittest',
+                 'tests.test_history_scan.HistoryTests.'
+                 'test_blank_rules_warn_every_history_run_and_missing_rules_stop_before_scanner',
+                 'tests.test_tool_parity.ToolParityTests.'
+                 'test_a_tracked_file_under_pycache_fails_parity',
+                 'tests.test_setup_hooks.InstallTests.'
+                 'test_a_fresh_clone_installs_the_shipped_hooks'],
+                [sys.executable, '-m', 'unittest',
+                 'discover', '-s', 'tests', '-p', 'test_history_scan.py'],
+            ]
+            for label, run_env in (('git-common-dir-only', common_only),
+                                   ('full-hostile', hostile)):
+                for argv in commands:
+                    with self.subTest(env=label, argv=argv[3]):
+                        result = subprocess.run(
+                            argv, cwd=ROOT, env=run_env,
+                            capture_output=True, text=True, encoding='utf-8')
+                        self.assertEqual(result.returncode, 0,
+                                         f'{label} {argv} failed:\n{result.stdout}\n{result.stderr}')
+
+            self.assertEqual(_snapshot_git_state(enclosing / '.git'), before_state)
+            self.assertEqual(_snapshot_git_objects(enclosing / '.git'), before_objects)
+            after_counts = self._run_git(
+                enclosing, 'count-objects', '-v', env=clean_env).stdout
+            self.assertEqual(after_counts, before_counts)
+            self.assertEqual(
+                self._run_git(enclosing, 'config', '--local', '--get', 'core.bare',
+                              env=clean_env).stdout.strip(),
+                'false')
+            self.assertEqual(
+                self._run_git(enclosing, 'config', '--local', '--get', 'user.name',
+                              env=clean_env).stdout.strip(),
+                'Example Agent')
+
+
+GIT_INVOKING_IMPORTS = frozenset({
+    'check',
+    'container_runner',
+    'files',
+    'history_fixtures',
+    'history_messages',
+    'history_scan',
+    'pr_title_check',
+    'privacy',
+    'scanner',
+    'setup_hooks',
+    'strip_metadata',
+    'template_samples',
+    'tool_tree',
+})
+
+GIT_CONFIG_ENV_KEYS = frozenset({
+    'GIT_CONFIG_GLOBAL',
+    'GIT_CONFIG_NOSYSTEM',
+    'GIT_CONFIG_SYSTEM',
+})
+
+
+def _uses_git(tree):
+    """True when an AST imports a Git-invoking module or runs Git/hooks/make."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                top = alias.name.split('.')[0]
+                if top in GIT_INVOKING_IMPORTS or top.startswith('test_history_'):
+                    return True
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            top = node.module.split('.')[0]
+            if top in GIT_INVOKING_IMPORTS or top.startswith('test_history_'):
+                return True
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            val = node.value
+            if val in ('git', 'make') or val.endswith(('/git', '/make')) or '.githooks' in val:
+                return True
+            if any(val == f'{mod}.py' or val.endswith(f'/{mod}.py')
+                   for mod in GIT_INVOKING_IMPORTS):
+                return True
+    return False
+
+
+def _has_top_level_git_isolation(tree):
+    """True when module top level imports git_isolation and calls isolate_process_git_env()."""
+    imported = False
+    called = False
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                if alias.name == 'git_isolation':
+                    imported = True
+        elif isinstance(stmt, ast.ImportFrom) and stmt.module == 'git_isolation':
+            for alias in stmt.names:
+                if alias.name == 'isolate_process_git_env':
+                    imported = True
+        elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
+            fn = stmt.value.func
+            if (isinstance(fn, ast.Attribute)
+                    and isinstance(fn.value, ast.Name)
+                    and fn.value.id == 'git_isolation'
+                    and fn.attr == 'isolate_process_git_env'):
+                called = True
+            elif isinstance(fn, ast.Name) and fn.id == 'isolate_process_git_env':
+                called = True
+    return imported and called
+
+
+def _raw_os_environ_git_copies(tree):
+    """Line numbers of `dict(os.environ, GIT_CONFIG_...)` calls bypassing fixture_env()."""
+    bad = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if not (isinstance(node.func, ast.Name) and node.func.id == 'dict'):
+            continue
+        if not node.args:
+            continue
+        first = node.args[0]
+        if (isinstance(first, ast.Attribute)
+                and isinstance(first.value, ast.Name)
+                and first.value.id == 'os'
+                and first.attr == 'environ'):
+            kw_names = {kw.arg for kw in node.keywords if kw.arg}
+            if kw_names & GIT_CONFIG_ENV_KEYS:
+                bad.append(node.lineno)
+    return bad
+
+
+def _find_unisolated_git_modules(sources):
+    """Return problem strings for any test module that invokes Git without isolation."""
+    problems = []
+    for name, text in sources:
+        tree = ast.parse(text, filename=name)
+        if not _uses_git(tree):
+            continue
+        if not _has_top_level_git_isolation(tree):
+            problems.append(f'{name}: invokes Git without top-level git_isolation.isolate_process_git_env()')
+        for lineno in _raw_os_environ_git_copies(tree):
+            problems.append(f'{name}:{lineno}: builds Git env from raw os.environ instead of git_isolation.fixture_env()')
+    return problems
+
+
+class GitIsolationGuardTests(unittest.TestCase):
+    """Guard against any test module invoking Git without fixture-boundary isolation."""
+
+    def test_every_git_using_test_module_enforces_git_isolation(self):
+        tests_dir = ROOT / 'tests'
+        sources = [
+            (path.name, path.read_text(encoding='utf-8'))
+            for path in sorted(tests_dir.glob('*.py'))
+            if path.name != 'git_isolation.py'
+        ]
+        self.assertEqual(_find_unisolated_git_modules(sources), [])
+
+    def test_guard_rejects_unisolated_git_test_module(self):
+        unisolated = (
+            'import subprocess\n'
+            'subprocess.run(["git", "init", "-b", "main"])\n'
+        )
+        self.assertEqual(
+            _find_unisolated_git_modules([('test_bad.py', unisolated)]),
+            ['test_bad.py: invokes Git without top-level git_isolation.isolate_process_git_env()'],
+        )
+        raw_env = (
+            'import os, subprocess\n'
+            'import git_isolation\n'
+            'git_isolation.isolate_process_git_env()\n'
+            'env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull)\n'
+            'subprocess.run(["git", "init"], env=env)\n'
+        )
+        self.assertEqual(
+            _find_unisolated_git_modules([('test_raw.py', raw_env)]),
+            ['test_raw.py:4: builds Git env from raw os.environ instead of git_isolation.fixture_env()'],
+        )
 
 
 if __name__ == '__main__':
