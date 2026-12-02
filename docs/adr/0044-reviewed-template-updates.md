@@ -3,6 +3,10 @@
 Status: Accepted (owner, 2026-11-29)
 Supersedes: 0028
 
+Supersedes: only ADR 0028's sentence that "an update guide is outside this
+round". Its creation route and reviewed branch changes remain.
+ADR 0011's historical Copier update mechanism remains superseded by 0028.
+
 ## Context
 
 The post-round-2p council ranked an update path after a kickoff trial and a

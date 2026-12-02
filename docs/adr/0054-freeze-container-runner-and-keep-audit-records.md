@@ -3,6 +3,9 @@
 Status: Accepted (owner, 2026-12-02, full-auto: option b)
 Amends: 0026
 
+Amends: [ADR 0026](0026-audited-containers.md) (runner lifecycle status,
+approval-gate home and public audit-record review).
+
 ## Context
 
 Mustertrol's development container runner ([ADR 0026](0026-audited-containers.md))

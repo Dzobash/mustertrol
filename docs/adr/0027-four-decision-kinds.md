@@ -4,6 +4,8 @@ Status: Accepted (owner, 2026-11-09)
 Supersedes: 0001, 0005, 0006, 0021, 0023
 Superseded-by: 0034
 
+Supersedes: 0001; template-wide portions of 0005, 0006, 0021 and 0023.
+
 ## Context
 
 The owner confirmed design/SPEC.md section 0 on 2026-11-09. A public template must not turn its developer’s choices into rules for everyone.

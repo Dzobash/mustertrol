@@ -3,6 +3,9 @@
 Status: Accepted (owner round-2f brief, 2026-11-10)
 Supersedes: 0030
 
+Supersedes: ADR 0030's docs-only wording for logging applicability only.
+The seven starter standards and all other decisions remain unchanged.
+
 ## Context
 
 Round-2e review H4 found that an infrastructure repository with nothing that

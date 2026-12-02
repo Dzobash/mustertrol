@@ -1,6 +1,7 @@
 """One failing case per ADR checker rule, plus the real repositories passing."""
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ import policy
 
 
 def adr(number, title='A decision', status='Accepted', metadata=None, links=(),
-        sections=('Context', 'Decision')):
+        sections=('Context', 'Decision', 'Rejected options', 'Consequences')):
     lines = ['# ' + number + ': ' + title, '',
              'Status: ' + status + (' (' + metadata + ')' if metadata else '')]
     lines += list(links)
@@ -27,7 +28,7 @@ def adr(number, title='A decision', status='Accepted', metadata=None, links=(),
 
 
 def index_of(names):
-    return '# Decisions\n\n' + ''.join('- [ADR ' + n[:4] + '](' + n + ')\n' for n in names)
+    return '# Decisions\n\n' + ''.join('- [ADR ' + n[:4] + '](' + n + ') — retained scope\n' for n in names)
 
 
 class AdrRepo:
@@ -42,8 +43,10 @@ class AdrRepo:
         (directory / 'README.md').write_text(
             index_of(adrs) if readme is None else readme, encoding='utf-8')
         (directory / 'template.md').write_text('# NNNN: One decision\n', encoding='utf-8')
-        if view is not None:
-            (directory / 'decisions-in-force.md').write_text(view, encoding='utf-8')
+        if view is None:
+            entries, _ = adr_index.collect(self.root)
+            view = adr_index.render_view(entries, (directory / 'README.md').read_text(encoding='utf-8'))
+        (directory / 'decisions-in-force.md').write_text(view, encoding='utf-8')
         self.config = config or {}
 
     def problems(self):
@@ -140,7 +143,7 @@ class SectionTests(unittest.TestCase):
             self.assertTrue(any("missing required section 'Decision'" in p for p in repo.problems()))
         with tempfile.TemporaryDirectory() as scratch:
             repo = AdrRepo(scratch, {'0001-good.md': adr('0001', sections=('Context and evidence',
-                                                                          'Decision: the choice'))})
+                                                                          'Decision: the choice', 'Alternatives', 'Consequences'))})
             self.assertEqual(repo.problems(), [])
 
 
@@ -177,7 +180,7 @@ class ViewTests(unittest.TestCase):
             adr_index.write_view(repo.root)
             self.assertEqual(repo.problems(), [])
             view = (repo.root / 'docs/adr/decisions-in-force.md').read_text(encoding='utf-8')
-            self.assertEqual(view, adr_index.render_view(adr_index.collect(repo.root)[0]))
+            self.assertEqual(view, adr_index.render_view(adr_index.collect(repo.root)[0], (repo.root / 'docs/adr/README.md').read_text(encoding='utf-8')))
 
     def test_view_lists_only_accepted_newest_first(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -187,16 +190,92 @@ class ViewTests(unittest.TestCase):
                 '0003-new.md': adr('0003', links=('Supersedes: 0001',)),
             })
             self.assertEqual(repo.problems(), [])
-            view = adr_index.render_view(adr_index.collect(repo.root)[0])
+            view = adr_index.render_view(adr_index.collect(repo.root)[0], (repo.root / 'docs/adr/README.md').read_text(encoding='utf-8'))
             self.assertIn('- [0003: A decision](0003-new.md)', view)
             self.assertNotIn('0001-old.md', view)
             self.assertNotIn('0002-mid.md', view)
 
-    def test_absent_view_is_reported_not_run_not_a_failure(self):
+    def test_absent_view_fails(self):
         with tempfile.TemporaryDirectory() as scratch:
             repo = AdrRepo(scratch, {'0001-good.md': adr('0001')})
-            self.assertEqual(repo.problems(), [])
-            adr_index.check(repo.root, {})
+            (repo.root / 'docs/adr/decisions-in-force.md').unlink()
+            self.assertTrue(any('view is missing' in p for p in repo.problems()))
+            with self.assertRaises(ValueError):
+                adr_index.check(repo.root, {})
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_gate_respects_eligible_paths_and_full_reference(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repo = AdrRepo(scratch, {'0001-good.md': adr('0001', status='Proposed')})
+            target = repo.root / 'docs/adr/0001-good.md'
+            files = [p for p in (repo.root / 'docs/adr').iterdir() if p != target]
+            config = {'tier3_adr': 'docs/adr/0001-good.md'}
+            with self.assertRaises(ValueError):
+                adr_index.check(repo.root, config, files=[])
+            with self.assertRaises(ValueError):
+                adr_index.check(repo.root, config, files=files)
+            self.assertTrue(any('does not name an existing ADR' in p for p in
+                                adr_index.problems(repo.root, {'tier3_adr': 'docs/adr/absent/0001-good.md'})))
+
+    def test_all_roles_and_fenced_headings(self):
+        for missing in ('Rejected options', 'Consequences'):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as scratch:
+                sections = [x for x in ('Context', 'Decision', 'Rejected options', 'Consequences') if x != missing]
+                repo = AdrRepo(scratch, {'0001-good.md': adr('0001', sections=sections)})
+                self.assertTrue(any('missing required section' in p for p in repo.problems()))
+        with tempfile.TemporaryDirectory() as scratch:
+            text = adr('0001', sections=('Context', 'Rejected options', 'Consequences')) + '\n```md\n## Decision\n```\n'
+            repo = AdrRepo(scratch, {'0001-good.md': text})
+            self.assertTrue(any("missing required section 'Decision'" in p for p in repo.problems()))
+
+    def test_symlink_boundaries_stop_reads_and_writes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch); outside = base / 'outside'; outside.mkdir()
+            (outside / 'adr').mkdir()
+            root = base / 'repo'; root.mkdir(); (root / 'docs').symlink_to(outside, target_is_directory=True)
+            for call in (lambda: adr_index.problems(root, {}), lambda: adr_index.write_view(root)):
+                with self.assertRaises(ValueError): call()
+            self.assertFalse((outside / 'adr/decisions-in-force.md').exists())
+        with tempfile.TemporaryDirectory() as scratch:
+            repo = AdrRepo(scratch, {'0001-good.md': adr('0001')})
+            path = repo.root / 'docs/adr/0001-good.md'; path.unlink(); path.symlink_to('/nonexistent')
+            for call in (repo.problems, lambda: adr_index.write_view(repo.root)):
+                with self.assertRaises(ValueError): call()
+
+    def test_scanner_chain_uses_current_and_retained_scope(self):
+        readme = (ROOT / 'docs/adr/README.md').read_text(encoding='utf-8')
+        entries, _ = adr_index.collect(ROOT)
+        view = adr_index.render_view(entries, readme)
+        self.assertIn('[ADR 0034 retained scope](0034-betterleaks-v1-10-1-and-personal-rules.md) — Betterleaks v1.10.1 pin retained', view)
+        self.assertIn('[ADR 0031 retained scope](0031-betterleaks-new-maintenance-flag.md) — Pin superseded by 0034; known detection limit and update triggers retained', view)
+        scanner_line = next(line for line in view.splitlines() if '[ADR 0031 retained scope]' in line)
+        self.assertIn('current [ADR 0034](0034-betterleaks-v1-10-1-and-personal-rules.md) — Betterleaks v1.10.1 pin retained', scanner_line)
+        self.assertNotIn('[0031: Use upstream Betterleaks v1.10.0', view)
+
+    def test_historical_bodies_match_origin_main(self):
+        # origin/main at the start of this migration, before header changes.
+        baseline = '05f5446c5e2dcee77323dbcf23411185430361f1'
+        listing = subprocess.run(['git', 'ls-tree', '-r', '--name-only', baseline, '--',
+                                  'docs/adr', 'examples/integer-total/docs/adr'],
+                                 cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
+        if listing.returncode:
+            self.skipTest('baseline commit unavailable in this checkout')
+        names = [name for name in listing.stdout.splitlines()
+                 if adr_index.NAME_RE.fullmatch(Path(name).name)]
+        self.assertTrue(names, 'baseline must contain numbered ADRs')
+        def body(text, header_links):
+            lines = text.splitlines(keepends=True); i = 3
+            if header_links:
+                while i < len(lines) and lines[i].strip(): i += 1
+            while i < len(lines) and not lines[i].strip(): i += 1
+            return ''.join(lines[i:])
+        for name in names:
+            result = subprocess.run(['git', 'show', baseline + ':' + name], cwd=ROOT,
+                                    capture_output=True, text=True, encoding='utf-8', check=True)
+            self.assertEqual(body(result.stdout, False),
+                             body((ROOT / name).read_text(encoding='utf-8'), True), name)
+
 
 
 class HeaderParseTests(unittest.TestCase):
@@ -236,7 +315,7 @@ class RealRepoTests(unittest.TestCase):
                 entries, errors = adr_index.collect(root)
                 self.assertEqual(errors, [])
                 view = (root / 'docs/adr/decisions-in-force.md').read_text(encoding='utf-8')
-                self.assertEqual(view, adr_index.render_view(entries))
+                self.assertEqual(view, adr_index.render_view(entries, (root / 'docs/adr/README.md').read_text(encoding='utf-8')))
 
     def test_check_stage_raises_on_problems(self):
         with tempfile.TemporaryDirectory() as scratch:

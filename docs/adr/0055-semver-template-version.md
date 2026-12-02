@@ -3,6 +3,10 @@
 Status: Accepted (owner, 2026-12-02)
 Supersedes: 0045
 
+Supersedes: [ADR 0045](0045-template-version-scheme.md) (version string format
+and ordering; the development-only version lock, SHA-256 digest check and
+historical version preservation continue under SemVer).
+
 ## Context
 
 Consumers record `template_version` in `project.json`. Until now, that field

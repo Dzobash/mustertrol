@@ -4,6 +4,9 @@ Status: Accepted (owner, 2026-11-09, after the round-2e brief was sent)
 Supersedes: 0029
 Superseded-by: 0032
 
+Supersedes: ADR 0029's six-standard starter count and membership only.
+All other v1 scope, creation and interview decisions remain unchanged.
+
 ## Context
 
 The owner updated SPEC section 0.6 and brief-2e step 3 during implementation.

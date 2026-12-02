@@ -4,6 +4,9 @@ Status: Accepted (owner's SPEC standard 29; implementation not live-validated)
 Supersedes: 0018
 Superseded-by: 0028
 
+Supersedes: ADR 0018's direct engine wrapper and external writable target mount.
+The Debian-package and signed Betterleaks rework remains pending ADR 0025.
+
 ## Context
 
 The owner adopted apptrol ADRs 0034 and 0037 in full. The earlier wrapper

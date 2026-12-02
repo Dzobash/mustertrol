@@ -113,6 +113,8 @@ def assemble(destination, supplied, manifest=None):
         '## Decision\n\nSee project.json for the complete synthetic answer set.\n\n'
         '## Rejected options\n\nOther answers are tested in separate samples.\n\n'
         '## Consequences\n\nNo real service, licence or publication is approved.\n', encoding='utf-8')
+    subprocess.run([sys.executable, 'tools/adr_index.py', '--write'], cwd=destination,
+                   check=True, capture_output=True)
     (destination / 'docs/requirements.md').write_text('# Requirements\n\nDOC-001: The reference MUST have a title and a stable requirement ID.\n', encoding='utf-8')
     (destination / 'tools/project_checks.py').write_text(
         '"""Content checks for this synthetic document, not a shipped stack."""\n'
