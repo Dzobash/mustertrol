@@ -1,16 +1,12 @@
 # Security
 
-Do not open public issues for security problems. Report them privately through
-GitHub private vulnerability reporting:
+Private vulnerability reporting is enabled on GitHub. Use the private form
+for security problems. Do not open a public issue.
 
 <https://github.com/Dzobash/mustertrol/security/advisories/new>
 
-You will get an answer within a week, on a best-effort basis. Only the latest
-release receives fixes.
-
-Private reporting must be turned on in the GitHub settings when the repository
-is created. Nothing is published yet. Publication still needs the owner's
-authorization.
+You will get an answer within a week, on a best-effort basis. Once releases
+begin, only the latest release receives fixes.
 
 Never send secrets, personal-pattern files or private repository content to an
 unapproved provider. Only the scanner reads the external tier-2 pattern file.

@@ -33,3 +33,12 @@ paid products. Plan/visibility must be checked for each control.
 
 Source: [GitHub security features](https://docs.github.com/en/code-security/getting-started/github-security-features).
 Other forge-specific verification is required when that forge is selected.
+
+## Rollout note (2026-12-02)
+
+The statements about this build's local-only state date to 2026-11-09.
+mustertrol has been public on GitHub since 2026-12-01. The gate workflow,
+CodeQL, Dependabot, secret scanning, push protection and private vulnerability
+reporting were verified on 2026-12-02. [ADR 0053](0053-github-ci-and-native-security.md)
+records the rollout and its scope. Kickoff still checks the chosen forge's
+capabilities for each new repository.

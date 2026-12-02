@@ -284,7 +284,7 @@ Keep secrets out of git; inventory secret purpose/owner role and planned lifecyc
 
 2: expiry and rotation runbook for each secret; use OIDC only where installed forge capability is verified. 3: exercise rotation and revocation.
 
-**Evidence:** Gitleaks blocks at L1; human lifecycle review; real non-production rotation/OIDC tests before operational use.
+**Evidence:** Betterleaks secret findings block the level-1 gate. Before operational use, review the lifecycle and run real non-production tests for rotation and any OIDC in use.
 
 ## [STD-24: Cost control](standards/24-cost-control.md)
 

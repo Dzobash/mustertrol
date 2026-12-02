@@ -5,7 +5,7 @@ Trace changed IDs through commits, code/checks and manual records.
 
 | ID | Requirement | Evidence |
 | --- | --- | --- |
-| CORE-001 | `make check` MUST be the same local, hook and CI gate | Makefile; consumer plain hooks; CI tailored, NOT RUN here |
+| CORE-001 | `make check` MUST be the same local, hook and CI gate | Makefile, consumer plain hooks and the [mustertrol Actions workflow](../../.github/workflows/check.yml). [Main passed on 2026-12-01](https://github.com/Dzobash/mustertrol/actions/runs/46752368724) with an empty personal-pattern file. |
 | PRIV-001 | Missing external tier-2 file MUST fail; hit values MUST NOT print | privacy tests |
 | PRIV-003 | Personal rules MUST use a separate scanner configuration without inherited filters; output MUST contain only rule ID, file and line | Rule, report and synthetic real-scanner checks |
 | PRIV-004 | First branch pushes MUST run both history scans; scanners MUST NOT trust local Git configuration | History/hook tests and command regression |

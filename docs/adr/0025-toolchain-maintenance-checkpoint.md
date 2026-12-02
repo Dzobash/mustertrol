@@ -106,3 +106,12 @@ legacy scanner. This is a review checkpoint, not release readiness.
 - [Debian Python issues](https://security-tracker.debian.org/tracker/source-package/python3.13), [specific severity context](https://security-tracker.debian.org/tracker/CVE-2026-82049), [pip issues](https://security-tracker.debian.org/tracker/source-package/python-pip), [curl issues](https://security-tracker.debian.org/tracker/source-package/curl), [Git issues](https://security-tracker.debian.org/tracker/source-package/git).
 - [Cosign 3.1.4](https://github.com/sigstore/cosign/releases/tag/v3.1.4), [advisories](https://github.com/sigstore/cosign/security/advisories), [security contact](https://github.com/sigstore/cosign/security/policy).
 - [Trivy 0.76.2](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2), [advisories](https://github.com/aquasecurity/trivy/security/advisories), [security contact](https://github.com/aquasecurity/trivy/security/policy).
+
+## Status note (2026-12-02)
+
+The Copier candidate was never adopted. [ADR 0028](0028-ai-creation-route.md)
+replaced Copier with the interview and fixed-file creation process.
+[ADR 0031](0031-betterleaks-new-maintenance-flag.md) records the separate
+Betterleaks decision and the scope of the earlier dependency-alert evidence.
+[ADR 0034](0034-betterleaks-v1-10-1-and-personal-rules.md) records the current
+v1.10.1 pin. This proposal remains a historical maintenance checkpoint.

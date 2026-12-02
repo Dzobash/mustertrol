@@ -1,8 +1,9 @@
 # Changelog
 
 Changes follow Keep a Changelog. The code and docs are [MIT licensed](LICENSE).
-Releases will use SemVer after the release process is approved. Publication
-still needs the owner's explicit authorization.
+The source became public on GitHub on 2026-12-01. Releases will use SemVer
+after the release process is approved. Publishing a release requires the
+owner's explicit authorization.
 
 ## Unreleased
 
@@ -34,6 +35,10 @@ still needs the owner's explicit authorization.
 
 ### Added
 
+- GitHub Actions runs `make check` with an empty personal-pattern file. CodeQL
+  covers Python and Actions, Dependabot checks for action updates, and GitHub
+  private vulnerability reporting is enabled (ADR 0053).
+
 - A separate fixed consumer tree, seven active starter standards, answer-based
   policy, commented privacy starter and stdlib sample assembly checks.
 
@@ -44,4 +49,4 @@ still needs the owner's explicit authorization.
 - Kickoff discovery, cost/exit-cost comparisons, owner decisions and generation guardrails.
 - Dependency trust and maintenance standard, forge security kickoff rule and local scan pattern.
 - Instruction import/memory drift checks with negative tests and apptrol origins credit.
-- Proposed round-2b toolchain checkpoint with signature verification and vulnerability triage evidence.
+- Historical round-2b toolchain proposal with signature verification and vulnerability triage evidence (ADR 0025).
