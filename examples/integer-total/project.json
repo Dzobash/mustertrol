@@ -33,7 +33,7 @@
     "licence",
     "security-contact"
   ],
-  "template_version": "round-2t-v31",
+  "template_version": "0.1.0-dev.1",
   "security_contact": {
     "status": "Proposed"
   },
