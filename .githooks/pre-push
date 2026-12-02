@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+# Read the update list once for history, changed-blob metadata and tier-3 scans.
+# A new branch gets every pushed commit checked, whichever remote it goes to.
+python3 tools/strip_metadata.py --pre-push "$@"
+# The development gate replaces the consumer pre-push gate here: the root
+# project.json records maintenance configuration, not confirmed kickoff
+# answers, so tools/check.py refuses this checkout by design. The scan above
+# needs git's push quarantine variables; the gate below needs the environment
+# of a manual `make check`.
+unset GIT_DIR GIT_INDEX_FILE GIT_PREFIX GIT_QUARANTINE_PATH \
+      GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+      GIT_AUTHOR_DATE GIT_AUTHOR_EMAIL GIT_AUTHOR_NAME \
+      GIT_COMMITTER_DATE GIT_COMMITTER_EMAIL GIT_COMMITTER_NAME \
+      GIT_EDITOR GIT_PAGER
+exec make check

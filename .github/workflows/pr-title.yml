@@ -1,0 +1,37 @@
+# CI-only pull request title gate (ADR 0056). The local gate (CORE-001) has
+# no forge context, so this check never joins make check; it also reads no
+# scanned tree, no personal patterns and no secrets.
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # actions/checkout v7.0.1, maintenance check in ADR 0053. The default
+      # merge-candidate checkout holds both event tips as its parents, and
+      # the full history carries every commit subject of the branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The title never reaches a shell: the event fields enter the step
+      # through env, and the script reads them as plain data.
+      - name: Check the title against the branch commit subjects
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/pr_title_check.py
