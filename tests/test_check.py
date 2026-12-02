@@ -1,7 +1,9 @@
 """Exercise the fixed check users receive, with synthetic files only."""
 import importlib.util
+import inspect
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,8 +77,9 @@ else:
         with tempfile.TemporaryDirectory() as scratch:
             path = Path(scratch) / 'README.md'
             path.write_text('# Caf\u00e9 \n', encoding='utf-8')
-            for root in (ROOT, FIXED, EXAMPLE):
-                for args in (['tools/catalogue.py', '--check'],
+            # The template source renders PLAYBOOK.md; the copies are consumers.
+            for root, catalogue_args in ((ROOT, ['--playbook']), (FIXED, []), (EXAMPLE, [])):
+                for args in (['tools/catalogue.py', '--check', *catalogue_args],
                              ['-c', probe, str(root / 'tools'), str(path)]):
                     with self.subTest(root=root.name, command=args[0]):
                         result = subprocess.run(python + args, cwd=root, env=env,
@@ -495,3 +498,43 @@ class RequiredIgnoreTests(unittest.TestCase):
     def test_ineffective_parent_exception_remains_conservative(self):
         with self.assertRaisesRegex(ValueError, 'negation'):
             self.check('\n'.join(consumer.REQUIRED_IGNORES) + '\ndocs/\n!docs/.env\n')
+
+
+class ShippedGateTests(unittest.TestCase):
+    """The shipped gate stays consumer-only; no fixed-tree file selects a stage."""
+
+    def environment(self, patterns):
+        return dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
+                    GIT_AUTHOR_NAME='Example Agent', GIT_AUTHOR_EMAIL='person@example.com',
+                    GIT_COMMITTER_NAME='Example Agent', GIT_COMMITTER_EMAIL='person@example.com',
+                    PYTHONDONTWRITEBYTECODE='1', PROJECT_PRIVACY_FILE=str(patterns))
+
+    def test_canonical_gate_has_no_development_path(self):
+        source = (FIXED / 'tools/check.py').read_text(encoding='utf-8')
+        for token in ('--development', 'is_template_source', 'development='):
+            self.assertNotIn(token, source)
+        self.assertNotIn('development', inspect.signature(consumer.main).parameters)
+        for name in ('tools/check.py', 'examples/integer-total/tools/check.py'):
+            self.assertEqual((ROOT / name).read_bytes(), (FIXED / 'tools/check.py').read_bytes())
+
+    def test_a_fixed_tree_file_cannot_unlock_another_stage(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            repo = Path(scratch) / 'consumer'
+            shutil.copytree(FIXED, repo, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+            # A consumer that carries a fixed-tree file must not gain a mode.
+            (repo / 'template').mkdir()
+            (repo / 'template/manifest.json').write_text('{}\n', encoding='utf-8')
+            (repo / 'project.json').write_text(
+                json.dumps({'maturity': 1, 'visibility': 'private'}), encoding='utf-8')
+            env = self.environment(Path(scratch) / 'missing-patterns.txt')
+            subprocess.run(['git', 'init', '-b', 'consumer-task'], cwd=repo, env=env,
+                           check=True, capture_output=True)
+            refused = subprocess.run([sys.executable, 'tools/check.py', '--development'],
+                                     cwd=repo, env=env, capture_output=True, encoding='utf-8')
+            self.assertEqual(refused.stdout.strip(), 'FAIL: usage: check.py [--pre-push]')
+            self.assertEqual(refused.returncode, 1)
+            gate = subprocess.run([sys.executable, 'tools/check.py'], cwd=repo, env=env,
+                                  capture_output=True, encoding='utf-8')
+            self.assertEqual(gate.stdout.strip(),
+                             'FAIL: missing or invalid kickoff answer: profile')
+            self.assertEqual(gate.returncode, 1)

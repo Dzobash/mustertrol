@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "template_version": "round-2t-v30",
-  "sha256": "935e44ab64921fc75db2009b3d78856ec51cf50c387df357e73771d3097e3d0a",
+  "template_version": "round-2t-v31",
+  "sha256": "e08aff38025d4095ae16003a06e5e1ef1a17bff810856afc1aad89a8337d95f9",
   "history": [
     "round-2e-v1",
     "round-2f-v1",
@@ -48,6 +48,7 @@
     "round-2t-v27",
     "round-2t-v28",
     "round-2t-v29",
-    "round-2t-v30"
+    "round-2t-v30",
+    "round-2t-v31"
   ]
 }

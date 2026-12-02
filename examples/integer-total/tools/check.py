@@ -257,10 +257,8 @@ def history():
     print("PASS: Conventional Commit history")
 
 
-def main(*, pre_push=False):
-    files = source_files(ROOT)
-    config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
-    validate(config)
+def stages(files, config, *, pre_push=False):
+    """Run the stages the consumer gate and the root-only development gate share."""
     if config["maturity"] != 1:
         raise ValueError("NOT RUN: higher-level gates not implemented; refusing readiness claim")
     if config.get("visibility") not in {"public", "private"}:
@@ -274,6 +272,20 @@ def main(*, pre_push=False):
     metadata_check(ROOT, files, config, index=not pre_push)
     scan(ROOT, pattern_path(ROOT), files, config)
     history()
+
+
+def main(*, pre_push=False):
+    """The consumer gate: confirmed kickoff answers, then the fixed checks.
+
+    No development mode lives here. The template source runs the root-only
+    tools/dev_check.py instead, so a copy that happens to hold a fixed-tree file
+    such as template/manifest.json can never select other stages.
+    """
+    files = source_files(ROOT)
+    config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
+    # A generated repository confirms its kickoff answers in project.json.
+    validate(config)
+    stages(files, config, pre_push=pre_push)
     subprocess.run([sys.executable, "tools/catalogue.py", "--check"], cwd=ROOT, check=True)
     tailored = ROOT / "tools/project_checks.py"
     if not tailored.is_file():
@@ -285,9 +297,9 @@ def main(*, pre_push=False):
 if __name__ == "__main__":
     try:
         args = sys.argv[1:]
-        if args not in ([], ["--pre-push"]):
+        if any(arg != "--pre-push" for arg in args) or len(set(args)) != len(args):
             raise ValueError("usage: check.py [--pre-push]")
-        main(pre_push=bool(args))
+        main(pre_push="--pre-push" in args)
     except (ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}")
         sys.exit(1)
