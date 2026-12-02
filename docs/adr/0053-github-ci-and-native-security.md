@@ -1,6 +1,7 @@
 # 0053: Run the gate and code scanning on GitHub
 
 Status: Accepted (owner, 2026-12-01: option A)
+Superseded-by: 0056
 
 ## Context
 

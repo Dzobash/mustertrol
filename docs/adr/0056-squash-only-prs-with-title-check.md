@@ -1,8 +1,10 @@
 # 0056: Require pull requests and squash-only merges with a title check
 
-Status: Accepted (owner, 2026-12-02: GitHub issue #11). The settings below are
-not yet applied: the owner applies them, verifies them with the recorded API
-reads, and appends the result as a dated note here.
+Status: Accepted (owner, 2026-12-02: GitHub issue #11)
+Supersedes: 0053
+
+The settings below are not yet applied: the owner applies them, verifies them
+with the recorded API reads, and appends the result as a dated note here.
 
 Supersedes in stated scope: [ADR 0053](0053-github-ci-and-native-security.md)
 (merge-method policy and the branch-protection follow-up; dated notes mark
