@@ -110,28 +110,41 @@ applied to `main`). In the dated verification note, record every one of:
 
 `make setup` runs the root-only `tools/setup_hooks.py`: it installs the
 shipped hooks (`.githooks/commit-msg`, `pre-commit`, `pre-push`) through
-`git config --local core.hooksPath .githooks`. Before querying, writing or
-verifying configuration, it clears inherited repository-routing variables
+`core.hooksPath = .githooks`. Before querying, writing or verifying
+configuration, it clears inherited repository-routing variables
 (`git rev-parse --local-env-vars`, including `GIT_DIR` and `GIT_COMMON_DIR`)
 and config overrides that either apply only to `git config` (`GIT_CONFIG`) or
 inject transient command-scoped values (`GIT_CONFIG_PARAMETERS`,
 `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_*`, `GIT_CONFIG_VALUE_*`), so its config
 query, write and hook-path verification all run under the same environment Git
-itself will use. It reads effective `core.hooksPath` losslessly
-(`git config -z --get core.hooksPath`) for refusal diagnostics, distinguishes
-an explicit empty value from an absent key, and reports success — both when
-already installed and after installing — only after verifying via
-`git rev-parse --git-path hooks/<name>` for every shipped hook that the path
-Git actually resolves exists through the OS filesystem without collapsing
-missing parent components (for example refusing `missing/../.githooks`) and
-refers to the exact same regular, executable file as `.githooks/<name>`. It
-refuses to replace any different existing configuration — including a
-global/local `core.hooksPath`, an empty value, a path with missing parent
-components or trailing spaces, or real hooks in the default hooks directory.
-The root `pre-push` runs the push-time scan plus `make check`, because the
-consumer `tools/check.py --pre-push` refuses this checkout's maintenance
-`project.json` by design; `commit-msg` matches the template's shipped hook
-byte for byte.
+itself will use. Before reading or writing any Git configuration, it verifies
+via `git rev-parse --show-toplevel` that the target checkout directory
+(holding `.githooks/` and `tools/setup_hooks.py`) is the Git repository
+top-level itself, and refuses without modifying any enclosing repository's
+config if the files were unpacked inside another repository. It reads
+effective `core.hooksPath` losslessly (`git config -z --get core.hooksPath`)
+for refusal diagnostics, distinguishes an explicit empty value from an absent
+key, and reports success — both when already installed and after installing —
+only after verifying via `git rev-parse --git-path hooks/<name>` for every
+shipped hook that the path Git actually resolves exists through the OS
+filesystem without collapsing missing parent components (for example refusing
+`missing/../.githooks`) and refers to the exact same regular, executable file
+as `.githooks/<name>`. It refuses to replace any different existing
+configuration — including a global/local `core.hooksPath`, an empty value, a
+path with missing parent components or trailing spaces, or real hooks in the
+default hooks directory. For repositories with linked worktrees, it checks
+whether `extensions.worktreeConfig` is already enabled directly in repository
+config (never enabling the extension itself): when already enabled and
+accepted by Git, it writes `core.hooksPath` with `git config --worktree` so
+the shared repository config and sibling worktrees stay untouched; otherwise,
+it inspects all sibling worktrees via `git worktree list --porcelain -z` and
+refuses any shared `--local` write that would change another worktree's
+effective hook paths (`git -C <wt> rev-parse --git-path hooks` and
+`hooks/<name>`) or when a bare or unavailable/prunable worktree shares the
+repository config. The root `pre-push` runs the push-time scan plus
+`make check`, because the consumer `tools/check.py --pre-push` refuses this
+checkout's maintenance `project.json` by design; `commit-msg` matches the
+template's shipped hook byte for byte.
 
 Both gate hooks clear Git's full repository-local variable set
 (`git rev-parse --local-env-vars`, including `GIT_COMMON_DIR`, `GIT_DIR` and

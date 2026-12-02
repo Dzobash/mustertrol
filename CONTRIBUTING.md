@@ -31,8 +31,13 @@ Run `make check` before a commit. Failed or unavailable gates block readiness
 and must be reported; never weaken the gate to make it pass.
 Consumer plain hooks live only in template/files/. This checkout ships the
 same subject and gate hooks under `.githooks/`; run `make setup` once per
-clone to install them through `core.hooksPath`, which refuses to replace a
-different existing hooks configuration. Report installed-hook status.
+clone (at the checkout's own Git top-level) to install them through
+`core.hooksPath`. It refuses to modify an enclosing repository, to replace a
+different existing hooks configuration, or to write to a shared repository
+config when doing so would change another worktree's effective hooks; in a
+repository where `extensions.worktreeConfig` is already enabled, it writes
+with `git config --worktree` without enabling the extension itself. Report
+installed-hook status.
 Never bypass an installed hook. If a fresh clone has none, report that gap.
 The current gate uses the pinned upstream Betterleaks release, with its
 accepted detection limit documented in the checks and known-issues pages.

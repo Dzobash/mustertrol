@@ -1,10 +1,14 @@
 """make setup for this checkout: install the shipped hooks, never shadow any.
 
 `git config core.hooksPath` replaces every hook Git would otherwise run, so
-setup reads the effective configuration first: a different hooks path, in any
-config scope, or real hooks in the default directory block the change until
-the user resolves them. Nothing is written until every check passes, and
-success is reported only after verifying the actual hook paths Git resolves.
+setup verifies the checkout boundary and reads the effective configuration
+first: an enclosing repository, a different hooks path in any config scope,
+real hooks in the default directory, or a shared-config write that would
+change another worktree's hooks all block the change until the user resolves
+them. When `extensions.worktreeConfig` is already enabled in repository
+config, setup writes with `--worktree` (and never enables the extension
+itself). Nothing is written until every check passes, and success is reported
+only after verifying the actual hook paths Git resolves.
 """
 import os
 import stat
@@ -76,21 +80,180 @@ def configured_hooks_path(root, env=None):
         raise ValueError("core.hooksPath is not valid UTF-8") from error
 
 
-def _resolved_hook_path(root, name, env):
-    """Exact hook path Git resolves for `name`, without normalizing missing parents."""
+def checkout_toplevel(root, env=None):
+    """Return the Git worktree top-level directory for `root`, or raise ValueError."""
     result = subprocess.run(
-        ["git", "rev-parse", "--git-path", "hooks/" + name],
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=root, env=git_env() if env is None else env, capture_output=True)
+    if result.returncode != 0:
+        raise ValueError("git rev-parse --show-toplevel failed: "
+                         + result.stderr.decode("utf-8", "replace").strip())
+    if not result.stdout.endswith(b"\n"):
+        raise ValueError("git rev-parse returned unexpected output for --show-toplevel")
+    raw = result.stdout[:-1]
+    if not raw or b"\0" in raw:
+        raise ValueError("git rev-parse returned an invalid top-level path")
+    return Path(os.fsdecode(raw))
+
+
+def checkout_root_mismatch(root, env=None):
+    """Refusal reason when `root` is not the Git checkout top-level itself."""
+    toplevel = checkout_toplevel(root, env=env)
+    if os.path.samefile(toplevel, root):
+        return None
+    return ("the target directory is not the Git repository top-level (found "
+            + str(toplevel) + "); refusing to modify an enclosing repository")
+
+
+def _git_path(root, rel, env, *, extra_args=()):
+    """Exact path Git resolves for `rel`, without normalizing missing parents."""
+    result = subprocess.run(
+        ["git", *extra_args, "rev-parse", "--git-path", rel],
         cwd=root, env=env, capture_output=True)
     if result.returncode != 0:
         raise ValueError("git rev-parse failed: "
                          + result.stderr.decode("utf-8", "replace").strip())
     if not result.stdout.endswith(b"\n"):
-        raise ValueError("git rev-parse returned unexpected output for hooks/" + name)
+        raise ValueError("git rev-parse returned unexpected output for " + rel)
     raw = result.stdout[:-1]
     if not raw or b"\0" in raw:
         return None
     path = Path(os.fsdecode(raw))
     return path if path.is_absolute() else root / path
+
+
+def _resolved_hook_path(root, name, env):
+    """Exact hook path Git resolves for `name`, without normalizing missing parents."""
+    return _git_path(root, "hooks/" + name, env)
+
+
+def list_worktrees(root, env=None):
+    """Parse `git worktree list --porcelain -z` into worktree records."""
+    result = subprocess.run(
+        ["git", "worktree", "list", "--porcelain", "-z"],
+        cwd=root, env=git_env() if env is None else env, capture_output=True)
+    if result.returncode != 0:
+        raise ValueError("git worktree list failed: "
+                         + result.stderr.decode("utf-8", "replace").strip())
+    entries = []
+    current = None
+    for token in result.stdout.split(b"\0"):
+        if not token:
+            if current is not None:
+                entries.append(current)
+                current = None
+            continue
+        if token.startswith(b"worktree "):
+            if current is not None:
+                entries.append(current)
+            current = {
+                "path": Path(os.fsdecode(token[len(b"worktree "):])),
+                "bare": False,
+                "prunable": False,
+            }
+        elif current is not None:
+            if token == b"bare":
+                current["bare"] = True
+            elif token == b"prunable" or token.startswith(b"prunable "):
+                current["prunable"] = True
+    if current is not None:
+        entries.append(current)
+    return entries
+
+
+def other_worktrees(root, env=None):
+    """All worktree records sharing this repository config other than `root`."""
+    others = []
+    for entry in list_worktrees(root, env=env):
+        if not entry["bare"] and not entry["prunable"]:
+            try:
+                if os.path.samefile(entry["path"], root):
+                    continue
+            except OSError:
+                pass
+        others.append(entry)
+    return others
+
+
+def worktree_config_enabled(root, env=None):
+    """True only when this repository already enables extensions.worktreeConfig."""
+    resolved_env = git_env() if env is None else env
+    result = subprocess.run(
+        ["git", "config", "--local", "--no-includes", "--type=bool",
+         "--get", "extensions.worktreeConfig"],
+        cwd=root, env=resolved_env, capture_output=True)
+    if result.returncode == 1:
+        return False
+    if result.returncode != 0:
+        raise ValueError("git config failed: "
+                         + result.stderr.decode("utf-8", "replace").strip())
+    if result.stdout.strip() != b"true":
+        return False
+    probe = subprocess.run(
+        ["git", "config", "--worktree", "--get", "core.hooksPath"],
+        cwd=root, env=resolved_env, capture_output=True)
+    return probe.returncode in (0, 1)
+
+
+def _same_hook_target(before, after):
+    """True only when two resolved hook paths refer to the same target."""
+    if before is None or after is None:
+        return False
+    try:
+        before_stat = os.stat(before)
+        after_stat = os.stat(after)
+    except OSError:
+        if before.exists() != after.exists():
+            return False
+        return before == after
+    return os.path.samestat(before_stat, after_stat)
+
+
+def _worktree_hooks_differ(wt_root, env):
+    """True when shared core.hooksPath=.githooks would change `wt_root`'s hooks."""
+    targets = ("hooks", *("hooks/" + name for name in SHIPPED))
+    for rel in targets:
+        before = _git_path(wt_root, rel, env)
+        after = _git_path(
+            wt_root, rel, env, extra_args=("-c", "core.hooksPath=" + HOOKS_PATH))
+        if not _same_hook_target(before, after):
+            return True
+    return False
+
+
+def shared_config_conflicts(root, env=None):
+    """Refusal reasons when a shared --local write would affect other worktrees."""
+    resolved_env = git_env() if env is None else env
+    conflicts = []
+    for entry in other_worktrees(root, env=resolved_env):
+        path = entry["path"]
+        if entry["bare"]:
+            conflicts.append(
+                "writing core.hooksPath to the shared repository config would"
+                " affect bare repository " + str(path)
+                + "; enable extensions.worktreeConfig or resolve worktree hooks first")
+            continue
+        if entry["prunable"] or not path.is_dir():
+            conflicts.append(
+                "writing core.hooksPath to the shared repository config cannot"
+                " verify unavailable worktree " + str(path)
+                + "; enable extensions.worktreeConfig or prune/resolve worktrees first")
+            continue
+        try:
+            differs = _worktree_hooks_differ(path, resolved_env)
+        except (ValueError, OSError) as error:
+            conflicts.append(
+                "writing core.hooksPath to the shared repository config could"
+                " not verify sibling worktree " + str(path)
+                + " (" + str(error)
+                + "); enable extensions.worktreeConfig or resolve worktree hooks first")
+            continue
+        if differs:
+            conflicts.append(
+                "writing core.hooksPath to the shared repository config would"
+                " change hooks in sibling worktree " + str(path)
+                + "; enable extensions.worktreeConfig or resolve worktree hooks first")
+    return conflicts
 
 
 def effective_hooks_match(root, env=None):
@@ -137,6 +300,9 @@ def plan(root=ROOT):
     if found:
         return found
     env = git_env()
+    mismatch = checkout_root_mismatch(root, env=env)
+    if mismatch is not None:
+        return [mismatch]
     value = configured_hooks_path(root, env=env)
     if value is not None:
         if effective_hooks_match(root, env=env):
@@ -150,16 +316,27 @@ def plan(root=ROOT):
     if hidden:
         return ["the default hooks directory already holds " + ", ".join(hidden)
                 + "; refusing to shadow it"]
+    if not worktree_config_enabled(root, env=env):
+        conflicts = shared_config_conflicts(root, env=env)
+        if conflicts:
+            return conflicts
     return "install"
 
 
 def install(root=ROOT):
-    """Point the local Git configuration at the shipped hooks."""
+    """Point this checkout's Git configuration at the shipped hooks."""
     env = git_env()
-    subprocess.run(["git", "config", "--local", "core.hooksPath", HOOKS_PATH],
+    decision = plan(root)
+    if decision == "installed":
+        return None
+    if decision != "install":
+        raise ValueError("; ".join(decision))
+    scope = "--worktree" if worktree_config_enabled(root, env=env) else "--local"
+    subprocess.run(["git", "config", scope, "core.hooksPath", HOOKS_PATH],
                    cwd=root, env=env, check=True, capture_output=True)
     if plan(root) != "installed" or not effective_hooks_match(root, env=env):
         raise ValueError("the hooks configuration did not take effect")
+    return scope
 
 
 def main(root=ROOT):
@@ -170,12 +347,13 @@ def main(root=ROOT):
         return 1
     if decision == "install":
         try:
-            install(root)
+            scope = install(root)
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             print("FAIL: make setup could not install the hooks: " + str(error))
             return 1
+        where = " (worktree config)" if scope == "--worktree" else ""
         print("PASS: hooks installed through core.hooksPath=" + HOOKS_PATH
-              + " (" + ", ".join(SHIPPED) + ")")
+              + where + " (" + ", ".join(SHIPPED) + ")")
         return 0
     if decision == "installed":
         print("PASS: the shipped hooks are already installed (core.hooksPath="

@@ -249,6 +249,292 @@ class RefusalTests(Repository):
             self.assertEqual(setup_hooks.main(root), 1)
 
 
+class WorktreeAndEnclosingRepoTests(Repository):
+    """make setup never mutates an enclosing repo or sibling worktree hooks."""
+
+    def _commit_initial(self, repo):
+        subprocess.run(
+            ['git', '-c', 'user.name=Example Agent',
+             '-c', 'user.email=person@example.com',
+             'commit', '--allow-empty', '-m', 'feat: initial commit'],
+            cwd=repo, check=True, capture_output=True)
+
+    def _resolved_hook(self, repo, name):
+        result = subprocess.run(
+            ['git', 'rev-parse', '--git-path', 'hooks/' + name],
+            cwd=repo, check=True, capture_output=True, text=True, encoding='utf-8')
+        path = Path(result.stdout.removesuffix('\n'))
+        return path if path.is_absolute() else repo / path
+
+    def test_unpacked_files_inside_enclosing_repo_refuse_without_modifying_enclosing_config(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            enclosing = base / 'enclosing'
+            enclosing.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=enclosing, check=True, capture_output=True)
+            self._commit_initial(enclosing)
+
+            unpacked = enclosing / 'unpacked'
+            unpacked.mkdir()
+            shutil.copy2(ROOT / 'Makefile', unpacked / 'Makefile')
+            shutil.copytree(ROOT / '.githooks', unpacked / '.githooks')
+            shutil.copytree(
+                ROOT / 'tools', unpacked / 'tools',
+                ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+
+            before_config = (enclosing / '.git/config').read_bytes()
+            before_state = _snapshot_git_state(enclosing / '.git')
+
+            decision = setup_hooks.plan(unpacked)
+            self.assertIsInstance(decision, list)
+            self.assertIn('enclosing repository', ' '.join(decision))
+            self.assertEqual(setup_hooks.main(unpacked), 1)
+            with self.assertRaises(ValueError):
+                setup_hooks.install(unpacked)
+
+            # Running real `make setup` inside the unpacked subdirectory must
+            # also refuse without modifying the enclosing repository config.
+            proc = subprocess.run(
+                ['make', 'setup'], cwd=unpacked,
+                capture_output=True, text=True, encoding='utf-8')
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual((enclosing / '.git/config').read_bytes(), before_config)
+            self.assertEqual(_snapshot_git_state(enclosing / '.git'), before_state)
+
+            # Even if the enclosing repository already has core.hooksPath=.githooks,
+            # the unpacked subdirectory must still refuse rather than claim installed.
+            self.write_hooks(enclosing)
+            subprocess.run(['git', 'config', '--local', 'core.hooksPath', '.githooks'],
+                           cwd=enclosing, check=True, capture_output=True)
+            before_installed_config = (enclosing / '.git/config').read_bytes()
+            decision2 = setup_hooks.plan(unpacked)
+            self.assertIsInstance(decision2, list)
+            self.assertIn('enclosing repository', ' '.join(decision2))
+            self.assertEqual((enclosing / '.git/config').read_bytes(),
+                             before_installed_config)
+
+    def test_linked_worktree_refuses_shared_write_that_would_disable_sibling_branch_hooks(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            main_repo = base / 'main'
+            main_repo.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=main_repo, check=True, capture_output=True)
+            self._commit_initial(main_repo)
+
+            existing_hooks = main_repo / '.existing-hooks'
+            existing_hooks.mkdir()
+            main_hook = existing_hooks / 'commit-msg'
+            main_hook.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            main_hook.chmod(0o755)
+
+            branch_inc = base / 'main-branch.gitconfig'
+            branch_inc.write_text('[core]\n\thooksPath = .existing-hooks\n',
+                                  encoding='utf-8')
+            global_cfg = base / 'global.gitconfig'
+            global_cfg.write_text(
+                f'[includeIf "onbranch:main"]\n\tpath = {branch_inc}\n',
+                encoding='utf-8')
+
+            wt = base / 'linked-wt'
+            subprocess.run(
+                ['git', 'worktree', 'add', '-b', 'feat-hooks', str(wt)],
+                cwd=main_repo, check=True, capture_output=True)
+            self.write_hooks(wt)
+
+            for scope in ('global', 'local'):
+                with self.subTest(include_scope=scope):
+                    if scope == 'global':
+                        ctx = mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(global_cfg)})
+                    else:
+                        cfg_path = main_repo / '.git/config'
+                        orig_cfg = cfg_path.read_text(encoding='utf-8')
+                        cfg_path.write_text(
+                            orig_cfg + f'[includeIf "onbranch:main"]\n\tpath = {branch_inc}\n',
+                            encoding='utf-8')
+                        ctx = mock.patch.dict(os.environ, {})
+                    try:
+                        with ctx:
+                            self.assertTrue(
+                                os.path.samefile(self._resolved_hook(main_repo, 'commit-msg'),
+                                                 main_hook))
+                            before_config = (main_repo / '.git/config').read_bytes()
+                            before_state = _snapshot_git_state(main_repo / '.git')
+
+                            decision = setup_hooks.plan(wt)
+                            self.assertIsInstance(decision, list)
+                            self.assertIn('shared', ' '.join(decision).lower())
+                            self.assertEqual(setup_hooks.main(wt), 1)
+                            with self.assertRaises(ValueError):
+                                setup_hooks.install(wt)
+
+                            self.assertEqual((main_repo / '.git/config').read_bytes(),
+                                             before_config)
+                            self.assertEqual(_snapshot_git_state(main_repo / '.git'),
+                                             before_state)
+                            self.assertTrue(
+                                os.path.samefile(self._resolved_hook(main_repo, 'commit-msg'),
+                                                 main_hook))
+                            self.assertFalse(setup_hooks.worktree_config_enabled(wt))
+                    finally:
+                        if scope == 'local':
+                            (main_repo / '.git/config').write_text(orig_cfg, encoding='utf-8')
+
+    def test_linked_worktree_refuses_shared_write_when_sibling_uses_default_hooks(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            main_repo = base / 'main'
+            main_repo.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=main_repo, check=True, capture_output=True)
+            self._commit_initial(main_repo)
+            self.write_hooks(main_repo)
+
+            wt = base / 'linked-wt'
+            subprocess.run(
+                ['git', 'worktree', 'add', '-b', 'feat-hooks', str(wt)],
+                cwd=main_repo, check=True, capture_output=True)
+            self.write_hooks(wt)
+
+            before_config = (main_repo / '.git/config').read_bytes()
+            for checkout in (wt, main_repo):
+                with self.subTest(checkout=checkout.name):
+                    decision = setup_hooks.plan(checkout)
+                    self.assertIsInstance(decision, list)
+                    self.assertEqual(setup_hooks.main(checkout), 1)
+            self.assertEqual((main_repo / '.git/config').read_bytes(), before_config)
+
+    def test_linked_worktree_uses_worktree_config_when_extension_already_enabled(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            main_repo = base / 'main'
+            main_repo.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=main_repo, check=True, capture_output=True)
+            self._commit_initial(main_repo)
+
+            existing_hooks = main_repo / '.existing-hooks'
+            existing_hooks.mkdir()
+            main_hook = existing_hooks / 'commit-msg'
+            main_hook.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            main_hook.chmod(0o755)
+
+            branch_inc = base / 'main-branch.gitconfig'
+            branch_inc.write_text('[core]\n\thooksPath = .existing-hooks\n',
+                                  encoding='utf-8')
+            global_cfg = base / 'global.gitconfig'
+            global_cfg.write_text(
+                f'[includeIf "onbranch:main"]\n\tpath = {branch_inc}\n',
+                encoding='utf-8')
+
+            wt = base / 'linked-wt'
+            subprocess.run(
+                ['git', 'worktree', 'add', '-b', 'feat-hooks', str(wt)],
+                cwd=main_repo, check=True, capture_output=True)
+            self.write_hooks(wt)
+            shutil.copy2(ROOT / '.githooks/commit-msg', wt / '.githooks/commit-msg')
+            (wt / '.githooks/commit-msg').chmod(0o755)
+            tools_dir = wt / 'tools'
+            tools_dir.mkdir()
+            shutil.copy2(ROOT / 'tools/commitlint.py', tools_dir / 'commitlint.py')
+
+            subprocess.run(
+                ['git', 'config', '--local', 'core.repositoryformatversion', '1'],
+                cwd=main_repo, check=True, capture_output=True)
+            subprocess.run(
+                ['git', 'config', '--local', 'extensions.worktreeConfig', 'true'],
+                cwd=main_repo, check=True, capture_output=True)
+
+            before_shared = (main_repo / '.git/config').read_bytes()
+            with mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(global_cfg)}):
+                self.assertTrue(setup_hooks.worktree_config_enabled(wt))
+                self.assertEqual(setup_hooks.plan(wt), 'install')
+                self.assertEqual(setup_hooks.main(wt), 0)
+                self.assertEqual(setup_hooks.plan(wt), 'installed')
+                self.assertEqual(setup_hooks.main(wt), 0)
+
+                # Shared config and sibling worktree hook path stay unchanged.
+                self.assertEqual((main_repo / '.git/config').read_bytes(),
+                                 before_shared)
+                self.assertTrue(
+                    os.path.samefile(self._resolved_hook(main_repo, 'commit-msg'),
+                                     main_hook))
+                self.assertTrue(
+                    os.path.samefile(self._resolved_hook(wt, 'commit-msg'),
+                                     wt / '.githooks/commit-msg'))
+
+                # Worktree config enforces commit-msg end-to-end in wt only.
+                rejected = subprocess.run(
+                    ['git', '-c', 'user.name=Example Agent',
+                     '-c', 'user.email=person@example.com',
+                     'commit', '--allow-empty', '-m', 'not conventional'],
+                    cwd=wt, capture_output=True, text=True, encoding='utf-8')
+                self.assertNotEqual(rejected.returncode, 0)
+                accepted = subprocess.run(
+                    ['git', '-c', 'user.name=Example Agent',
+                     '-c', 'user.email=person@example.com',
+                     'commit', '--allow-empty', '-m', 'feat: valid subject'],
+                    cwd=wt, capture_output=True, text=True, encoding='utf-8')
+                self.assertEqual(accepted.returncode, 0,
+                                 accepted.stdout + accepted.stderr)
+
+    def test_linked_worktree_with_bare_or_prunable_sibling_refuses_shared_write(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            src = base / 'src'
+            src.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=src, check=True, capture_output=True)
+            self._commit_initial(src)
+
+            # Case 1: bare repo with a linked worktree.
+            bare = base / 'bare.git'
+            subprocess.run(['git', 'clone', '--bare', str(src), str(bare)],
+                           cwd=base, check=True, capture_output=True)
+            bwt = base / 'bare-wt'
+            subprocess.run(['git', 'worktree', 'add', '-b', 'feat', str(bwt)],
+                           cwd=bare, check=True, capture_output=True)
+            self.write_hooks(bwt)
+            before_bare_cfg = (bare / 'config').read_bytes()
+            self.assertIsInstance(setup_hooks.plan(bwt), list)
+            self.assertEqual(setup_hooks.main(bwt), 1)
+            self.assertEqual((bare / 'config').read_bytes(), before_bare_cfg)
+
+            # Case 2: repo with a deleted (prunable) linked worktree.
+            self.write_hooks(src)
+            gone = base / 'gone-wt'
+            subprocess.run(['git', 'worktree', 'add', '-b', 'gone', str(gone)],
+                           cwd=src, check=True, capture_output=True)
+            shutil.rmtree(gone)
+            before_src_cfg = (src / '.git/config').read_bytes()
+            self.assertIsInstance(setup_hooks.plan(src), list)
+            self.assertEqual(setup_hooks.main(src), 1)
+            self.assertEqual((src / '.git/config').read_bytes(), before_src_cfg)
+
+    def test_global_worktree_config_extension_does_not_enable_worktree_writes(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            main_repo = base / 'main'
+            main_repo.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=main_repo, check=True, capture_output=True)
+            self._commit_initial(main_repo)
+            wt = base / 'linked-wt'
+            subprocess.run(['git', 'worktree', 'add', '-b', 'feat', str(wt)],
+                           cwd=main_repo, check=True, capture_output=True)
+            self.write_hooks(wt)
+
+            global_cfg = base / 'global.gitconfig'
+            global_cfg.write_text('[extensions]\n\tworktreeConfig = true\n',
+                                  encoding='utf-8')
+            before_config = (main_repo / '.git/config').read_bytes()
+            with mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(global_cfg)}):
+                self.assertFalse(setup_hooks.worktree_config_enabled(wt))
+                self.assertEqual(setup_hooks.main(wt), 1)
+            self.assertEqual((main_repo / '.git/config').read_bytes(), before_config)
+
+
 class HookEnvironmentTests(unittest.TestCase):
     """Gate hooks and the fixture launcher clear Git's repository-local env.
 
