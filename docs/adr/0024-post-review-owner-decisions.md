@@ -1,6 +1,8 @@
 # 0024: Apply the owner's post-review process decisions
 
 Status: Accepted
+Supersedes: 0003
+Superseded-by: 0029
 
 ## Context
 

@@ -1,6 +1,7 @@
 # 0045: Bump the template version when fixed files change
 
 Status: Accepted (owner, 2026-11-29)
+Superseded-by: 0055
 
 ## Context
 

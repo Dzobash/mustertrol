@@ -1,6 +1,7 @@
 # 0006: Fail closed for missing personal patterns
 
 Status: Accepted
+Superseded-by: 0027, 0034
 
 ## Context
 

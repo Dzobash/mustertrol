@@ -6,6 +6,22 @@ changed decisions get a new superseding ADR. Proposed is not permission.
 Opt-outs name the standard, reason, owner role, compensating control and review
 date. Sources in this directory record what was checked, not live capability.
 
+## Header format
+
+Every numbered ADR file `NNNN-slug.md` starts with a fixed, machine-readable
+header: the `# NNNN: title` line, a blank line, a `Status:` line with one
+keyword from {Proposed, Accepted, Superseded, Withdrawn} plus optional
+parenthetical metadata, then optional `Supersedes:`, `Superseded-by:` and
+`Amends:` lines listing comma-separated ADR numbers. Supersession links are
+reciprocal: an ADR that `Supersedes:` another must appear in that ADR's
+`Superseded-by:` line. An `Accepted` ADR with a `Superseded-by:` line is
+superseded in stated scope and stays in force for the retained decisions; a
+`Superseded` ADR is fully replaced. `Amends:` links are one-directional.
+`tools/adr_index.py --check` validates the headers, this index, the ADR
+references in project.json and the generated [decisions in
+force](decisions-in-force.md) view; regenerate the view with
+`tools/adr_index.py --write`.
+
 Status note (2026-11-29, round 2s): references to Proposed licences in older
 ADRs, including 0024, 0029, 0042 and 0043, record their earlier checkpoints.
 Mustertrol's own licence and disclosure route are now Accepted in 0015 and

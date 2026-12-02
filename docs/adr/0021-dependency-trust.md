@@ -1,6 +1,7 @@
 # 0021: Apply risk-scaled dependency trust
 
 Status: Accepted
+Superseded-by: 0027
 
 ## Context
 

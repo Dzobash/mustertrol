@@ -1,8 +1,8 @@
 # 0028: Create repositories from fixed files and an interview
 
 Status: Accepted (owner, 2026-11-09)
-
-Supersedes: 0002 creation route; 0011 update mechanism; 0018; 0026 generator-only future new/update requirements.
+Supersedes: 0002, 0011, 0018, 0026
+Superseded-by: 0044
 
 ## Context
 

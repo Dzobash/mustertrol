@@ -1,6 +1,7 @@
 # 0003: Use make, mise and pre-commit
 
 Status: Accepted
+Superseded-by: 0024, 0029
 
 ## Context
 

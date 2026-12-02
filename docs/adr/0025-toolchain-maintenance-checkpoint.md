@@ -1,6 +1,6 @@
 # 0025: Resolve candidate toolchain findings before adoption
 
-Status: Proposed
+Status: Withdrawn
 
 ## Context
 

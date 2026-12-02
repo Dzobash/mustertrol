@@ -2,6 +2,11 @@
 
 Status: Proposed
 
+<!-- Optional header lines, one key per line, comma-separated ADR numbers:
+     Supersedes: 0000
+     Superseded-by: 0000
+     Amends: 0000 -->
+
 ## Context
 
 Problem, requirements, constraints and source evidence.

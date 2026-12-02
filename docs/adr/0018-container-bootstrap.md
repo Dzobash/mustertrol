@@ -1,6 +1,7 @@
 # 0018: Run Copier in a hardened container
 
 Status: Accepted
+Superseded-by: 0026, 0028
 
 ## Context
 

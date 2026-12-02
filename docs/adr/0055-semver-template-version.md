@@ -1,10 +1,7 @@
 # 0055: Version the template with SemVer
 
 Status: Accepted (owner, 2026-12-02)
-
-Supersedes: [ADR 0045](0045-template-version-scheme.md) (version string format
-and ordering; the development-only version lock, SHA-256 digest check and
-historical version preservation continue under SemVer).
+Supersedes: 0045
 
 ## Context
 

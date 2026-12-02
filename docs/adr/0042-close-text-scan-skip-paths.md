@@ -1,6 +1,7 @@
 # 0042: Close remaining text-scan skip paths
 
 Status: Accepted (owner's round-2p brief, 2026-11-29)
+Amends: 0041
 
 ## Context and sources
 

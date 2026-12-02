@@ -1,6 +1,7 @@
 # 0004: Raise maturity explicitly
 
 Status: Accepted
+Superseded-by: 0029
 
 ## Context
 

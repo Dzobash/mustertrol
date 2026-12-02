@@ -1,6 +1,7 @@
 # 0033: Resolve the round-2i maintenance flag before pinning
 
-Status: Proposed (maintenance checkpoint, 2026-11-24)
+Status: Superseded (maintenance checkpoint, 2026-11-24)
+Superseded-by: 0034
 
 ## Context
 

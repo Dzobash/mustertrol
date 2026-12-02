@@ -1,6 +1,7 @@
 # 0031: Use upstream Betterleaks v1.10.0 with its known detection limit
 
 Status: Accepted (owner, 2026-11-10; option 2)
+Superseded-by: 0034
 
 ## Context
 

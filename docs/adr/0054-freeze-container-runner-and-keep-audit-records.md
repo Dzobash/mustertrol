@@ -1,9 +1,7 @@
 # 0054: Freeze the development container runner and keep public audit records
 
 Status: Accepted (owner, 2026-12-02, full-auto: option b)
-
-Amends: [ADR 0026](0026-audited-containers.md) (runner lifecycle status,
-approval-gate home and public audit-record review).
+Amends: 0026
 
 ## Context
 

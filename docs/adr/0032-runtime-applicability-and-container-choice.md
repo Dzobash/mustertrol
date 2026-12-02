@@ -1,9 +1,7 @@
 # 0032: Follow runtime output and omit the unused container answer
 
 Status: Accepted (owner round-2f brief, 2026-11-10)
-
-Supersedes: ADR 0030's docs-only wording for logging applicability only.
-The seven starter standards and all other decisions remain unchanged.
+Supersedes: 0030
 
 ## Context
 

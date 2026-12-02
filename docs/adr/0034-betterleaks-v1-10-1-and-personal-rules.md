@@ -1,6 +1,8 @@
 # 0034: Update Betterleaks and isolate personal rules
 
 Status: Accepted (owner, 2026-11-25)
+Supersedes: 0006, 0027, 0031, 0033
+Superseded-by: 0035
 
 ## Context
 
