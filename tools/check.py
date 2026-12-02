@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 from instructions import check as instruction_check
 from commitlint import valid
 from files import source_files
+from adr_index import check as adr_check
 from privacy import pattern_path, scan
 from strip_metadata import check as metadata_check
 from policy import validate
@@ -265,6 +266,7 @@ def stages(files, config, *, pre_push=False):
         raise ValueError("visibility must be answered")
     required_ignores()
     structure(files)
+    adr_check(ROOT, config)
     instruction_check(ROOT, files)
     # Metadata first: its fix line names the cause when a value such as
     # Inkscape's software note in a PNG would also trip tier 3.

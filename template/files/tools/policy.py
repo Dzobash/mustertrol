@@ -55,6 +55,26 @@ def published_blobs(config):
     return pairs, adr
 
 
+ADR_REFERENCE_KEYS = ("tier3_adr", "metadata_adr", "published_blobs_adr")
+
+
+def adr_references(config):
+    """project.json keys whose value must name a docs/adr/ file.
+
+    Shape is validated here; existence and Accepted status are checked by
+    tools/adr_index.py, which reads the ADR headers.
+    """
+    references = {}
+    for key in ADR_REFERENCE_KEYS:
+        value = config.get(key)
+        if value is None:
+            continue
+        if not exact_path(value) or not value.startswith('docs/adr/') or not value.endswith('.md'):
+            raise ValueError(key + ' must be a docs/adr/ Markdown path or null')
+        references[key] = value
+    return references
+
+
 def validate(config):
     choices = {
         "visibility": {"public", "private"},
@@ -96,3 +116,4 @@ def validate(config):
         raise ValueError("structured logging cannot be disabled for runtime outputs")
     metadata_paths(config)
     published_blobs(config)
+    adr_references(config)

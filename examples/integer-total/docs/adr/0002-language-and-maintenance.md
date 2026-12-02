@@ -1,6 +1,6 @@
 # 0002: Demonstrate a Python standard-library command
 
-Status: Proposed maintenance approval; illustrative implementation only
+Status: Proposed (maintenance approval; illustrative implementation only)
 
 ## Context
 
