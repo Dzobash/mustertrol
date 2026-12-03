@@ -71,6 +71,38 @@ jobs:
           echo "PROJECT_PRIVACY_FILE=$RUNNER_TEMP/personal-patterns.txt" >> "$GITHUB_ENV"
           # Template samples are fresh repositories and find the scanner on PATH only.
           echo "$GITHUB_WORKSPACE/.tools/betterleaks" >> "$GITHUB_PATH"
+          # Real-scanner unit probes copy this binary; make check fails if any test skips.
+          test -x "$GITHUB_WORKSPACE/.tools/betterleaks/betterleaks"
+          echo "HISTORY_REAL_SCANNER=$GITHUB_WORKSPACE/.tools/betterleaks/betterleaks" >> "$GITHUB_ENV"
 
       - name: make check
         run: make check
+
+  samples-python-3-11:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v7.0.1, maintenance check in ADR 0053.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # actions/setup-python v7.1.0, maintenance check in ADR 0053.
+      # KICKOFF.md promises Python 3.11 or newer; exercise assembled samples on 3.11.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Confirm Python 3.11 and record runner Git version
+        run: |
+          python3 -c 'import platform, sys; print("Python", platform.python_version()); assert sys.version_info[:2] == (3, 11)'
+          git --version
+
+      - name: Install the pinned secret scanner (hash-checked, repository-local)
+        run: make scanner
+
+      - name: Expose the repository-local scanner to assembled samples
+        run: echo "$GITHUB_WORKSPACE/.tools/betterleaks" >> "$GITHUB_PATH"
+
+      - name: Run the sample suite on Python 3.11
+        run: python3 -X warn_default_encoding -W error::EncodingWarning tools/template_samples.py

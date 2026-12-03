@@ -3,8 +3,10 @@
 Follow this guide when the user asks to use mustertrol. Work on one new
 repository at a time. Creating its files needs Git and file access. Running
 its checks also needs Python 3.11 or newer and make. No generator, container
-or container engine is needed to create it. Version 1 is tested on Linux only;
-macOS is untested and Windows is unsupported.
+or container engine is needed to create it. Version 1 is tested on Linux only
+with Python 3.11 (sample suite in CI), the pinned Python in `mise.toml` (full
+gate) and Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN. macOS is
+untested and Windows is unsupported.
 
 The [manifest](template/manifest.json) lists the files to copy unchanged.
 These are the **fixed files**. The AI writes the **tailored files** for the
@@ -387,7 +389,9 @@ Both tiers also scan commit and annotated-tag message bodies, including pushed
 nested tags, and embedded mergetag messages in the same commit scopes. Notes refs
 are scanned as patches on manual/creation scans and notes-ref updates; a branch
 update does not add them. Git identity fields and other non-identity headers are
-outside the scan. Checks require Git 2.36 or newer for the message batch reader.
+outside the scan. The message batch reader uses `--batch-command` (introduced
+in Git 2.36); checks are tested on Git 2.56.1, and testing on the Git 2.36
+minimum is NOT RUN (`published_blobs` exemptions also need Git 2.45 or later).
 Message findings show only kind, object ID, rule and line; verified false secret
 findings can use the stable ignore entry in the copied checks guide.
 Use `make history-scan` in the chosen scan schedule too; a shallow clone is

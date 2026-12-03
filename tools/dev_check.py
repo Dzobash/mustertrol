@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import check
@@ -115,6 +116,29 @@ def _stage_environment():
         os.environ.update(saved)
 
 
+_UNITTEST_RUNNER = """
+import json
+import sys
+import unittest
+
+start_dir, pattern, summary_path = sys.argv[1:4]
+suite = unittest.TestLoader().discover(start_dir=start_dir, pattern=pattern)
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+payload = {
+    "tests_run": result.testsRun,
+    "was_successful": result.wasSuccessful(),
+    "skipped": [[str(test), str(reason)] for test, reason in result.skipped],
+}
+with open(summary_path, "w", encoding="utf-8") as handle:
+    json.dump(payload, handle)
+sys.exit(0 if result.wasSuccessful() else 1)
+"""
+
+
+class NotRunError(ValueError):
+    """Gate refused to pass because required checks or tests did not execute."""
+
+
 def is_template_source(root):
     """Only the template source keeps the fixed tree; a copy never receives it."""
     return (root / "template/manifest.json").is_file()
@@ -128,6 +152,50 @@ def run_tests(args=None, *, root=ROOT, environ=None):
          "-m", "unittest", *targets],
         cwd=root, env=fixture_env(environ), check=True,
     )
+
+
+def format_skips(skipped):
+    """Format skipped unittest entries as an honest NOT RUN summary line."""
+    if not skipped:
+        return None
+    reasons = sorted({" ".join(str(reason).split()) or "no reason given"
+                      for _, reason in skipped})
+    return f"NOT RUN: {len(skipped)} skipped tests ({'; '.join(reasons)})"
+
+
+def run_unit_suite(root=ROOT, start_dir="tests", pattern="test*.py", environ=None):
+    """Run the suite in a Git-isolated fixture env and refuse skipped tests."""
+    with tempfile.TemporaryDirectory(prefix="dev-check-tests-") as scratch:
+        summary_path = Path(scratch) / "summary.json"
+        cmd = [
+            sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
+            "-c", _UNITTEST_RUNNER, str(start_dir), str(pattern), str(summary_path),
+        ]
+        proc = subprocess.run(cmd, cwd=root, env=fixture_env(environ))
+        if not summary_path.is_file():
+            if proc.returncode:
+                raise subprocess.CalledProcessError(proc.returncode, cmd)
+            raise NotRunError("NOT RUN: unit test runner produced no summary")
+        try:
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            raise NotRunError("NOT RUN: unit test runner produced an invalid summary") from None
+        skipped = summary.get("skipped") if isinstance(summary, dict) else None
+        tests_run = summary.get("tests_run") if isinstance(summary, dict) else None
+        if (not isinstance(skipped, list)
+                or not all(isinstance(item, list) and len(item) == 2 for item in skipped)
+                or isinstance(tests_run, bool) or not isinstance(tests_run, int)):
+            raise NotRunError("NOT RUN: unit test runner produced an invalid summary")
+        skip_line = format_skips(skipped)
+        if proc.returncode:
+            if skip_line:
+                print(skip_line)
+            raise subprocess.CalledProcessError(proc.returncode, cmd)
+        if skip_line:
+            raise NotRunError(skip_line)
+        if tests_run <= 0:
+            raise NotRunError("NOT RUN: 0 unit tests executed")
+        return summary
 
 
 def main():
@@ -149,7 +217,7 @@ def main():
     # GIT_INDEX_FILE.
     subprocess.run([sys.executable, "tools/template_samples.py"],
                    cwd=ROOT, env=isolated, check=True)
-    run_tests(root=ROOT, environ=isolated)
+    run_unit_suite(root=ROOT, environ=isolated)
     print("PASS: development gate at maturity 1; levels 2/3 inactive")
 
 
@@ -162,6 +230,9 @@ if __name__ == "__main__":
             raise ValueError("usage: dev_check.py [--test [unittest-args...]]")
         else:
             main()
+    except NotRunError as error:
+        print(error)
+        sys.exit(1)
     except (ValueError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}")
         sys.exit(1)

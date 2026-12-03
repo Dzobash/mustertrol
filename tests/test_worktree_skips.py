@@ -312,8 +312,7 @@ class SkipRouteTests(unittest.TestCase):
         # Tier 1 plants one runtime ghp_ canary at the scan-copy root. It is not
         # padded, renamed or translated into the ignore file, and its token is
         # removed before any finding is printed. Tier 2 does not plant one.
-        if self.PIN_VERSION != '1.10.0':
-            self.skipTest('scanner double only')
+        self.assertEqual(self.PIN_VERSION, '1.10.0')
         path = self.write('notes.txt', b'plain\n')
         observed = []
         real_run = scanner.subprocess.run
@@ -362,8 +361,7 @@ class SkipRouteTests(unittest.TestCase):
         # look-alike name, a second hit, another rule, an absolute path
         # outside the scan copy, exit 0, a failed process, stderr, a non-list
         # or invalid JSON must not become a pass or hide a real finding.
-        if self.PIN_VERSION != '1.10.0':
-            self.skipTest('scanner double only')
+        self.assertEqual(self.PIN_VERSION, '1.10.0')
         not_run = 'tier 1 NOT RUN: scanner did not read the scan copy (check TMPDIR)'
         report_error = 'tier 1 FAIL: scanner execution or report error (diagnostics withheld)'
         other = 'scan-canary-' + ('ab' * 12) + '.txt'
@@ -481,8 +479,7 @@ class SkipRouteTests(unittest.TestCase):
             self.assertNotIn('did not read the scan copy', error or '')
 
     def test_scanner_that_reports_nothing_is_not_run_not_pass(self):
-        if self.PIN_VERSION != '1.10.0':
-            self.skipTest('scanner double only')
+        self.assertEqual(self.PIN_VERSION, '1.10.0')
         tool = scanner.local_path(self.root)
         tool.write_text('#!/usr/bin/env python3\nimport sys\n'
                         'if sys.argv[1:] == ["--version"]:\n'
@@ -499,6 +496,11 @@ class SkipRouteTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('HISTORY_REAL_SCANNER'), 'real scanner probe is opt-in')
 class RealSkipRouteTests(SkipRouteTests):
     """The same fixtures and assertions against the real pinned binary."""
+
+    # Scanner-double-only probes stay on SkipRouteTests so real-binary runs skip nothing.
+    test_tier1_canary_is_unpadded_and_left_out_of_the_report = None
+    test_canary_match_and_bad_reports_do_not_hide_a_real_result = None
+    test_scanner_that_reports_nothing_is_not_run_not_pass = None
 
     PIN_VERSION = '1.10.1'  # tools/scanner-pin.json's pinned upstream version.
     TIER1 = ('ghp_' + secrets.token_hex(18)).encode()  # Synthetic, made at run time.

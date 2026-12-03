@@ -1,0 +1,221 @@
+"""Verify honest skip reporting in the development gate and CI workflow wiring."""
+import contextlib
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import check
+import dev_check
+
+
+class DevCheckSkipTests(unittest.TestCase):
+    def _quiet_run(self, root):
+        real_run = subprocess.run
+
+        def run(cmd, **kw):
+            return real_run(cmd, **kw, stderr=subprocess.DEVNULL)
+
+        with patch.object(dev_check.subprocess, "run", side_effect=run):
+            return dev_check.run_unit_suite(root=root, start_dir="tests")
+
+    def test_format_skips_summarizes_counts_and_unique_reasons(self):
+        self.assertIsNone(dev_check.format_skips([]))
+        self.assertEqual(
+            dev_check.format_skips([
+                ["test_a", "real scanner probe is opt-in"],
+                ["test_b", "real scanner probe is opt-in"],
+            ]),
+            "NOT RUN: 2 skipped tests (real scanner probe is opt-in)",
+        )
+        self.assertEqual(
+            dev_check.format_skips([
+                ["test_a", "beta\nreason"],
+                ["test_b", "alpha"],
+                ["test_c", "   "],
+            ]),
+            "NOT RUN: 3 skipped tests (alpha; beta reason; no reason given)",
+        )
+
+    def test_skipped_tests_report_not_run_and_never_count_as_pass(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "test_synthetic_skip.py").write_text(
+                "import unittest\n\n"
+                "@unittest.skipUnless(False, 'real scanner probe is opt-in')\n"
+                "class OptInProbe(unittest.TestCase):\n"
+                "    def test_probe(self):\n"
+                "        self.fail('should be skipped')\n\n"
+                "class MixedTests(unittest.TestCase):\n"
+                "    def test_ok(self):\n"
+                "        self.assertTrue(True)\n\n"
+                "    def test_missing_prereq(self):\n"
+                "        self.skipTest('missing prerequisite')\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(dev_check.NotRunError) as caught:
+                self._quiet_run(root)
+            self.assertEqual(
+                str(caught.exception),
+                "NOT RUN: 2 skipped tests (missing prerequisite; real scanner probe is opt-in)",
+            )
+
+            # Prove dev_check.main() never prints PASS when tests skip.
+            (root / "template").mkdir()
+            (root / "template/manifest.json").write_text("{}\n", encoding="utf-8")
+            (root / "project.json").write_text('{"maturity": 1, "visibility": "public"}\n', encoding="utf-8")
+            output = io.StringIO()
+            real_run = subprocess.run
+            with patch.object(dev_check, "ROOT", root), \
+                    patch.object(check, "source_files", return_value=[]), \
+                    patch.object(check, "stages"), \
+                    patch.object(dev_check.subprocess, "run", side_effect=lambda cmd, **kw: (
+                        real_run(cmd, **kw, stderr=subprocess.DEVNULL) if "-c" in cmd
+                        else subprocess.CompletedProcess(cmd, 0)
+                    )), \
+                    contextlib.redirect_stdout(output):
+                with self.assertRaises(dev_check.NotRunError) as main_caught:
+                    dev_check.main()
+            self.assertEqual(
+                str(main_caught.exception),
+                "NOT RUN: 2 skipped tests (missing prerequisite; real scanner probe is opt-in)",
+            )
+            self.assertNotIn("PASS:", output.getvalue())
+
+            # Prove the dev_check.py CLI entry point exits 1 and prints NOT RUN (never PASS).
+            harness = (
+                "import runpy, subprocess, sys\n"
+                "from pathlib import Path\n"
+                "from unittest.mock import patch\n"
+                "tools = Path(sys.argv[1])\n"
+                "root = Path(sys.argv[2])\n"
+                "sys.path.insert(0, str(tools))\n"
+                "import check\n"
+                "real_run = subprocess.run\n"
+                "sys.argv = [str(tools / 'dev_check.py')]\n"
+                "with patch.object(check, 'source_files', return_value=[]), "
+                "patch.object(check, 'stages'), "
+                "patch.object(subprocess, 'run', side_effect=lambda cmd, **kw: "
+                "real_run(cmd, **{**kw, 'cwd': root}) if '-c' in cmd else subprocess.CompletedProcess(cmd, 0)):\n"
+                "    runpy.run_path(str(tools / 'dev_check.py'), run_name='__main__')\n"
+            )
+            cli = subprocess.run(
+                [sys.executable, "-c", harness, str(ROOT / "tools"), str(root)],
+                capture_output=True, encoding="utf-8",
+            )
+            self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+            self.assertIn(
+                "NOT RUN: 2 skipped tests (missing prerequisite; real scanner probe is opt-in)",
+                cli.stdout,
+            )
+            self.assertNotIn("PASS:", cli.stdout)
+
+    def test_failing_suite_still_prints_not_run_for_skips_and_fails(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "test_fail_and_skip.py").write_text(
+                "import unittest\n\n"
+                "class FailAndSkip(unittest.TestCase):\n"
+                "    def test_fail(self):\n"
+                "        self.fail('deliberate failure')\n\n"
+                "    def test_skip(self):\n"
+                "        self.skipTest('synthetic skip')\n",
+                encoding="utf-8",
+            )
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), self.assertRaises(subprocess.CalledProcessError):
+                self._quiet_run(root)
+            self.assertIn("NOT RUN: 1 skipped tests (synthetic skip)", output.getvalue())
+
+    def test_zero_discovered_tests_is_not_run_not_pass(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "tests").mkdir()
+            with self.assertRaisesRegex(dev_check.NotRunError, r"^NOT RUN: 0 unit tests executed$"):
+                self._quiet_run(root)
+
+    def test_passing_suite_with_zero_skips_succeeds(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "test_pass.py").write_text(
+                "import unittest\n\n"
+                "class PassOnly(unittest.TestCase):\n"
+                "    def test_ok(self):\n"
+                "        self.assertEqual(1 + 1, 2)\n",
+                encoding="utf-8",
+            )
+            summary = self._quiet_run(root)
+            self.assertEqual(summary["tests_run"], 1)
+            self.assertEqual(summary["skipped"], [])
+
+    def test_genuinely_unavailable_checks_keep_not_run_output(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            subprocess.run(["git", "init", "-b", "unborn-task"], cwd=root, env=env,
+                           check=True, capture_output=True)
+            readme = root / "README.md"
+            readme.write_text("# Sample\n", encoding="utf-8")
+            output = io.StringIO()
+            with patch.object(check, "ROOT", root), contextlib.redirect_stdout(output):
+                check.structure([readme])
+                check.history()
+            text = output.getvalue()
+            self.assertIn(
+                "NOT RUN: external link availability and Markdown anchor validation (offline gate)",
+                text,
+            )
+            self.assertIn(
+                "NOT RUN: commit history lint (unborn branch); commit-msg hook covers first commit",
+                text,
+            )
+
+    def test_real_skip_route_tests_do_not_collect_double_only_methods(self):
+        import test_worktree_skips
+
+        double_only = (
+            "test_tier1_canary_is_unpadded_and_left_out_of_the_report",
+            "test_canary_match_and_bad_reports_do_not_hide_a_real_result",
+            "test_scanner_that_reports_nothing_is_not_run_not_pass",
+        )
+        double_names = set(unittest.defaultTestLoader.getTestCaseNames(test_worktree_skips.SkipRouteTests))
+        real_names = set(unittest.defaultTestLoader.getTestCaseNames(test_worktree_skips.RealSkipRouteTests))
+        for name in double_only:
+            self.assertIn(name, double_names)
+            self.assertNotIn(name, real_names)
+        self.assertGreater(len(real_names), 0)
+
+    def test_ci_workflow_enables_real_scanner_and_lowest_python_with_sha_pins(self):
+        workflow = (ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8")
+        uses_lines = [line.strip() for line in workflow.splitlines() if re.match(r"^\s*-?\s*uses:", line)]
+        self.assertGreaterEqual(len(uses_lines), 4)
+        for line in uses_lines:
+            self.assertRegex(line, r"uses:\s+[^@\s]+@[0-9a-f]{40}(\s+#.*)?$")
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertIn('HISTORY_REAL_SCANNER=$GITHUB_WORKSPACE/.tools/betterleaks/betterleaks', workflow)
+        self.assertIn('python-version: "3.11"', workflow)
+        self.assertIn("tools/template_samples.py", workflow)
+
+    def test_docs_state_tested_git_version_and_mark_minimum_not_run(self):
+        for name in ("KICKOFF.md", "README.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(doc=name):
+                self.assertIn("2.56.1", text)
+                self.assertRegex(text, r"Git 2\.36\s+minimum\s+is\s+NOT RUN")
+
+
+if __name__ == "__main__":
+    unittest.main()

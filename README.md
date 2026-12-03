@@ -53,13 +53,18 @@ See the [working integer-total example](examples/integer-total/README.md),
 including its program, log contract, tests and tailored decisions.
 It demonstrates the files, not a completed real-user kickoff.
 
-Tested on Linux only. macOS is untested. Windows is unsupported in version 1.
+Tested on Linux only (Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN).
+macOS is untested. Windows is unsupported in version 1.
 The [MIT-licensed](LICENSE) source has been public on GitHub since 2026-12-01.
 As of 2026-12-02, there are no tagged releases. New pushes and release
 publication require the owner's authorization.
 
-GitHub Actions runs `make check`. The [passing run on 2026-12-01](https://github.com/Dzobash/mustertrol/actions/runs/46752368724)
-used an empty personal-pattern file. See [ADR 0053](docs/adr/0053-github-ci-and-native-security.md)
+GitHub Actions runs `make check` on the pinned Python in `mise.toml` (with
+`HISTORY_REAL_SCANNER` set so real-scanner tests execute and any skipped test
+fails the gate) and runs the sample suite on Python 3.11. The earlier
+[passing run on 2026-12-01](https://github.com/Dzobash/mustertrol/actions/runs/46752368724)
+used an empty personal-pattern file and predated `HISTORY_REAL_SCANNER` in CI.
+See [ADR 0053](docs/adr/0053-github-ci-and-native-security.md)
 for the hosted controls and the local checks they leave to the owner.
 Kickoff trial 1 used blank synthetic personal rules. The
 [round-2s validation](docs/reference/round-2s-validation.md#remaining-limits-and-not-run)
