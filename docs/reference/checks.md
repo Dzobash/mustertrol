@@ -64,8 +64,9 @@ invariants everywhere and models:
   destination cut short by a code span or comment is not read as a link (so a
   destination that itself holds a code span is not checked). A line that begins
   with an HTML comment starts an HTML block, so it is no heading, setext
-  underline or table row. A heading's text is rendered text: a comment inside it
-  is removed when its slug is made;
+  underline or table row. A heading's text is rendered text: a comment that
+  opens and closes on the heading's own line is removed when its slug is made.
+  A comment that starts in a heading and closes on a later line is not modelled;
 - **Invariant B, escapes before terminators.** Every destination form
   (inline bare, inline `<...>`, reference bare, reference `<...>`) consumes a
   backslash escape (`\)`, `\>`, `\]`, `\\` and the other ASCII punctuation)
@@ -87,7 +88,7 @@ invariants everywhere and models:
 
 Not modelled, so a pass is not proof of a working anchor on every renderer:
 indented code blocks, links inside HTML blocks, multi-line setext headings,
-nested containers beyond simple blockquotes (a fence or table inside a
+a heading comment that closes on a later line, nested containers beyond simple blockquotes (a fence or table inside a
 blockquote or list item), anchors in non-Markdown files and renderer-specific
 slug quirks. A case outside this subset is a follow-up note, not a defect of
 the gate.
