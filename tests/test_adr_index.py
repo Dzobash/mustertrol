@@ -278,6 +278,10 @@ class ReviewRegressionTests(unittest.TestCase):
         # HISTORY_REAL_SCANNER in CI and the samples-python-3-11 job, all without
         # altering any existing text.
         adr_0053_notes = (
+            '\nNote (2026-12-03, [ADR 0059](0059-head-bound-merge-command.md)): the subject\n'
+            'replacement above is superseded in stated scope. CI now keeps GitHub\'s merge\n'
+            'candidate unmodified and lints the event\'s base and head instead, so the\n'
+            'tested commit is the one GitHub built.\n',
             '\nNote (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)):\n'
             '"`main` has no branch protection" above is superseded in stated scope: a\n'
             'pull request is required, merging is squash-only with a Conventional title\n'

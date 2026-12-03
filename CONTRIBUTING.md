@@ -75,6 +75,34 @@ new head a short focused review before pushing. Recover a bad subject on
 the owner's approval, rename it with the same tree and parents in a single
 force-push, restore the block, and record a dated note.
 
+`make merge PR=<n> REVIEWED=<sha>` is how a pull request is merged
+([ADR 0059](docs/adr/0059-head-bound-merge-command.md)). It refuses unless the
+pull request is open, undraft, not conflicting and targets `main`; its head is
+the commit you reviewed; the base branch still points at the commit the run
+tested; GitHub's own merge candidate is built from that base and head; a
+successful `check` run recorded that base, that head and the tree the merge
+produces; `main` has strict protection with at least one required status check
+and no admin or ruleset bypass; the live title is still a Conventional subject
+of a locally fetched branch commit (using CI's exact subject unwrapping); the
+exact stored message round-trips its `Co-Authored-By` trailers, holds no skip
+token (`[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]`
+and `[skip checks]` in any bracketed spelling, or an unbracketed
+`skip-checks: true` / `skip-checks:true` trailer key), and scans clean at tiers
+1 and 2. When the pull request changes workflow or gate files, it prints a
+`NOTICE:` listing them so you confirm the reviewer checked them. Immediately
+before merging, it re-reads the pull request, base tip and protection, then
+merges that exact commit id with `sha` and verifies both the merged pull
+request (`merged: true`, base `main`, `merge_commit_sha`) and the returned
+commit (sole parent equal to the tested base tip, subject, tree and the
+`Co-Authored-By` lines `git interpret-trailers` parses). Export `GH_TOKEN` (visible ASCII only, with no leading or trailing
+whitespace) for one run; the tool never prints, stores, reuses or passes it to
+child processes. A pull request whose
+head is in another repository (a fork) is currently refused because GitHub can
+leave `pull_requests` empty on workflow runs for fork pull requests, so run
+evidence cannot be matched; no manual fork-merge route is defined (ADR 0059). A green run from before the base moved
+cannot be reused because "Re-run" replays the old commit: push and wait for a
+new run.
+
 ## Ownership
 
 Each task has one named writer at a time, recorded in the issue or its pull

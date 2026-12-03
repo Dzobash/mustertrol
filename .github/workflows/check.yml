@@ -28,18 +28,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Give the synthetic merge commit a Conventional subject
-        if: github.event_name == 'pull_request'
-        env:
-          GIT_AUTHOR_NAME: ci
-          GIT_AUTHOR_EMAIL: ci@example.com
-          GIT_COMMITTER_NAME: ci
-          GIT_COMMITTER_EMAIL: ci@example.com
-        # Only the message changes; the tree stays the merge candidate. The
-        # history check still reads every real commit subject of the branch.
-        run: |
-          git commit --amend --only --allow-empty -m "chore: merge candidate for CI"
-
       - name: Read the Python pin from mise.toml
         id: pin
         # Parsed as TOML by the runner's own Python, so only [tools].python counts.
@@ -75,7 +63,15 @@ jobs:
           test -x "$GITHUB_WORKSPACE/.tools/betterleaks/betterleaks"
           echo "HISTORY_REAL_SCANNER=$GITHUB_WORKSPACE/.tools/betterleaks/betterleaks" >> "$GITHUB_ENV"
 
+      # The history lint reads the two event tips instead of the commit GitHub
+      # builds, so the tree CI judged is the tree GitHub built: the commit
+      # under test is never rewritten (ADR 0059). The gate records the base,
+      # the head and the tree it tested; `make merge` reads that record and
+      # refuses unless all three still match.
       - name: make check
+        env:
+          TESTED_BASE: ${{ github.event.pull_request.base.sha }}
+          TESTED_HEAD: ${{ github.event.pull_request.head.sha }}
         run: make check
 
   samples-python-3-11:

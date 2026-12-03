@@ -1,7 +1,7 @@
 # 0053: Run the gate and code scanning on GitHub
 
 Status: Accepted (owner, 2026-12-01: option A)
-Superseded-by: 0056
+Superseded-by: 0056, 0059
 
 ## Context
 
@@ -90,6 +90,11 @@ A pull request run checks GitHub's merge candidate, so the gate judges the tree
 that merging would produce even when `main` has moved. Only the synthetic merge
 commit's subject is replaced, with `chore: merge candidate for CI`; the tree
 and every real commit subject stay as they are.
+
+Note (2026-12-03, [ADR 0059](0059-head-bound-merge-command.md)): the subject
+replacement above is superseded in stated scope. CI now keeps GitHub's merge
+candidate unmodified and lints the event's base and head instead, so the
+tested commit is the one GitHub built.
 
 CI uses the Python version pinned in `mise.toml` (ADR 0003), installed by
 `actions/setup-python` and checked before the gate runs, not the runner

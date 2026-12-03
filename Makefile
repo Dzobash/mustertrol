@@ -8,7 +8,13 @@ export AGENT RECIPE
 override FILE := $(value FILE)
 export FILE
 
-.PHONY: strip-metadata history-scan scanner check privacy-init test container-run example sync-tools setup
+# ADR 0059: the merge binds a reviewed head to a tested tree, so both are
+# frozen like FILE and passed as data, never as Make expressions.
+override PR := $(value PR)
+override REVIEWED := $(value REVIEWED)
+export PR REVIEWED
+
+.PHONY: strip-metadata history-scan scanner check privacy-init test container-run example sync-tools setup merge
 # template/files/tools/ is canonical. tools/ holds generated copies for this
 # development gate plus the root-only files listed in tools/tool_tree.py. The
 # gate is root-only; the shipped check.py stays consumer-only.
@@ -17,6 +23,9 @@ check:
 
 setup:
 	python3 tools/setup_hooks.py
+
+merge:
+	python3 tools/merge_pr.py "$$PR" "$$REVIEWED"
 
 privacy-init:
 	python3 tools/privacy_init.py
