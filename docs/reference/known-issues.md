@@ -19,8 +19,8 @@ pass.
 
 | Symptom | Affected | Workaround | Issue |
 | --- | --- | --- | --- |
-| The metadata check misreads some PDF structures: dictionary comments, a slow `/T(` flood, `#xx` escapes in `/Encrypt`, `/Prev`, `/XRef` and `/Filter`, inflate/predictor/ratio edge cases, stream keyword boundaries, annotations with an indirect `/Subtype`, a clean `/DCTDecode` JPEG with an indirect `/Length` | Metadata check (round-2t onward, including `0.1.0-dev.11`) | Export a clean copy from your PDF program; an unreadable case fails, never passes | [#56](https://github.com/Dzobash/mustertrol/issues/56) |
-| A clean ASCII PDF can fail the generic text-formatting check | Same | Re-export the PDF; if it still fails, keep it out of the repository until fixed | [#57](https://github.com/Dzobash/mustertrol/issues/57) |
+| The metadata check misreads some PDF structures: dictionary comments, a slow `/T(` flood, `#xx` escapes in `/Encrypt`, `/Prev`, `/XRef` and `/Filter`, inflate/predictor/ratio edge cases, stream keyword boundaries, annotations with an indirect `/Subtype`, a clean `/DCTDecode` JPEG with an indirect `/Length` | Metadata check (round-2t onward, including `0.1.0-dev.11`) | Export a clean copy from your PDF program and review PDFs by hand; unreadable structures fail, but escaped names and indirect annotation subtypes can be missed | [#56](https://github.com/Dzobash/mustertrol/issues/56) |
+| A clean ASCII PDF can fail the generic text-formatting check (trailing spaces or no final newline) | All | Keep the ASCII PDF out of the repository until fixed; a PDF with binary (non-UTF-8) bytes, such as compressed streams, is not text-checked | [#57](https://github.com/Dzobash/mustertrol/issues/57) |
 | Duplicate ZIP entries, ZIP expansion cost, very large `document.xml` parts and strict OOXML namespaces are not handled well | Same | Re-save the document in the standard Office format; keep archives small | [#58](https://github.com/Dzobash/mustertrol/issues/58) |
 | XMP prefix variants, PNG `caBX` (C2PA) chunks and GIF trailing bytes are not modelled; a big-endian orientation-only Exif segment always fails | Same | Re-export the image; use `make strip-metadata` where cleanup is offered | [#59](https://github.com/Dzobash/mustertrol/issues/59) |
 | Not checked: visible document text, plain ZIP contents, SVG data-URI images, video/audio, non-standard PDF Info keys (for example `/Company`), inline images in PDFs (scanned-image streams only WARN). PDF cleanup is not offered. Commit and tag message bodies get no tier-3 scan | Same | Review these by hand before pushing; export a clean PDF copy | [#60](https://github.com/Dzobash/mustertrol/issues/60) |
@@ -30,7 +30,7 @@ pass.
 | Copied file and documentation volume is an open usability concern; no new kickoff trial has assessed it | All | None | [#18](https://github.com/Dzobash/mustertrol/issues/18), [#31](https://github.com/Dzobash/mustertrol/issues/31), [#50](https://github.com/Dzobash/mustertrol/issues/50) |
 | Only the Claude and Gemini adapters exist; tool files alone never enforce command boundaries | All | Review other tools' behaviour by hand | [#21](https://github.com/Dzobash/mustertrol/issues/21), [#23](https://github.com/Dzobash/mustertrol/issues/23) |
 | A template version string alone does not identify the source of an older copy; no release tags exist yet | Copies made before `round-2s-v1`; all copies (tags) | Use UPDATING §1's candidate comparisons; new Git-based copies record `template_commit` | [#34](https://github.com/Dzobash/mustertrol/issues/34), [#37](https://github.com/Dzobash/mustertrol/issues/37) |
-| Not yet executed: hosted kickoff, repeat kickoff trial, live enforcement, real forge CI/enforcement, language setup and logging instrumentation, a real update trial of the guide, `make privacy-init` with a real user | All | None; each is NOT RUN, not passed | [#36](https://github.com/Dzobash/mustertrol/issues/36), [#34](https://github.com/Dzobash/mustertrol/issues/34), [#38](https://github.com/Dzobash/mustertrol/issues/38) |
+| Not yet executed: hosted kickoff, repeat kickoff trial, live enforcement, forge CI and enforcement in a generated repository, language setup and logging instrumentation, a real update trial of the guide, `make privacy-init` with a real user | All | None; each is NOT RUN, not passed | [#36](https://github.com/Dzobash/mustertrol/issues/36), [#34](https://github.com/Dzobash/mustertrol/issues/34), [#38](https://github.com/Dzobash/mustertrol/issues/38) |
 | Forge files are not shipped; scheduled scans stay the user's choice | All | Configure your forge yourself | [#28](https://github.com/Dzobash/mustertrol/issues/28), [#29](https://github.com/Dzobash/mustertrol/issues/29), [#17](https://github.com/Dzobash/mustertrol/issues/17) |
 
 The older `metadata_files` and `tier3_files` ADR checks still search the whole
@@ -60,7 +60,8 @@ Its `pinned_bases()` check accepts image references outside ordinary FROM
 lines (`COPY --from=<image>:latest`, `RUN --mount=…,from=<image>:latest`, a
 heredoc end marker ending in a backslash that swallows a following `FROM`).
 These are parser acceptance findings; no engine was run to prove a pull.
-Owner decision 2026-11-09: not fixed, runner frozen. The
+Owner decision 2026-11-09: not fixed; the runner was frozen by
+[ADR 0054](../adr/0054-freeze-container-runner-and-keep-audit-records.md) (2026-12-02). The
 [container approval gate](../../AGENTS.md#container-boundary-round-2c) stays
 open: every pull, build and run needs explicit owner approval naming image and
 purpose. Fake-engine tests do not close it. G2 (an untested redundant base

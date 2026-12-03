@@ -27,7 +27,7 @@ versions.
 | [round-2q-validation.md](round-2q-validation.md) | `round-2q-v1` | 2026-11-29 | Historical: scan-copy canary; ADR 0043 was Proposed then, and is Accepted now |
 | [round-2r-validation.md](round-2r-validation.md) | `round-2r-v1` | 2026-11-29 | Historical: kickoff wording (K1–K5) and the update guide; ADR 0044 is Accepted now |
 | [round-2s-validation.md](round-2s-validation.md) | `round-2s-v1` to `round-2s-v4` | 2026-11-29 | Historical: v1 evidence is superseded by v2–v4; the fixed-file version scheme was replaced by SemVer (ADR 0045, ADR 0055) |
-| [round-2t-validation.md](round-2t-validation.md) | `round-2t-v1` to `round-2t-v5` | 2026-11-29 | Superseded in part by ADR 0051 and ADR 0052 (`round-2t-v5` to `-v28`, recorded in those ADRs and in Git history, not in the file) |
+| [round-2t-validation.md](round-2t-validation.md) | `round-2t-v1` to `round-2t-v4` | 2026-11-29 | Superseded in part by ADR 0051 and ADR 0052 (later `round-2t` versions are recorded in those ADRs and in Git history, not in the file) |
 
 ## Facts that left known-issues
 

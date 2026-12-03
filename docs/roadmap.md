@@ -1,6 +1,7 @@
 # Roadmap
 
-mustertrol is released as `0.1.0` through seven sequential GitHub milestones.
+mustertrol's work is planned in seven sequential GitHub milestones; `0.1.0` is
+released at the sixth, and the seventh holds work after `0.1.0`.
 The milestones, their issues and their open or closed state live on GitHub;
 this page records the order, the goal of each milestone and when it is done.
 Open work is tracked in issues, not in the reference pages: see
