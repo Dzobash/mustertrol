@@ -258,29 +258,25 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertIn('current [ADR 0034](0034-betterleaks-v1-10-1-and-personal-rules.md) — Betterleaks v1.10.1 pin retained', scanner_line)
         self.assertNotIn('[0031: Use upstream Betterleaks v1.10.0', view)
 
-    def test_historical_bodies_match_origin_main(self):
-        # origin/main at the start of this migration, before header changes.
-        baseline = '05f5446c5e2dcee77323dbcf23411185430361f1'
-        git_env = git_isolation.fixture_env()
-        listing = subprocess.run(['git', 'ls-tree', '-r', '--name-only', baseline, '--',
-                                  'docs/adr', 'examples/integer-total/docs/adr'],
-                                 cwd=ROOT, env=git_env, capture_output=True, text=True, encoding='utf-8')
-        if listing.returncode:
-            self.skipTest('baseline commit unavailable in this checkout')
-        names = [name for name in listing.stdout.splitlines()
-                 if adr_index.NAME_RE.fullmatch(Path(name).name)]
-        self.assertTrue(names, 'baseline must contain numbered ADRs')
-        def body(text, header_links):
-            lines = text.splitlines(keepends=True); i = 3
-            if header_links:
-                while i < len(lines) and lines[i].strip(): i += 1
-            while i < len(lines) and not lines[i].strip(): i += 1
-            return ''.join(lines[i:])
+    @staticmethod
+    def _adr_body(text, header_links):
+        lines = text.splitlines(keepends=True)
+        i = 3
+        if header_links:
+            while i < len(lines) and lines[i].strip():
+                i += 1
+        while i < len(lines) and not lines[i].strip():
+            i += 1
+        return ''.join(lines[i:])
+
+    def _strip_approved_historical_notes(self, name, current):
         # The owner withdrew ADR 0025 on 2026-12-02; that change appended one
         # dated line to its status note without altering any existing text.
         adr_0025_note = '\nThe owner withdrew this proposal on 2026-12-02.\n'
-        # ADR 0056 (issue #11) appended three dated supersession notes to ADR 0053
-        # without altering any existing text.
+        # ADR 0056 (issue #11) appended three dated supersession notes to ADR 0053,
+        # and issue #24 appended one dated note on 2026-12-03 recording
+        # HISTORY_REAL_SCANNER in CI and the samples-python-3-11 job, all without
+        # altering any existing text.
         adr_0053_notes = (
             '\nNote (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)):\n'
             '"`main` has no branch protection" above is superseded in stated scope: a\n'
@@ -300,26 +296,63 @@ class ReviewRegressionTests(unittest.TestCase):
             '  default commit subject and branch commit messages as the default body (kept\n'
             '  unedited by the merger); its rename-and-force-push precedent stays the\n'
             '  recorded recovery route for a bad subject already on `main`.\n',
+            '\n## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)\n'
+            '\n'
+            'Issue #24 extended `.github/workflows/check.yml` without adding new\n'
+            'third-party actions (both jobs reuse the SHA-pinned `actions/checkout` and\n'
+            '`actions/setup-python` commits recorded above):\n'
+            '\n'
+            '- The `check` job continues to use the exact Python version pinned in\n'
+            '  `mise.toml` for the full development gate (`make check`), now also\n'
+            '  exporting `HISTORY_REAL_SCANNER` to `.tools/betterleaks/betterleaks` so\n'
+            '  real-scanner unit probes execute and any skipped test fails the gate.\n'
+            '- A second job, `samples-python-3-11`, installs Python 3.11 via\n'
+            '  `actions/setup-python` and runs `tools/template_samples.py` (with\n'
+            '  `-X warn_default_encoding -W error::EncodingWarning`) to verify the lowest\n'
+            '  Python release line promised in `KICKOFF.md`, qualifying the single-Python\n'
+            '  description in the Decision section above.\n'
+            '- The `check` job remains the required status check on `main`; adding\n'
+            '  `samples-python-3-11` as a required check stays the owner\'s repository\n'
+            '  setting choice.\n',
         )
-        # Issue #24 appended a dated note to ADR 0053 on 2026-12-03 recording
-        # HISTORY_REAL_SCANNER in CI and the samples-python-3-11 job without
-        # altering any existing text.
-        adr_0053_heading = '\n## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)\n'
+        if name == 'docs/adr/0025-toolchain-maintenance-checkpoint.md':
+            self.assertIn(adr_0025_note, current, name)
+            current = current.replace(adr_0025_note, '', 1)
+        if name == 'docs/adr/0053-github-ci-and-native-security.md':
+            for note in adr_0053_notes:
+                self.assertIn(note, current, name)
+                current = current.replace(note, '', 1)
+        return current
+
+    def test_historical_bodies_match_origin_main(self):
+        # origin/main at the start of this migration, before header changes.
+        baseline = '05f5446c5e2dcee77323dbcf23411185430361f1'
+        git_env = git_isolation.fixture_env()
+        listing = subprocess.run(['git', 'ls-tree', '-r', '--name-only', baseline, '--',
+                                  'docs/adr', 'examples/integer-total/docs/adr'],
+                                 cwd=ROOT, env=git_env, capture_output=True, text=True, encoding='utf-8')
+        if listing.returncode:
+            self.skipTest('baseline commit unavailable in this checkout')
+        names = [name for name in listing.stdout.splitlines()
+                 if adr_index.NAME_RE.fullmatch(Path(name).name)]
+        self.assertTrue(names, 'baseline must contain numbered ADRs')
         for name in names:
             result = subprocess.run(['git', 'show', baseline + ':' + name], cwd=ROOT,
                                     env=git_env, capture_output=True, text=True, encoding='utf-8', check=True)
-            current = body((ROOT / name).read_text(encoding='utf-8'), True)
-            if name == 'docs/adr/0025-toolchain-maintenance-checkpoint.md':
-                self.assertIn(adr_0025_note, current, name)
-                current = current.replace(adr_0025_note, '', 1)
-            if name == 'docs/adr/0053-github-ci-and-native-security.md':
-                for note in adr_0053_notes:
-                    self.assertIn(note, current, name)
-                    current = current.replace(note, '', 1)
-                prefix, sep, _ = current.partition(adr_0053_heading)
-                self.assertEqual(sep, adr_0053_heading, name)
-                current = prefix
-            self.assertEqual(body(result.stdout, False), current, name)
+            current = self._adr_body((ROOT / name).read_text(encoding='utf-8'), True)
+            current = self._strip_approved_historical_notes(name, current)
+            self.assertEqual(self._adr_body(result.stdout, False), current, name)
+
+    def test_adr_0053_historical_guard_rejects_mutated_note(self):
+        name = 'docs/adr/0053-github-ci-and-native-security.md'
+        current = self._adr_body((ROOT / name).read_text(encoding='utf-8'), True)
+        expected = self._strip_approved_historical_notes(name, current)
+        mutated = current.replace('samples-python-3-11', 'samples-python-3-12', 1)
+        self.assertNotEqual(mutated, current)
+        with self.assertRaises(AssertionError):
+            self._strip_approved_historical_notes(name, mutated)
+        appended = current + '\nUnapproved trailing edit.\n'
+        self.assertNotEqual(self._strip_approved_historical_notes(name, appended), expected)
 
 
 

@@ -7,17 +7,25 @@ root Makefile runs it for the template source checkout only.
 
 When `HISTORY_REAL_SCANNER` is unset or empty, the gate defaults to the
 repository-local `.tools/betterleaks/betterleaks` binary if it is a regular
-executable file without symlinks under `.tools/`, and exposes `.tools/betterleaks`
-on `PATH` for `tools/template_samples.py`. Any skipped unit test prints
-`NOT RUN: <n> skipped tests (<reasons>)` (plus an actionable `make scanner`
-hint when the local scanner is missing), never prints `PASS:`, and exits
-non-zero locally, in hooks and in CI. Running the full development gate
-requires Git 2.45 or later (for `published_blobs` exemption tests), full Git
-history and the pinned Betterleaks binary.
+executable file without symlinks under `.tools/`. An explicit non-empty
+`HISTORY_REAL_SCANNER` override must be an absolute path without `..` segments
+naming an existing, non-symlink regular executable file (out-of-tree paths are
+allowed so user-managed installs work; symlinks at the named path are refused)
+and is refused with a clear error otherwise. `HISTORY_REAL_SCANNER` supplies
+the unit-test real-scanner probes only; other gate stages still need a
+discoverable scanner. For `tools/template_samples.py`, the gate exposes ONLY
+the validated repository-local `betterleaks` binary via an isolated temporary
+directory on `PATH` so nothing else in `.tools/betterleaks/` can shadow system
+commands. Any skipped unit test prints `NOT RUN: <n> skipped tests (<reasons>)`
+(plus an actionable `make scanner` hint when the local scanner is missing),
+never prints `PASS:`, and exits non-zero locally, in hooks and in CI. Running
+the full development gate requires Git 2.45 or later (for `published_blobs`
+exemption tests), full Git history and the pinned Betterleaks binary.
 """
 import contextlib
 import json
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -159,11 +167,24 @@ def is_template_source(root):
 def run_tests(args=None, *, root=ROOT, environ=None):
     """Run the unittest suite in a Git-isolated fixture environment."""
     targets = list(args) if args else ["discover", "-s", "tests", "-v"]
+    run_env = fixture_env(environ)
+    configured = run_env.get("HISTORY_REAL_SCANNER")
+    if configured:
+        validate_real_scanner_override(configured)
     subprocess.run(
         [sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
          "-m", "unittest", *targets],
-        cwd=root, env=fixture_env(environ), check=True,
+        cwd=root, env=run_env, check=True,
     )
+
+
+def _is_regular_executable(path):
+    """Return True if path is a non-symlink regular executable file."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and os.access(path, os.X_OK)
 
 
 def local_scanner(root=ROOT):
@@ -171,31 +192,67 @@ def local_scanner(root=ROOT):
     base = Path(root).resolve()
     local = base / LOCAL_SCANNER_REL
     if (not any(p.is_symlink() for p in (local, local.parent, local.parent.parent))
-            and local.is_file() and os.access(local, os.X_OK)):
+            and _is_regular_executable(local)):
         return local
     return None
 
 
+def validate_real_scanner_override(value):
+    """Validate an explicit HISTORY_REAL_SCANNER override path.
+
+    Contract: an explicit non-empty HISTORY_REAL_SCANNER must be an absolute
+    path without '..' segments or NUL bytes naming an existing, non-symlink
+    regular executable file. Out-of-tree paths are allowed so user-managed
+    installs work; symlinks at the named path itself are refused (pass the
+    target regular executable file instead). Ancestor directories outside the
+    repository are not restricted so standard OS directory links still work.
+    """
+    if not isinstance(value, str) or "\x00" in value:
+        raise ValueError("HISTORY_REAL_SCANNER must be a valid absolute path")
+    path = Path(value)
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError(
+            "HISTORY_REAL_SCANNER must be an absolute path without '..' segments"
+        )
+    try:
+        st = os.lstat(path)
+    except OSError:
+        raise ValueError(
+            "HISTORY_REAL_SCANNER must name an existing regular executable file"
+        ) from None
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(
+            "HISTORY_REAL_SCANNER must not be a symlink; pass the target regular executable file"
+        )
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError("HISTORY_REAL_SCANNER must be a regular executable file")
+    if not os.access(path, os.X_OK):
+        raise ValueError("HISTORY_REAL_SCANNER must be executable")
+    return value
+
+
 def resolve_real_scanner(root, env):
-    """Return HISTORY_REAL_SCANNER if set, else the executable repository-local scanner."""
+    """Return validated HISTORY_REAL_SCANNER if set, else the local scanner."""
     configured = env.get("HISTORY_REAL_SCANNER")
     if configured:
-        return configured
+        return validate_real_scanner_override(configured)
     local = local_scanner(root)
     return str(local) if local is not None else None
 
 
+@contextlib.contextmanager
 def sample_environment(root=ROOT, env=None):
-    """Expose the repository-local scanner directory on PATH for assembled samples."""
+    """Expose only the validated repository-local scanner on PATH for samples."""
     run_env = dict(os.environ if env is None else env)
     local = local_scanner(root)
-    if local is not None:
-        scanner_dir = str(local.parent)
+    if local is None:
+        yield run_env
+        return
+    with tempfile.TemporaryDirectory(prefix="dev-check-scanner-") as bin_dir:
+        (Path(bin_dir) / "betterleaks").symlink_to(local)
         existing = run_env.get("PATH", "")
-        parts = existing.split(os.pathsep) if existing else []
-        if not parts or parts[0] != scanner_dir:
-            run_env["PATH"] = scanner_dir + (os.pathsep + existing if existing else "")
-    return run_env
+        run_env["PATH"] = bin_dir + (os.pathsep + existing if existing else "")
+        yield run_env
 
 
 def format_skips(skipped):
@@ -266,6 +323,9 @@ def run_unit_suite(root=ROOT, start_dir="tests", pattern="test*.py", environ=Non
 def main():
     if not is_template_source(ROOT):
         raise ValueError("the development gate is only for the template source checkout")
+    configured = os.environ.get("HISTORY_REAL_SCANNER")
+    if configured:
+        validate_real_scanner_override(configured)
     files = check.source_files(ROOT)
     config = json.loads((ROOT / "project.json").read_text(encoding='utf-8'))
     # The template source records maintenance configuration, not confirmed
@@ -280,8 +340,9 @@ def main():
     # Template-source content checks, both root-only: assembled samples and the
     # regression suite. Fixtures never inherit repository-routing variables or
     # GIT_INDEX_FILE.
-    subprocess.run([sys.executable, "tools/template_samples.py"],
-                   cwd=ROOT, env=sample_environment(ROOT, isolated), check=True)
+    with sample_environment(ROOT, isolated) as sample_env:
+        subprocess.run([sys.executable, "tools/template_samples.py"],
+                       cwd=ROOT, env=sample_env, check=True)
     run_unit_suite(root=ROOT, environ=isolated)
     print("PASS: development gate at maturity 1; levels 2/3 inactive")
 

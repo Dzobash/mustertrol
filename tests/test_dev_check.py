@@ -3,6 +3,7 @@ import contextlib
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -85,12 +86,92 @@ class DevCheckSkipTests(unittest.TestCase):
             self.assertEqual(summary_empty["tests_run"], 1)
             self.assertEqual(summary_empty["skipped"], [])
 
-            # An explicit HISTORY_REAL_SCANNER value is preserved untouched.
-            override = str((root / "custom-scanner").resolve())
+            # An explicit out-of-tree regular executable override is preserved.
+            override_path = root / "custom-scanner"
+            override_path.write_text("#!/bin/sh\necho betterleaks version 1.10.1\n", encoding="utf-8")
+            override_path.chmod(0o755)
+            override = str(override_path.resolve())
             self.assertEqual(
                 dev_check.resolve_real_scanner(root, {"HISTORY_REAL_SCANNER": override}),
                 override,
             )
+
+    def test_history_real_scanner_override_contract(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            root = base / "repo"
+            root.mkdir()
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            outside_bin = base / "outside-betterleaks"
+            outside_bin.write_text("#!/bin/sh\necho betterleaks version 1.10.1\n", encoding="utf-8")
+            outside_bin.chmod(0o755)
+            outside_str = str(outside_bin.resolve())
+
+            # Out-of-tree regular executable file is allowed and passed to probes.
+            (tests_dir / "test_override_probe.py").write_text(
+                "import os, unittest\n\n"
+                "@unittest.skipUnless(os.environ.get('HISTORY_REAL_SCANNER'), 'real scanner probe is opt-in')\n"
+                "class OverrideProbe(unittest.TestCase):\n"
+                "    def test_uses_override(self):\n"
+                f"        self.assertEqual(os.environ['HISTORY_REAL_SCANNER'], {outside_str!r})\n",
+                encoding="utf-8",
+            )
+            env_with_override = dict(self._env_without_scanner(), HISTORY_REAL_SCANNER=outside_str)
+            summary = self._quiet_run(root, env=env_with_override)
+            self.assertEqual(summary["tests_run"], 1)
+            self.assertEqual(summary["skipped"], [])
+
+            # Prepare invalid override targets.
+            symlink_to_exec = base / "symlink-betterleaks"
+            symlink_to_exec.symlink_to(outside_bin)
+            broken_symlink = base / "broken-betterleaks"
+            broken_symlink.symlink_to(base / "does-not-exist")
+            non_exec = base / "non-exec-betterleaks"
+            non_exec.write_text("#!/bin/sh\n", encoding="utf-8")
+            non_exec.chmod(0o644)
+            dir_target = base / "dir-betterleaks"
+            dir_target.mkdir()
+            dir_target.chmod(0o755)
+            rel_existing = root / "rel-betterleaks"
+            rel_existing.write_text("#!/bin/sh\n", encoding="utf-8")
+            rel_existing.chmod(0o755)
+            dotdot_path = str(base / "sub" / ".." / "outside-betterleaks")
+
+            invalid_cases = (
+                ("relative-bare", "betterleaks", "absolute path"),
+                ("relative-existing", "./rel-betterleaks", "absolute path"),
+                ("relative-dot-tools", ".tools/betterleaks/betterleaks", "absolute path"),
+                ("dotdot-segment", dotdot_path, "absolute path"),
+                ("whitespace-only", "   ", "absolute path"),
+                ("nul-byte", "/tmp/better\x00leaks", "valid absolute path"),
+                ("missing", str((base / "missing-betterleaks").resolve()), "existing regular executable"),
+                ("symlink", str(symlink_to_exec), "must not be a symlink"),
+                ("broken-symlink", str(broken_symlink), "must not be a symlink"),
+                ("directory", str(dir_target.resolve()), "regular executable file"),
+                ("non-executable", str(non_exec.resolve()), "must be executable"),
+            )
+            for label, bad_value, expected_msg in invalid_cases:
+                with self.subTest(case=label):
+                    with self.assertRaises(ValueError) as caught:
+                        dev_check.resolve_real_scanner(root, {"HISTORY_REAL_SCANNER": bad_value})
+                    self.assertIn(expected_msg, str(caught.exception))
+                    if "\x00" not in bad_value:
+                        bad_env = dict(self._env_without_scanner(), HISTORY_REAL_SCANNER=bad_value)
+                        with self.assertRaises(ValueError) as suite_caught:
+                            self._quiet_run(root, env=bad_env)
+                        self.assertIn(expected_msg, str(suite_caught.exception))
+
+            # CLI (both default gate and --test) refuses invalid HISTORY_REAL_SCANNER cleanly.
+            bad_cli_env = dict(self._env_without_scanner(), HISTORY_REAL_SCANNER="relative/betterleaks")
+            for cli_args in ([], ["--test", "discover", "-s", "tests"]):
+                cli = subprocess.run(
+                    [sys.executable, str(ROOT / "tools/dev_check.py"), *cli_args],
+                    cwd=root, env=bad_cli_env, capture_output=True, encoding="utf-8",
+                )
+                self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+                self.assertIn("FAIL: HISTORY_REAL_SCANNER must be an absolute path", cli.stdout)
+                self.assertNotIn("PASS:", cli.stdout)
 
     def test_missing_or_unusable_local_scanner_reports_actionable_not_run(self):
         cases = ("missing", "not_executable", "symlink")
@@ -127,17 +208,51 @@ class DevCheckSkipTests(unittest.TestCase):
                 self.assertIn("make scanner", message)
                 self.assertNotIn("PASS:", message)
 
-    def test_sample_environment_prepends_local_scanner_dir(self):
+    def test_sample_environment_exposes_only_scanner_and_does_not_shadow_other_commands(self):
         with tempfile.TemporaryDirectory() as scratch:
-            root = Path(scratch)
-            base_env = {"PATH": "/usr/bin"}
-            self.assertEqual(dev_check.sample_environment(root, base_env)["PATH"], "/usr/bin")
-            scanner = root / ".tools/betterleaks/betterleaks"
-            scanner.parent.mkdir(parents=True)
-            scanner.write_text("#!/bin/sh\n", encoding="utf-8")
+            base = Path(scratch)
+            root = base / "repo"
+            root.mkdir()
+            sys_bin = base / "sys-bin"
+            sys_bin.mkdir()
+            real_make = sys_bin / "make"
+            real_make.write_text("#!/bin/sh\necho REAL_MAKE\n", encoding="utf-8")
+            real_make.chmod(0o755)
+            base_env = {"PATH": str(sys_bin)}
+
+            # Without a local scanner, PATH is unchanged.
+            with dev_check.sample_environment(root, base_env) as env_missing:
+                self.assertEqual(env_missing["PATH"], str(sys_bin))
+
+            # Install both the scanner and a planted shadowing `make` in .tools/betterleaks/.
+            scanner_dir = root / ".tools/betterleaks"
+            scanner_dir.mkdir(parents=True)
+            scanner = scanner_dir / "betterleaks"
+            scanner.write_text("#!/bin/sh\necho betterleaks version 1.10.1\n", encoding="utf-8")
             scanner.chmod(0o755)
-            expected_prefix = str(scanner.parent.resolve()) + os.pathsep + "/usr/bin"
-            self.assertEqual(dev_check.sample_environment(root, base_env)["PATH"], expected_prefix)
+            planted_make = scanner_dir / "make"
+            planted_make.write_text("#!/bin/sh\necho SHADOWED_MAKE\nexit 99\n", encoding="utf-8")
+            planted_make.chmod(0o755)
+
+            with dev_check.sample_environment(root, base_env) as sample_env:
+                path_parts = sample_env["PATH"].split(os.pathsep)
+                exposed_dir = Path(path_parts[0])
+                self.assertNotIn(str(scanner_dir.resolve()), path_parts)
+                self.assertEqual([p.name for p in exposed_dir.iterdir()], ["betterleaks"])
+                found_scanner = shutil.which("betterleaks", path=sample_env["PATH"])
+                self.assertIsNotNone(found_scanner)
+                self.assertEqual(Path(found_scanner).resolve(), scanner.resolve())
+                found_make = shutil.which("make", path=sample_env["PATH"])
+                self.assertEqual(Path(found_make).resolve(), real_make.resolve())
+                make_result = subprocess.run(
+                    ["make"], env=sample_env, capture_output=True, encoding="utf-8", check=True,
+                )
+                self.assertEqual(make_result.stdout.strip(), "REAL_MAKE")
+                scanner_result = subprocess.run(
+                    ["betterleaks"], env=sample_env, capture_output=True, encoding="utf-8", check=True,
+                )
+                self.assertEqual(scanner_result.stdout.strip(), "betterleaks version 1.10.1")
+            self.assertFalse(exposed_dir.exists())
 
     def test_skipped_tests_report_not_run_and_never_count_as_pass(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -323,6 +438,9 @@ class DevCheckSkipTests(unittest.TestCase):
         adr_0053 = (ROOT / "docs/adr/0053-github-ci-and-native-security.md").read_text(encoding="utf-8")
         self.assertIn("## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)", adr_0053)
         self.assertIn("samples-python-3-11", adr_0053)
+        contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        for token in ("make scanner", "Git 2.45", "shallow clone", "HISTORY_REAL_SCANNER"):
+            self.assertIn(token, contributing)
 
 
 if __name__ == "__main__":
