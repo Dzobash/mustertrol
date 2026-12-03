@@ -279,20 +279,28 @@ CONTAINER_PREFIX_RE = re.compile(r"^(?: {0,3}>[ \t]?)*(?: {0,3}(?:[-*+]|\d{1,9}[
 # one paragraph and closes on a backtick run of the same length.
 ESCAPE_OR_CODE_RE = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\2(?!`)", re.DOTALL)
 ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
+PUNCT = r"[!-/:-@\[-`{-~]"
+ESC = r"\\" + PUNCT
+LONE = r"\\(?!" + PUNCT + ")"  # a backslash before anything else is a plain character
+# Every destination form consumes a backslash escape before it looks for a terminator.
+ANGLE = r"<((?:" + ESC + r"|[^<>\\\n]|" + LONE + r")*)>"
+BARE = r"((?!<)(?:" + ESC + r"|[^\s\\]|" + LONE + r")+)"
+INLINE_BARE = r"((?!<)(?:" + ESC + r"|[^\s)\\]|" + LONE + r")+)"
 # A backslash escape is consumed first, so an escaped bracket never opens a link.
-INLINE_LINK_RE = re.compile(r"\\[!-/:-@\[-`{-~]|(?<!!)\[(?:\\.|[^\]\\])*\]\(((?:\\.|[^ )\\])+)(?: [^)]*)?\)", re.DOTALL)
-# A definition destination is "<...>" (backslash escapes honoured, so "\\>" does not end it) or a bare run.
+INLINE_LINK_RE = re.compile(
+    ESC + r"|(?<!!)\[(?:\\.|[^\]\\])*\]\((?:" + ANGLE + "|" + INLINE_BARE + r")(?:\s[^)]*)?\)", re.DOTALL)
 DEFINITION_RE = re.compile(
-    r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:<((?:\\.|[^<>\\\n])*)>|([^\s<>][^\s>]*))", re.MULTILINE)
+    r"^( {0,3})\[(?!\^)[^\]\n]+\]:([ \t]*)(?:" + ANGLE + "|" + BARE + ")", re.MULTILINE)
 ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 
 
-def strip_comments(line, inside):
-    """Remove HTML comment text from one line; report whether a comment is still open.
+def blank_comments(line, inside):
+    """Blank HTML comment text in one line; report whether a comment is still open.
 
-    Outside a comment, a code span or backslash escape that starts before a
-    "<!--" hides it: that text is literal. A span is recognised when it opens
-    and closes on this line.
+    The result has the length of the line: comment characters become spaces and
+    nothing is deleted. Outside a comment, a code span or backslash escape that
+    starts before a "<!--" hides it: that text is literal. A span is recognised
+    when it opens and closes on this line.
     """
     kept = []
     position = 0
@@ -300,7 +308,9 @@ def strip_comments(line, inside):
         if inside:
             end = line.find("-->", position)
             if end < 0:
+                kept.append(" " * (len(line) - position))
                 return "".join(kept), True
+            kept.append(" " * (end + 3 - position))
             position, inside = end + 3, False
         else:
             start = line.find("<!--", position)
@@ -313,34 +323,35 @@ def strip_comments(line, inside):
             if start < 0:
                 kept.append(line[position:])
                 return "".join(kept), False
-            kept.append(line[position:start])
+            kept.append(line[position:start] + " " * 4)
             position, inside = start + 4, True
 
 
-def prose_lines(content):
-    """Return every line, blank where it is fenced code or inside an HTML comment.
+def blank_lines(content):
+    """Every line with fenced code and HTML comments blanked to spaces of equal length.
 
     One left-to-right pass in document order: a fence marker inside a comment is
-    comment text, and a comment marker inside a fence is code. Blanking keeps
-    line numbers and makes a removed block end the paragraph or table around it,
-    as a blank line does.
+    comment text, and a comment marker inside a fence is code. Invariant A:
+    excluded text is replaced, never deleted, so no step can join the text on
+    both sides of it, and line count, line lengths and columns hold. Lines are
+    split on "\\n" only, so joining them again restores the exact length.
     """
     fence = None
     comment = False
     lines = []
-    for line in content.splitlines():
+    for line in content.split("\n"):
         match = None if comment else FENCE_RE.match(line)
         if fence:
             # A closing fence uses the same character, is at least as long and has no text.
             if (match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
                     and not line.strip().strip(fence[0])):
                 fence = None
-            lines.append("")
+            lines.append(" " * len(line))
         elif match and not (match.group(1)[0] == "`" and "`" in line[match.end():]):
             fence = match.group(1)
-            lines.append("")
+            lines.append(" " * len(line))
         else:
-            line, comment = strip_comments(line, comment)
+            line, comment = blank_comments(line, comment)
             lines.append(line)
     return lines
 
@@ -356,17 +367,56 @@ def without_code(text):
         lambda found: found.group(0) if found.group(1) else re.sub(r"[^\n]", " ", found.group(0)), text)
 
 
+def masked_text(content):
+    """The text with fenced code, HTML comments and code spans blanked; same length, same newlines."""
+    return without_code("\n".join(blank_lines(content)))
+
+
+def prose_lines(content):
+    """Lines for block-level checks: blank where excluded, one marker where a comment starts the line.
+
+    A line that begins with an HTML comment starts an HTML block, so it is not a
+    heading, rule or table row. Its leading blanks would otherwise read as
+    indentation, so the first one becomes a NUL, a character no block pattern
+    matches. A fully blank line stays blank and ends the paragraph or table
+    around it.
+    """
+    lines = []
+    for masked, original in zip(blank_lines(content), content.split("\n")):
+        lead = len(masked) - len(masked.lstrip(" "))
+        if masked.strip() and original[:lead] != masked[:lead]:
+            masked = "\0" + masked[1:]
+        lines.append(masked)
+    return lines
+
+
+def intact(content, masked, start, end):
+    """True when no character of content[start:end + 1] was blanked.
+
+    The extra character is the one after the span: a destination that a blanked
+    code span or comment cuts short is not a destination, so it is not a link.
+    """
+    return content[start:end + 1] == masked[start:end + 1]
+
+
 def link_targets(content):
-    """Targets of inline links and reference definitions outside code, escapes decoded."""
-    text = without_code("\n".join(prose_lines(content)))
-    inline = [found.group(1) for found in INLINE_LINK_RE.finditer(text) if found.group(1)]
+    """Targets of inline links and reference definitions outside excluded text, escapes decoded.
+
+    Both run on the masked text. A destination, and the character after it, must
+    be untouched by masking, as must the indent and the gap of a definition.
+    """
+    masked = masked_text(content)
     targets = []
-    for target in inline:
-        if target.startswith("<") and target.endswith(">") and not target.endswith("\\>"):
-            target = target[1:-1]
-        targets.append(ESCAPE_RE.sub(r"\1", target))
-    for found in DEFINITION_RE.finditer(text):
-        targets.append(ESCAPE_RE.sub(r"\1", found.group(1) if found.group(1) is not None else found.group(2)))
+    for found in INLINE_LINK_RE.finditer(masked):
+        group = 1 if found.group(1) is not None else 2
+        target = found.group(group)
+        if target and intact(content, masked, found.start(group), found.end(group)):
+            targets.append(ESCAPE_RE.sub(r"\1", target))
+    for found in DEFINITION_RE.finditer(masked):
+        group = 3 if found.group(3) is not None else 4
+        if (intact(content, masked, found.start(), found.end(1) - 1)
+                and intact(content, masked, found.start(2), found.end())):
+            targets.append(ESCAPE_RE.sub(r"\1", found.group(group)))
     return targets
 
 
@@ -401,19 +451,27 @@ def github_slug(text):
 
 
 def anchors(content):
-    """Every fragment a Markdown file offers: heading slugs (with -N repeats) and HTML ids."""
+    """Every fragment a Markdown file offers: heading slugs (with -N repeats) and HTML ids.
+
+    Block structure comes from the blanked lines; the heading text is read from
+    the original line, so a comment inside it is removed as rendered text, not
+    as an exclusion.
+    """
     found = {"top"}
     used = {}
-    previous = ""
-    for line in prose_lines(content):
+    previous_view = previous_text = ""
+    for view, text in zip(prose_lines(content), content.split("\n")):
         heading = None
-        atx = ATX_RE.match(line[CONTAINER_PREFIX_RE.match(line).end():])
+        # A blank line, or one that starts with a comment, is no heading or underline.
+        structural = bool(view.strip()) and not view.startswith("\0")
+        atx = ATX_RE.match(text[CONTAINER_PREFIX_RE.match(text).end():]) if structural else None
         if atx:
             heading = atx.group(1) or ""
-        elif SETEXT_RE.match(line) and previous.strip() and not BLOCK_START_RE.match(previous):
-            heading = previous
-        previous = line
-        found.update(HTML_ANCHOR_RE.findall(without_code(line)))
+        elif (structural and SETEXT_RE.match(text) and previous_view.strip()
+              and not previous_view.startswith("\0") and not BLOCK_START_RE.match(previous_view)):
+            heading = previous_text
+        previous_view, previous_text = view, text
+        found.update(HTML_ANCHOR_RE.findall(without_code(view)))
         if heading is None:
             continue
         base = github_slug(heading)

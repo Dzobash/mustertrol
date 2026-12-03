@@ -52,8 +52,27 @@ the same number of columns.
 
 ### Supported Markdown subset
 
-This is a small offline checker, not a CommonMark parser. It models:
+This is a small offline checker, not a CommonMark parser. It holds two
+invariants everywhere and models:
 
+- **Invariant A, nothing is deleted.** Every step that excludes text (fenced
+  code, code spans, HTML comments) replaces the excluded characters with spaces
+  of equal length and keeps the newlines, so no step can join the text on both
+  sides into a link, and line numbers and columns hold. A destination, and the
+  character right after it, must not touch blanked text, and a definition's
+  indent and the gap before its destination must be real whitespace: a
+  destination cut short by a code span or comment is not read as a link (so a
+  destination that itself holds a code span is not checked). A line that begins
+  with an HTML comment starts an HTML block, so it is no heading, setext
+  underline or table row. A heading's text is rendered text: a comment inside it
+  is removed when its slug is made;
+- **Invariant B, escapes before terminators.** Every destination form
+  (inline bare, inline `<...>`, reference bare, reference `<...>`) consumes a
+  backslash escape (`\)`, `\>`, `\]`, `\\` and the other ASCII punctuation)
+  before it looks for a terminator, and decodes it before the target is
+  resolved and compared. A backslash before anything else is a plain character.
+  A bare destination ends at whitespace, and an inline one also at the first
+  unescaped `)`; an `<...>` destination may hold spaces and `)`;
 - inline links and reference definitions as link sources; a backslash-escaped
   `[`, `]`, `(` or `)` is text, not link syntax;
 - fenced code (backticks or tildes), code spans and HTML comments, read in one
@@ -61,8 +80,6 @@ This is a small offline checker, not a CommonMark parser. It models:
   anchor; a `<!--` inside a code span or after a backslash is text and opens no
   comment. Here a code span is one that opens and closes on the same line; a
   span that runs over several lines is not recognised when a comment starts;
-- backslash escapes in link destinations (`\)`, `\#`) are decoded before the
-  target is resolved and compared;
 - ATX headings, also behind blockquote markers and one list-item marker, and
   simple setext headings (one paragraph line above `===` or `---`);
 - tables ended by a blank line, a fence, a thematic break (`---`, `***`, `___`)

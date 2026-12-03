@@ -177,6 +177,121 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.structure_error(head + '[ref]: <#missing>\n'),
                          'README.md: broken local anchor: #missing')
 
+    def test_excluded_text_between_a_label_and_a_destination_forms_no_link(self):
+        """Invariant A: every exclusion between "[x]" and "(#missing)" leaves the text apart."""
+        head = '# Title\n\n'
+        exclusions = {
+            'comment': '<!-- c -->',
+            'empty comment': '<!---->',
+            'two comments': '<!-- a --><!-- b -->',
+            'comment with a code span': '<!-- `a` -->',
+            'comment with a link': '<!-- [y](#z) -->',
+            'comment across lines': '<!--\nc\n-->',
+            'code span': '`c`',
+            'double-backtick code span': '`` a`b ``',
+            'code span with a comment opener': '`<!--`',
+            'backtick fence': '\n```\nc\n```\n',
+            'tilde fence': '\n~~~\nc\n~~~\n',
+            'escaped comment opener': '\\<!-- c -->',
+            'escaped asterisk': '\\*',
+        }
+        for name, excluded in exclusions.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(head + '[x]' + excluded + '(#missing)\n'))
+        for name, body in {
+            'comment after the link': '[x](#missing)<!-- c -->\n',
+            'comment before the link': '<!-- c -->[x](#missing)\n',
+            'code span before the link': '`c`[x](#missing)\n',
+            'comment in the label': '[a<!-- c -->b](#missing)\n',
+            'code span in the label': '[`c`](#missing)\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.structure_error(head + body), 'README.md: broken local anchor: #missing')
+
+    def test_excluded_text_around_a_definition_or_destination_forms_no_link(self):
+        head = '# Title\n\n'
+        for name, body in {
+            'code span before a definition': '`a`[ref]: #missing\n',
+            'comment before a definition': '<!-- c -->[ref]: #missing\n',
+            'empty comment before a definition': '<!---->[ref]: #missing\n',
+            'comment ending on the definition line': '<!--\n-->[ref]: #missing\n',
+            'label, comment, definition': '[x]<!-- c -->[ref]: #missing\n',
+            'comment before the destination': '[ref]: <!-- c -->#missing\n',
+            'comment right after the colon': '[ref]:<!-- c -->#missing\n',
+            'comment inside a bare destination': '[ref]: #a<!-- c -->b\n',
+            'code span inside a bare destination': '[ref]: #a`c`b\n',
+            'comment inside an inline destination': '[x](#a<!-- c -->b)\n',
+            'comment ends an inline destination': '[x](#missing<!-- c -->)\n',
+            'code span inside an inline destination': '[x](#a`c`b)\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(head + body))
+        self.assertEqual(self.structure_error(head + '[x] <!-- c -->\n[ref]: #missing\n'),
+                         'README.md: broken local anchor: #missing')
+
+    def test_masking_replaces_excluded_text_and_never_deletes_it(self):
+        samples = [
+            '# T\n\n[x]<!-- c -->(#a)\n',
+            '[x]`c`(#a) and ``a`b`` and ` unclosed\n',
+            '```\n[x](#a)\n```\n~~~md\n<!--\n~~~\n',
+            '<!--\nmulti\nline\n--> after <!-- again --> text\n\n',
+            'escaped \\<!-- not a comment --> and \\` not a span\n',
+            'unclosed <!-- comment to the end\nstill hidden',
+            '```\nunclosed fence\n[x](#a)',
+            'caf\u00e9 `\u00e9` <!-- \u00e9 --> tab\t\n\n\n',
+            '',
+        ]
+        for content in samples:
+            with self.subTest(content=content):
+                masked = consumer.masked_text(content)
+                self.assertEqual(len(masked), len(content))
+                self.assertEqual([i for i, char in enumerate(masked) if char == '\n'],
+                                 [i for i, char in enumerate(content) if char == '\n'])
+                self.assertTrue(all(new == old or new == ' ' for new, old in zip(masked, content)))
+                blanked = consumer.blank_lines(content)
+                self.assertEqual([len(line) for line in blanked], [len(line) for line in content.split('\n')])
+                self.assertEqual([len(line) for line in consumer.prose_lines(content)],
+                                 [len(line) for line in content.split('\n')])
+        self.assertEqual(consumer.masked_text('[x]<!-- c -->(#a)'), '[x]' + ' ' * 10 + '(#a)')
+        self.assertEqual(consumer.masked_text('[x]`c`(#a)'), '[x]   (#a)')
+
+    def test_an_html_comment_does_not_make_block_structure(self):
+        head = '# Title\n\n'
+        self.assertEqual(self.structure_error(head + '#<!-- c -->Heading\n\n[x](#heading)\n'),
+                         'README.md: broken local anchor: #heading')
+        self.assertEqual(self.structure_error(head + '<!-- c --> ## Heading\n\n[x](#heading)\n'),
+                         'README.md: broken local anchor: #heading')
+        self.assertIsNone(self.structure_error(head + '<!-- c -->| a |\n'))
+        self.assertIsNone(self.structure_error(head + '# A<!-- c -->B\n\n[x](#ab)\n'))
+        self.assertIsNone(self.structure_error(head + '## Text <!-- c --> more\n\n[x](#text--more)\n'))
+
+    def test_every_destination_form_consumes_escapes_before_its_terminator(self):
+        """Invariant B: each form x each escaped character, a valid and a missing target."""
+        forms = {
+            'inline bare': lambda target: f'[x]({target})\n',
+            'inline bare with a title': lambda target: f'[x]({target} "t")\n',
+            'inline angle': lambda target: f'[x](<{target}>)\n',
+            'inline angle with a title': lambda target: f'[x](<{target}> "t")\n',
+            'reference bare': lambda target: f'[ref]: {target}\n',
+            'reference bare with a title': lambda target: f'[ref]: {target} "t"\n',
+            'reference angle': lambda target: f'[ref]: <{target}>\n',
+            'reference angle with a title': lambda target: f'[ref]: <{target}> "t"\n',
+        }
+        for form, write in forms.items():
+            for char in (')', '>', ']', '\\'):
+                head = f'# Title\n\n<a id="hello{char}x"></a>\n\n'
+                with self.subTest(form=form, escaped=char, target='valid'):
+                    self.assertIsNone(self.structure_error(head + write(f'#hello\\{char}x')))
+                with self.subTest(form=form, escaped=char, target='missing'):
+                    self.assertEqual(self.structure_error(head + write(f'#hello\\{char}y')),
+                                     f'README.md: broken local anchor: #hello{char}y')
+
+    def test_an_angle_destination_may_hold_spaces_and_an_unescaped_parenthesis(self):
+        head = '# Title\n\n<a id="a b)"></a>\n\n'
+        self.assertIsNone(self.structure_error(head + '[x](<#a b)>)\n'))
+        self.assertEqual(self.structure_error(head + '[x](<#a c)>)\n'),
+                         'README.md: broken local anchor: #a c)')
+
     def test_a_thematic_break_ends_the_table(self):
         table = '# T\n\n| A |\n| - |\n| 1 |\n'
         for rule in ('---', '***', '___', '- - -', ' ***'):
