@@ -12,7 +12,7 @@
 
 ## Linked issue and requirement IDs
 
-<!-- Link the issue if there is one, e.g. "Fixes #12". List the stable
+<!-- Link the issue if there is one, e.g. "Fixes #<n>". List the stable
      requirement IDs from `docs/reference/requirements.md` this implements or
      changes, e.g. CORE-001. "None" is fine. -->
 

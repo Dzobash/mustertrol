@@ -30,8 +30,11 @@ enough.
 
 A milestone says what is left in a release.
 
-- Every release has a milestone, a patch release too. Its title is the
-  version (`0.1.0`), so milestones sort with the releases they name.
+- Until `0.1.0`, work is grouped in the sequential roadmap milestones that
+  end with `Proof & Release 0.1.0`.
+- After `0.1.0`, every release has a milestone, a patch release too. Its title
+  is the version (for example `0.1.1` or `0.2.0`), so milestones sort with the
+  releases they name.
 - An issue planned for a release gets that milestone; a `backlog` issue gets
   none. A pull request that finishes a planned issue gets the same milestone.
 - An issue that moves to another release moves to that release's milestone.
@@ -51,7 +54,8 @@ issue becomes a note or its own issue.
 
 Use branches such as `feat/short-purpose` or `fix/short-purpose`. Keep one
 coherent change per Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`,
-`chore:`); use a scope when useful. Link stable requirement IDs. Open small
+`chore:`); use a scope when useful. Every AI commit names its model in a
+Co-Authored-By trailer. Link stable requirement IDs. Open small
 draft pull requests after the owner authorizes publication.
 
 Squash merges are the only merge method and a pull request is required:
@@ -98,7 +102,6 @@ accepted detection limit documented in the checks and known-issues pages.
 
 Use only the [audited rootless runner](docs/how-to/containers.md) for container
 work. While bootstrap is open, every pull, build and run needs owner approval.
-Every AI commit names its model in a Co-Authored-By trailer.
 
 ## Review and authorization
 
