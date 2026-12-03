@@ -42,7 +42,20 @@ Git configuration isolation enabled; commands never include
 `--trust-local-git-config`. A report is sent to stdout and captured, never a
 disk file. Raw diagnostics and source lines are withheld even on failure.
 
-External URLs/anchors, full Python lint, complete dependency licence and
+The offline gate checks Markdown structure without a network. A local link to
+an existing file must resolve. A `#fragment` (alone, or after a Markdown file in
+the repository) must match a heading slug built by GitHub's section-link rules
+(lower case, punctuation dropped, HTML entities decoded, spaces to hyphens,
+`-N` for repeats), a setext heading, `#top` or an HTML `id`/`name`. Inline
+links and reference definitions count; fenced code, code spans and HTML
+comments do not. A line that starts with a pipe must belong to a table whose
+header and delimiter rows have the same number of columns; a blank line, a
+fence or another block ends the table. Limits: indented code blocks, links
+inside HTML blocks, anchors in non-Markdown files and renderer-specific slug
+quirks are not modelled, so a pass is not proof of a working anchor on every
+renderer.
+
+External URL availability, full Python lint, complete dependency licence and
 vulnerability scans, real forge CI/enforcement, deployments/restores and live
 container checks remain NOT RUN. Linux only; macOS untested and Windows
 unsupported. Higher-maturity gates remain unimplemented and fail closed.

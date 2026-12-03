@@ -1,4 +1,5 @@
 """CORE-001: one fail-closed gate; no downloads and no formatting mutations."""
+import html
 import json
 import re
 import subprocess
@@ -238,7 +239,7 @@ def structure(files):
             errors.append(f"{name}: missing Markdown title")
         for number, problem in (line.split(": ", 1) for line in table_errors(content)):
             errors.append(f"{name}:{number}: {problem}")
-        for target in re.findall(r"(?<!!)\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)", content):
+        for target in link_targets(content):
             parts = urlsplit(target.strip("<>"))
             if parts.scheme or not (parts.path or parts.fragment):
                 continue
@@ -271,33 +272,77 @@ SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 BLOCK_START_RE = re.compile(r"^ {0,3}(?:#|>|\||[-*+] |\d+[.)] |(?:`{3,}|~{3,}))")
 TABLE_DELIMITER_RE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
 HTML_ANCHOR_RE = re.compile(r"""<[a-zA-Z][^>]*?\s(?:id|name)=["']([^"']+)["']""")
+COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+# A backslash escape or a code span, whichever starts first. A span stays inside
+# one paragraph and closes on a backtick run of the same length.
+ESCAPE_OR_CODE_RE = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\2(?!`)", re.DOTALL)
+INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)")
+DEFINITION_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
+ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 
 
 def prose_lines(content):
-    """Yield (number, line) for lines outside fenced code blocks."""
+    """Return every line, blank where it is fenced code or inside an HTML comment.
+
+    Blanking keeps line numbers and makes a removed block end the paragraph or
+    table around it, as a blank line does.
+    """
     fence = None
-    for number, line in enumerate(content.splitlines(), 1):
+    lines = []
+    for line in content.splitlines():
         match = FENCE_RE.match(line)
         if fence:
             # A closing fence uses the same character, is at least as long and has no text.
             if (match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
                     and not line.strip().strip(fence[0])):
                 fence = None
-            continue
-        if match and not (match.group(1)[0] == "`" and "`" in line[match.end():]):
+            lines.append("")
+        elif match and not (match.group(1)[0] == "`" and "`" in line[match.end():]):
             fence = match.group(1)
-            continue
-        yield number, line
+            lines.append("")
+        else:
+            lines.append(line)
+    text = COMMENT_RE.sub(lambda found: "\n" * found.group(0).count("\n"), "\n".join(lines))
+    return text.split("\n")
+
+
+def without_code(text):
+    """Drop code spans; backslash escapes stay as written."""
+    return ESCAPE_OR_CODE_RE.sub(lambda found: found.group(0) if found.group(1) else "", text)
+
+
+def link_targets(content):
+    """Targets of inline links and reference definitions outside code."""
+    text = without_code("\n".join(prose_lines(content)))
+    return INLINE_LINK_RE.findall(text) + DEFINITION_RE.findall(text)
 
 
 def github_slug(text):
-    """GitHub-style heading slug: inline markup and punctuation dropped, spaces to hyphens."""
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"<[^>]*>", "", text)
-    text = re.sub(r"`+([^`]*)`+", r"\1", text)
-    text = re.sub(r"(\*\*|\*)(?=\S)(.+?)(?<=\S)\1", r"\2", text)
+    """GitHub section-link slug: rendered text, lower case, punctuation dropped, spaces to hyphens."""
+    literal = []
+
+    def keep(value):
+        literal.append(value)
+        return f"\0{len(literal) - 1}\0"
+
+    def protect(found):
+        # Escapes and code spans are literal text: no markup, no entities.
+        if found.group(1):
+            return keep(found.group(1))
+        body = found.group(3).replace("\n", " ")
+        if body.startswith(" ") and body.endswith(" ") and body.strip():
+            body = body[1:-1]
+        return keep(body)
+
+    text = ESCAPE_OR_CODE_RE.sub(protect, text.replace("\0", "").strip())
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # an image has no text
+    text = re.sub(r"\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", text)
+    text = re.sub(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>", r"\1", text)
+    text = re.sub(r"</?[A-Za-z][^>]*>|<!--.*?-->", "", text)
     text = re.sub(r"(?<!\w)(__|_)(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
-    kept = [char for char in text.strip().lower()
+    text = ENTITY_RE.sub(lambda found: html.unescape(found.group(0)), text)
+    text = re.sub(r"\0(\d+)\0", lambda found: literal[int(found.group(1))], text)
+    kept = [char for char in text.lower()
             if char in "- " or unicodedata.category(char)[0] in "LMN" or unicodedata.category(char) == "Pc"]
     return "".join(kept).replace(" ", "-")
 
@@ -307,7 +352,7 @@ def anchors(content):
     found = {"top"}
     used = {}
     previous = ""
-    for _, line in prose_lines(content):
+    for line in prose_lines(content):
         heading = None
         atx = ATX_RE.match(line)
         if atx:
@@ -315,7 +360,7 @@ def anchors(content):
         elif SETEXT_RE.match(line) and previous.strip() and not BLOCK_START_RE.match(previous):
             heading = previous
         previous = line
-        found.update(HTML_ANCHOR_RE.findall(line))
+        found.update(HTML_ANCHOR_RE.findall(without_code(line)))
         if heading is None:
             continue
         base = github_slug(heading)
@@ -328,18 +373,28 @@ def anchors(content):
     return found
 
 
+def table_width(row):
+    """Cells in a table row: edge pipes optional, escaped pipes do not split."""
+    row = row.strip()
+    row = row[1:] if row.startswith("|") else row
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return len(re.split(r"(?<!\\)\|", row))
+
+
 def table_errors(content):
     """Name each pipe row that is not part of a table (header, delimiter row, then rows)."""
     errors = []
-    lines = list(prose_lines(content))
+    lines = prose_lines(content)
     in_table = False
-    for index, (number, line) in enumerate(lines):
+    for index, line in enumerate(lines):
+        number = index + 1
         if not line.strip():
             in_table = False
             continue
-        following = lines[index + 1] if index + 1 < len(lines) else (0, "")
-        if (not in_table and "|" in line and following[0] == number + 1
-                and TABLE_DELIMITER_RE.match(following[1]) and "-" in following[1]):
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        if (not in_table and "|" in line and TABLE_DELIMITER_RE.match(following) and "-" in following
+                and table_width(line) == table_width(following)):
             in_table = True
             continue
         if re.match(r"^ {0,3}\|", line):

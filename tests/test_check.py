@@ -76,6 +76,92 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.structure_error(broken['blank line splits the table']),
                          'README.md:7: table row outside a table')
 
+    def test_links_in_code_do_not_count_and_reference_definitions_do(self):
+        head = '# Title\n\n'
+        fine = {
+            'fenced example': head + '```\n[x](#missing)\n[ref]: #missing\n```\n',
+            'tilde fence': head + '~~~md\n[x](#missing)\n~~~\n',
+            'inline code': head + 'See `[x](#missing)` and ``[y](#gone)``.\n',
+            'html comment': head + '<!-- [x](#missing) -->\n',
+            'definition to a heading': head + '[x][ref]\n\n[ref]: #title\n',
+            'angle-bracket definition': head + '[x][ref]\n\n[ref]: <#title> "Title"\n',
+            'footnote label': head + 'Text[^1]\n\n[^1]: not a link\n',
+        }
+        for name, body in fine.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(body))
+        broken = {
+            'unfenced inline link': (head + '[x](#missing)\n', '#missing'),
+            'reference style link': (head + '[x][ref]\n\n[ref]: #missing\n', '#missing'),
+            'definition to a missing file anchor': (head + '[ref]: other.md#part-two\n', 'other.md#part-two'),
+            'link after a code span': (head + '`code` [x](#missing)\n', '#missing'),
+            'link after a fence': (head + '```\n[x](#title)\n```\n[x](#missing)\n', '#missing'),
+            'anchor hidden in a comment': (head + '<!-- <a id="hidden"></a> -->\n[x](#hidden)\n', '#hidden'),
+            'anchor in a code span': (head + '`<a id="hidden"></a>` [x](#hidden)\n', '#hidden'),
+        }
+        for name, (body, target) in broken.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.structure_error(body), f'README.md: broken local anchor: {target}')
+        self.assertRegex(self.structure_error('# T\n\n[ref]: absent.md\n'), 'broken or external local link')
+
+    def test_heading_slugs_follow_github_section_link_rules(self):
+        slugs = {
+            'A &amp; B': 'a--b',
+            'A & B': 'a--b',
+            'R&D &copy; 2026': 'rd--2026',
+            '&lt;b&gt; tag': 'b-tag',
+            'Caf&eacute; &#233; &#x41;': 'café-é-a',
+            '&foo; bar &amp no semicolon': 'foo-bar-amp-no-semicolon',
+            '&#128512; Smile': '-smile',
+            'Über Straße': 'über-straße',
+            '日本語 の 見出し': '日本語-の-見出し',
+            '\U0001f680 Launch': '-launch',
+            'Launch \U0001f680': 'launch-',
+            '`_x_` and _y_': '_x_-and-y',
+            '`a*b` **bold** *it*': 'ab-bold-it',
+            '`&amp;` code': 'amp-code',
+            '`` a`b `` span': 'ab-span',
+            '[Link text](https://example.com/a_b) here': 'link-text-here',
+            '[Ref text][ref] here': 'ref-text-here',
+            '![alt text](a.png) Pic': '-pic',
+            'Escaped \\_x\\_ and \\*star\\*': 'escaped-_x_-and-star',
+            'snake_case and __init__': 'snake_case-and-init',
+            'a < b > c': 'a--b--c',
+            'See <https://example.com> and <b>bold</b>': 'see-httpsexamplecom-and-bold',
+            'Dots, commas: (parens) "quotes" 1.2/3': 'dots-commas-parens-quotes-123',
+            'Under_score-hyphen': 'under_score-hyphen',
+            '~~gone~~ text': 'gone-text',
+        }
+        for text, slug in slugs.items():
+            with self.subTest(heading=text):
+                self.assertEqual(consumer.github_slug(text), slug)
+        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
+            target = Path(scratch) / 'README.md'
+            target.write_text('# Title\n\n## A &amp; B\n\n[x](#a--b)\n', encoding='utf-8')
+            consumer.structure([target])
+            target.write_text('# Title\n\n## A &amp; B\n\n[x](#a-amp-b)\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                consumer.structure([target])
+
+    def test_table_header_and_delimiter_must_have_the_same_columns(self):
+        for name, body in {
+            'wide header, narrow delimiter': '# T\n\n| A | B |\n| --- |\n| 1 | 2 |\n',
+            'narrow header, wide delimiter': '# T\n\n| A |\n| --- | --- |\n| 1 |\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertRegex(self.structure_error(body), r'README\.md:3: table row outside a table')
+        self.assertIsNone(self.structure_error('# T\n\n| A | B |\n| --- | --- |\n| 1 |\n'))
+        self.assertIsNone(self.structure_error('# T\n\nA | B\n--- | ---\n1 | 2\n'))
+        self.assertIsNone(self.structure_error('# T\n\n| A \\| B | C |\n| --- | --- |\n'))
+
+    def test_a_fenced_block_ends_the_table(self):
+        body = '# T\n\n| A |\n| - |\n| 1 |\n```\ncode\n```\n| 2 |\n'
+        self.assertEqual(self.structure_error(body), 'README.md:9: table row outside a table')
+        body = '# T\n\n| A |\n| - |\n| 1 |\n~~~\ncode\n~~~\n\n| 2 |\n'
+        self.assertEqual(self.structure_error(body), 'README.md:10: table row outside a table')
+        self.assertEqual(self.structure_error('# T\n\n| A |\n| - |\n| 1 |\n<!-- c -->\n\n| 2 |\n'),
+                         'README.md:8: table row outside a table')
+
     def test_structure_reports_only_external_links_as_not_run(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
             target = Path(scratch) / 'README.md'

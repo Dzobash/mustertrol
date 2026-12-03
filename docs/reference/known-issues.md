@@ -42,8 +42,9 @@ mustertrol development tool, not a v1 consumer module or creation prerequisite.
   [round-2s validation](round-2s-validation.md); no owner's rules or data were used.
 - Tier-3 detection is heuristic; URLs, single-label hosts and encoded data need
   human review. Unfilled external starter patterns warn and protect no real identity.
-- Full dependency vulnerability/licence scans, real-owner history, external links,
-  comprehensive Markdown anchor and Python style checks remain NOT RUN.
+- Full dependency vulnerability/licence scans, real-owner history, external link
+  availability and Python style checks remain NOT RUN. Local Markdown anchors and
+  tables are checked offline; the limits are in [checks](checks.md).
 - A standard-library example, introductory README and
   [update guide](../../UPDATING.md) now ship. The guide's
   [ADR 0044](../adr/0044-reviewed-template-updates.md) is Accepted.
