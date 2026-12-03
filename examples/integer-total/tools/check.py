@@ -272,25 +272,50 @@ SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 BLOCK_START_RE = re.compile(r"^ {0,3}(?:#|>|\||[-*+] |\d+[.)] |(?:`{3,}|~{3,}))")
 TABLE_DELIMITER_RE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
 HTML_ANCHOR_RE = re.compile(r"""<[a-zA-Z][^>]*?\s(?:id|name)=["']([^"']+)["']""")
-COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+THEMATIC_BREAK_RE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+# Blockquote markers and one list-item marker in front of a heading.
+CONTAINER_PREFIX_RE = re.compile(r"^(?: {0,3}>[ \t]?)*(?: {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4})?")
 # A backslash escape or a code span, whichever starts first. A span stays inside
 # one paragraph and closes on a backtick run of the same length.
 ESCAPE_OR_CODE_RE = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\2(?!`)", re.DOTALL)
-INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)")
+# A backslash escape is consumed first, so an escaped bracket never opens a link.
+INLINE_LINK_RE = re.compile(r"\\[!-/:-@\[-`{-~]|(?<!!)\[(?:\\.|[^\]\\])*\]\(((?:\\.|[^ )\\])+)(?: [^)]*)?\)", re.DOTALL)
 DEFINITION_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
 ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
+
+
+def strip_comments(line, inside):
+    """Remove HTML comment text from one line; report whether a comment is still open."""
+    kept = []
+    position = 0
+    while True:
+        if inside:
+            end = line.find("-->", position)
+            if end < 0:
+                return "".join(kept), True
+            position, inside = end + 3, False
+        else:
+            start = line.find("<!--", position)
+            if start < 0:
+                kept.append(line[position:])
+                return "".join(kept), False
+            kept.append(line[position:start])
+            position, inside = start + 4, True
 
 
 def prose_lines(content):
     """Return every line, blank where it is fenced code or inside an HTML comment.
 
-    Blanking keeps line numbers and makes a removed block end the paragraph or
-    table around it, as a blank line does.
+    One left-to-right pass in document order: a fence marker inside a comment is
+    comment text, and a comment marker inside a fence is code. Blanking keeps
+    line numbers and makes a removed block end the paragraph or table around it,
+    as a blank line does.
     """
     fence = None
+    comment = False
     lines = []
     for line in content.splitlines():
-        match = FENCE_RE.match(line)
+        match = None if comment else FENCE_RE.match(line)
         if fence:
             # A closing fence uses the same character, is at least as long and has no text.
             if (match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
@@ -301,9 +326,9 @@ def prose_lines(content):
             fence = match.group(1)
             lines.append("")
         else:
+            line, comment = strip_comments(line, comment)
             lines.append(line)
-    text = COMMENT_RE.sub(lambda found: "\n" * found.group(0).count("\n"), "\n".join(lines))
-    return text.split("\n")
+    return lines
 
 
 def without_code(text):
@@ -314,7 +339,8 @@ def without_code(text):
 def link_targets(content):
     """Targets of inline links and reference definitions outside code."""
     text = without_code("\n".join(prose_lines(content)))
-    return INLINE_LINK_RE.findall(text) + DEFINITION_RE.findall(text)
+    inline = [found.group(1) for found in INLINE_LINK_RE.finditer(text) if found.group(1)]
+    return inline + DEFINITION_RE.findall(text)
 
 
 def github_slug(text):
@@ -354,7 +380,7 @@ def anchors(content):
     previous = ""
     for line in prose_lines(content):
         heading = None
-        atx = ATX_RE.match(line)
+        atx = ATX_RE.match(line[CONTAINER_PREFIX_RE.match(line).end():])
         if atx:
             heading = atx.group(1) or ""
         elif SETEXT_RE.match(line) and previous.strip() and not BLOCK_START_RE.match(previous):
@@ -400,7 +426,7 @@ def table_errors(content):
         if re.match(r"^ {0,3}\|", line):
             if not in_table:
                 errors.append(f"{number}: table row outside a table")
-        elif in_table and BLOCK_START_RE.match(line):
+        elif in_table and (BLOCK_START_RE.match(line) or THEMATIC_BREAK_RE.match(line)):
             in_table = False
     return errors
 

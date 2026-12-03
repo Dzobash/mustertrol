@@ -104,6 +104,68 @@ class CheckTests(unittest.TestCase):
                 self.assertEqual(self.structure_error(body), f'README.md: broken local anchor: {target}')
         self.assertRegex(self.structure_error('# T\n\n[ref]: absent.md\n'), 'broken or external local link')
 
+    def test_comments_and_fences_are_read_in_document_order(self):
+        head = '# Title\n\n'
+        broken = {
+            'fence line inside a comment': head + '<!--\n```\n-->\n[x](#missing)\n',
+            'tilde line inside a comment': head + '<!--\n~~~\n-->\n[x](#missing)\n',
+            'comment opener inside a fence': head + '```\n<!--\n```\n[x](#missing)\n',
+            'comment ends on a text line': head + '<!-- a\n b --> text\n[x](#missing)\n',
+        }
+        for name, body in broken.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.structure_error(body), 'README.md: broken local anchor: #missing')
+        fine = {
+            'fence inside a comment stays hidden': head + '<!--\n```\n[x](#missing)\n```\n-->\n',
+            'comment inside a fence stays hidden': head + '```\n<!--\n[x](#missing)\n```\n',
+            'two comments on one line': head + '<!-- a --> ok <!-- [x](#missing) -->\n',
+        }
+        for name, body in fine.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(body))
+
+    def test_a_thematic_break_ends_the_table(self):
+        table = '# T\n\n| A |\n| - |\n| 1 |\n'
+        for rule in ('---', '***', '___', '- - -', ' ***'):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.structure_error(table + rule + '\n| orphan |\n'),
+                                 'README.md:7: table row outside a table')
+        self.assertIsNone(self.structure_error(table + '| 2 |\n'))
+
+    def test_headings_inside_blockquotes_and_list_items_are_offered(self):
+        head = '# Title\n\n'
+        for name, body in {
+            'blockquote': '> ## Quoted heading\n',
+            'nested blockquote': '> > ## Quoted heading\n',
+            'compact blockquote marker': '>## Quoted heading\n',
+            'bullet item': '- ## Quoted heading\n',
+            'numbered item': '1. ## Quoted heading\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(head + body + '\n[x](#quoted-heading)\n'))
+        self.assertEqual(self.structure_error(head + '> ## Quoted heading\n\n[x](#other)\n'),
+                         'README.md: broken local anchor: #other')
+        self.assertEqual(self.structure_error(head + '> text ## not a heading\n\n[x](#not-a-heading)\n'),
+                         'README.md: broken local anchor: #not-a-heading')
+
+    def test_escaped_link_syntax_is_not_a_link(self):
+        head = '# Title\n\n'
+        for name, body in {
+            'escaped opening bracket': '\\[x](#missing)\n',
+            'escaped closing bracket': '[x\\](#missing)\n',
+            'escaped opening parenthesis': '[x]\\(#missing)\n',
+            'escaped definition bracket': '\\[ref]: #missing\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(head + body))
+        for name, body in {
+            'escaped backslash before a link': '\\\\[x](#missing)\n',
+            'escaped bracket inside the link text': '[a\\]b](#missing)\n',
+            'escaped parenthesis in the target': '[x](#missing\\))\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertRegex(self.structure_error(head + body), r'broken local anchor: #missing')
+
     def test_heading_slugs_follow_github_section_link_rules(self):
         slugs = {
             'A &amp; B': 'a--b',

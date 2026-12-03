@@ -46,14 +46,30 @@ The offline gate checks Markdown structure without a network. A local link to
 an existing file must resolve. A `#fragment` (alone, or after a Markdown file in
 the repository) must match a heading slug built by GitHub's section-link rules
 (lower case, punctuation dropped, HTML entities decoded, spaces to hyphens,
-`-N` for repeats), a setext heading, `#top` or an HTML `id`/`name`. Inline
-links and reference definitions count; fenced code, code spans and HTML
-comments do not. A line that starts with a pipe must belong to a table whose
-header and delimiter rows have the same number of columns; a blank line, a
-fence or another block ends the table. Limits: indented code blocks, links
-inside HTML blocks, anchors in non-Markdown files and renderer-specific slug
-quirks are not modelled, so a pass is not proof of a working anchor on every
-renderer.
+`-N` for repeats), a setext heading, `#top` or an HTML `id`/`name`. A line that
+starts with a pipe must belong to a table whose header and delimiter rows have
+the same number of columns.
+
+### Supported Markdown subset
+
+This is a small offline checker, not a CommonMark parser. It models:
+
+- inline links and reference definitions as link sources; a backslash-escaped
+  `[`, `]`, `(` or `)` is text, not link syntax;
+- fenced code (backticks or tildes), code spans and HTML comments, read in one
+  left-to-right pass in document order, so none of them counts as a link or an
+  anchor;
+- ATX headings, also behind blockquote markers and one list-item marker, and
+  simple setext headings (one paragraph line above `===` or `---`);
+- tables ended by a blank line, a fence, a thematic break (`---`, `***`, `___`)
+  or another block start.
+
+Not modelled, so a pass is not proof of a working anchor on every renderer:
+indented code blocks, links inside HTML blocks, multi-line setext headings,
+nested containers beyond simple blockquotes (a fence or table inside a
+blockquote or list item), anchors in non-Markdown files and renderer-specific
+slug quirks. A case outside this subset is a follow-up note, not a defect of
+the gate.
 
 External URL availability, full Python lint, complete dependency licence and
 vulnerability scans, real forge CI/enforcement, deployments/restores and live
