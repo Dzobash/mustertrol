@@ -8,19 +8,21 @@ root Makefile runs it for the template source checkout only.
 When `HISTORY_REAL_SCANNER` is unset or empty, the gate defaults to the
 repository-local `.tools/betterleaks/betterleaks` binary if it is a regular
 executable file without symlinks under `.tools/`. An explicit non-empty
-`HISTORY_REAL_SCANNER` override must be an absolute path without `..` segments
-naming an existing, non-symlink regular executable file (out-of-tree paths are
-allowed so user-managed installs work; symlinks at the named path are refused)
-and is refused with a clear error otherwise. `HISTORY_REAL_SCANNER` supplies
-the unit-test real-scanner probes only; other gate stages still need a
-discoverable scanner. For `tools/template_samples.py`, the gate exposes ONLY
-the validated repository-local `betterleaks` binary via an isolated temporary
-directory on `PATH` so nothing else in `.tools/betterleaks/` can shadow system
-commands. Any skipped unit test prints `NOT RUN: <n> skipped tests (<reasons>)`
-(plus an actionable `make scanner` hint when the local scanner is missing),
-never prints `PASS:`, and exits non-zero locally, in hooks and in CI. Running
-the full development gate requires Git 2.45 or later (for `published_blobs`
-exemption tests), full Git history and the pinned Betterleaks binary.
+`HISTORY_REAL_SCANNER` override must be an absolute path without `..` segments,
+NUL bytes, or trailing `/` or `/.` suffixes naming an existing, non-symlink
+regular executable file (out-of-tree paths are allowed so user-managed installs
+work; symlinks at the named path are refused) and is refused with a clear error
+otherwise. `HISTORY_REAL_SCANNER` supplies the unit-test real-scanner probes
+only; other gate stages still need a discoverable scanner. For
+`tools/template_samples.py`, the gate exposes ONLY the validated
+repository-local `betterleaks` binary via an isolated temporary directory on
+`PATH` so nothing else in `.tools/betterleaks/` can shadow system commands.
+Any skipped unit test prints `NOT RUN: <n> skipped tests (<reasons>)` (plus an
+actionable `make scanner` hint when the local scanner is missing), never prints
+the final gate `PASS:` (earlier stages still print their own passes), and exits
+non-zero locally, in hooks and in CI. Running the full development gate
+requires Git 2.45 or later (for `published_blobs` exemption tests), full Git
+history and the pinned Betterleaks binary.
 """
 import contextlib
 import json
@@ -201,21 +203,26 @@ def validate_real_scanner_override(value):
     """Validate an explicit HISTORY_REAL_SCANNER override path.
 
     Contract: an explicit non-empty HISTORY_REAL_SCANNER must be an absolute
-    path without '..' segments or NUL bytes naming an existing, non-symlink
-    regular executable file. Out-of-tree paths are allowed so user-managed
-    installs work; symlinks at the named path itself are refused (pass the
-    target regular executable file instead). Ancestor directories outside the
-    repository are not restricted so standard OS directory links still work.
+    path without '..' segments, NUL bytes, or trailing '/' or '/.' suffixes,
+    naming an existing, non-symlink regular executable file. Validation checks
+    the original string directly (without Path normalization) and returns that
+    exact string. Out-of-tree paths are allowed so user-managed installs work;
+    symlinks at the named path itself are refused (pass the target regular
+    executable file instead). Ancestor directories outside the repository are
+    not restricted so standard OS directory links still work.
     """
     if not isinstance(value, str) or "\x00" in value:
         raise ValueError("HISTORY_REAL_SCANNER must be a valid absolute path")
-    path = Path(value)
-    if not path.is_absolute() or ".." in path.parts:
+    if not os.path.isabs(value) or ".." in value.split("/"):
         raise ValueError(
             "HISTORY_REAL_SCANNER must be an absolute path without '..' segments"
         )
+    if value.endswith(("/", "/.")):
+        raise ValueError(
+            "HISTORY_REAL_SCANNER must name a regular executable file without a trailing '/' or '/.'"
+        )
     try:
-        st = os.lstat(path)
+        st = os.lstat(value)
     except OSError:
         raise ValueError(
             "HISTORY_REAL_SCANNER must name an existing regular executable file"
@@ -226,7 +233,7 @@ def validate_real_scanner_override(value):
         )
     if not stat.S_ISREG(st.st_mode):
         raise ValueError("HISTORY_REAL_SCANNER must be a regular executable file")
-    if not os.access(path, os.X_OK):
+    if not os.access(value, os.X_OK):
         raise ValueError("HISTORY_REAL_SCANNER must be executable")
     return value
 

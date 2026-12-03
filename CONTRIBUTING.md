@@ -99,6 +99,9 @@ newer on the hook's `PATH`, and keep full Git history (no shallow clone);
 `HISTORY_REAL_SCANNER` only supplies the unit-test probes (as an absolute path
 to a non-symlink regular executable file), while the other gate stages still
 need a discoverable scanner (`.tools/betterleaks/betterleaks` or on `PATH`).
+Any skipped unit test prints `NOT RUN`, never prints the final gate `PASS`
+(earlier stages still print their own passes), and exits non-zero locally and
+in CI.
 Never bypass an installed hook. If a fresh clone has none, report that gap.
 The current gate uses the pinned upstream Betterleaks release, with its
 accepted detection limit documented in the checks and known-issues pages.

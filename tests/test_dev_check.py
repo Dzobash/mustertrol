@@ -150,6 +150,8 @@ class DevCheckSkipTests(unittest.TestCase):
                 ("broken-symlink", str(broken_symlink), "must not be a symlink"),
                 ("directory", str(dir_target.resolve()), "regular executable file"),
                 ("non-executable", str(non_exec.resolve()), "must be executable"),
+                ("trailing-slash", outside_str + "/", "regular executable file"),
+                ("trailing-slash-dot", outside_str + "/.", "regular executable file"),
             )
             for label, bad_value, expected_msg in invalid_cases:
                 with self.subTest(case=label):
@@ -163,15 +165,22 @@ class DevCheckSkipTests(unittest.TestCase):
                         self.assertIn(expected_msg, str(suite_caught.exception))
 
             # CLI (both default gate and --test) refuses invalid HISTORY_REAL_SCANNER cleanly.
-            bad_cli_env = dict(self._env_without_scanner(), HISTORY_REAL_SCANNER="relative/betterleaks")
-            for cli_args in ([], ["--test", "discover", "-s", "tests"]):
-                cli = subprocess.run(
-                    [sys.executable, str(ROOT / "tools/dev_check.py"), *cli_args],
-                    cwd=root, env=bad_cli_env, capture_output=True, encoding="utf-8",
-                )
-                self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
-                self.assertIn("FAIL: HISTORY_REAL_SCANNER must be an absolute path", cli.stdout)
-                self.assertNotIn("PASS:", cli.stdout)
+            cli_cases = (
+                ("relative/betterleaks", "FAIL: HISTORY_REAL_SCANNER must be an absolute path"),
+                (outside_str + "/", "FAIL: HISTORY_REAL_SCANNER must name a regular executable file"),
+                (outside_str + "/.", "FAIL: HISTORY_REAL_SCANNER must name a regular executable file"),
+            )
+            for bad_cli_value, expected_cli_msg in cli_cases:
+                bad_cli_env = dict(self._env_without_scanner(), HISTORY_REAL_SCANNER=bad_cli_value)
+                for cli_args in ([], ["--test", "discover", "-s", "tests"]):
+                    with self.subTest(cli_value=bad_cli_value, cli_args=cli_args):
+                        cli = subprocess.run(
+                            [sys.executable, str(ROOT / "tools/dev_check.py"), *cli_args],
+                            cwd=root, env=bad_cli_env, capture_output=True, encoding="utf-8",
+                        )
+                        self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
+                        self.assertIn(expected_cli_msg, cli.stdout)
+                        self.assertNotIn("PASS:", cli.stdout)
 
     def test_missing_or_unusable_local_scanner_reports_actionable_not_run(self):
         cases = ("missing", "not_executable", "symlink")
@@ -439,12 +448,18 @@ class DevCheckSkipTests(unittest.TestCase):
                 self.assertIn("2.56.1", text)
                 self.assertIn("2.45", text)
                 self.assertRegex(text, r"Git 2\.36\s+minimum\s+is\s+NOT RUN")
+                self.assertRegex(text, r"HISTORY_REAL_SCANNER`\s+only\s+supplies\s+the\s+unit-test\s+probes")
+                self.assertRegex(text, r"discoverable\s+scanner")
+                self.assertRegex(text, r"final\s+gate\s+`PASS`")
         adr_0053 = (ROOT / "docs/adr/0053-github-ci-and-native-security.md").read_text(encoding="utf-8")
         self.assertIn("## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)", adr_0053)
         self.assertIn("samples-python-3-11", adr_0053)
         contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
         for token in ("make scanner", "Git 2.45", "shallow clone", "HISTORY_REAL_SCANNER"):
             self.assertIn(token, contributing)
+        self.assertRegex(contributing, r"HISTORY_REAL_SCANNER`\s+only\s+supplies\s+the\s+unit-test\s+probes")
+        self.assertRegex(contributing, r"discoverable\s+scanner")
+        self.assertRegex(contributing, r"final\s+gate\s+`PASS`")
 
 
 if __name__ == "__main__":

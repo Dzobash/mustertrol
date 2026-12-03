@@ -7,10 +7,14 @@ or container engine is needed to create it. Version 1 is tested on Linux only
 with Python 3.11 (sample suite in CI), the pinned Python in `mise.toml` (full
 gate) and Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN. (This
 template checkout's full development gate requires Git 2.45 or later for its
-`published_blobs` exemption tests, full Git history and the pinned scanner at
-`.tools/betterleaks/betterleaks` via `make scanner` or `HISTORY_REAL_SCANNER`;
-any skipped test prints `NOT RUN`, never prints `PASS`, and exits non-zero
-locally and in CI.) macOS is untested and Windows is unsupported.
+`published_blobs` exemption tests, full Git history (no shallow clone) and the
+pinned scanner installed via `make scanner` at `.tools/betterleaks/betterleaks`
+— or on `PATH` together with `HISTORY_REAL_SCANNER` set to an absolute path to
+a non-symlink regular executable file; `HISTORY_REAL_SCANNER` only supplies the
+unit-test probes, while the other gate stages still need a discoverable scanner.
+Any skipped unit test prints `NOT RUN`, never prints the final gate `PASS`
+(earlier stages still print their own passes), and exits non-zero locally and
+in CI.) macOS is untested and Windows is unsupported.
 
 The [manifest](template/manifest.json) lists the files to copy unchanged.
 These are the **fixed files**. The AI writes the **tailored files** for the

@@ -55,11 +55,16 @@ It demonstrates the files, not a completed real-user kickoff.
 
 Tested on Linux only (Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN).
 Running this template repository's full development gate (`make check`) needs
-Git 2.45 or later (for `published_blobs` exemption tests), full Git history,
-and the pinned Betterleaks binary (`.tools/betterleaks/betterleaks` via
-`make scanner`, used by default when `HISTORY_REAL_SCANNER` is unset). Any
-skipped test prints `NOT RUN`, never prints `PASS`, and exits non-zero both
-locally and in CI. macOS is untested. Windows is unsupported in version 1.
+Git 2.45 or later (for `published_blobs` exemption tests), full Git history
+(no shallow clone), and the pinned Betterleaks binary installed via
+`make scanner` at `.tools/betterleaks/betterleaks` (used by default when
+`HISTORY_REAL_SCANNER` is unset). `HISTORY_REAL_SCANNER` only supplies the
+unit-test probes (as an absolute path to a non-symlink regular executable
+file), while the other gate stages still need a discoverable scanner
+(`.tools/betterleaks/betterleaks` or on `PATH`). Any skipped unit test prints
+`NOT RUN`, never prints the final gate `PASS` (earlier stages still print
+their own passes), and exits non-zero both locally and in CI. macOS is
+untested. Windows is unsupported in version 1.
 The [MIT-licensed](LICENSE) source has been public on GitHub since 2026-12-01.
 As of 2026-12-02, there are no tagged releases. New pushes and release
 publication require the owner's authorization.
