@@ -56,9 +56,10 @@ It demonstrates the files, not a completed real-user kickoff.
 Tested on Linux only (Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN).
 Running this template repository's full development gate (`make check`) needs
 Git 2.45 or later (for `published_blobs` exemption tests), full Git history
-(no shallow clone), and the pinned Betterleaks binary installed via
+(no shallow clone), and the pinned Betterleaks binary, either installed via
 `make scanner` at `.tools/betterleaks/betterleaks` (used by default when
-`HISTORY_REAL_SCANNER` is unset). `HISTORY_REAL_SCANNER` only supplies the
+`HISTORY_REAL_SCANNER` is unset) or on `PATH` together with
+`HISTORY_REAL_SCANNER` set to its absolute path. `HISTORY_REAL_SCANNER` only supplies the
 unit-test probes (as an absolute path to a non-symlink regular executable
 file), while the other gate stages still need a discoverable scanner
 (`.tools/betterleaks/betterleaks` or on `PATH`). Any skipped unit test prints

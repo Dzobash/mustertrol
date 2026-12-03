@@ -451,6 +451,7 @@ class DevCheckSkipTests(unittest.TestCase):
                 self.assertRegex(text, r"HISTORY_REAL_SCANNER`\s+only\s+supplies\s+the\s+unit-test\s+probes")
                 self.assertRegex(text, r"discoverable\s+scanner")
                 self.assertRegex(text, r"final\s+gate\s+`PASS`")
+                self.assertRegex(text, r"or\s+on\s+`PATH`\s+together\s+with\s+`HISTORY_REAL_SCANNER`")
         adr_0053 = (ROOT / "docs/adr/0053-github-ci-and-native-security.md").read_text(encoding="utf-8")
         self.assertIn("## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)", adr_0053)
         self.assertIn("samples-python-3-11", adr_0053)
@@ -460,6 +461,7 @@ class DevCheckSkipTests(unittest.TestCase):
         self.assertRegex(contributing, r"HISTORY_REAL_SCANNER`\s+only\s+supplies\s+the\s+unit-test\s+probes")
         self.assertRegex(contributing, r"discoverable\s+scanner")
         self.assertRegex(contributing, r"final\s+gate\s+`PASS`")
+        self.assertRegex(contributing, r"or\s+put\s+it\s+on\s+`PATH`\s+together\s+with\s+`HISTORY_REAL_SCANNER`")
 
 
 if __name__ == "__main__":
