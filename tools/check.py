@@ -281,7 +281,9 @@ ESCAPE_OR_CODE_RE = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)((?:(?!\n[ \
 ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 # A backslash escape is consumed first, so an escaped bracket never opens a link.
 INLINE_LINK_RE = re.compile(r"\\[!-/:-@\[-`{-~]|(?<!!)\[(?:\\.|[^\]\\])*\]\(((?:\\.|[^ )\\])+)(?: [^)]*)?\)", re.DOTALL)
-DEFINITION_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
+# A definition destination is "<...>" (backslash escapes honoured, so "\\>" does not end it) or a bare run.
+DEFINITION_RE = re.compile(
+    r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:<((?:\\.|[^<>\\\n])*)>|([^\s<>][^\s>]*))", re.MULTILINE)
 ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 
 
@@ -344,8 +346,14 @@ def prose_lines(content):
 
 
 def without_code(text):
-    """Drop code spans; backslash escapes stay as written."""
-    return ESCAPE_OR_CODE_RE.sub(lambda found: found.group(0) if found.group(1) else "", text)
+    """Blank code spans with spaces of equal length; backslash escapes stay as written.
+
+    A span is replaced, never deleted: deleting it would join the text on both
+    sides, so "[x]`c`(#a)" would turn into a link. Newlines stay, so columns and
+    line numbers hold.
+    """
+    return ESCAPE_OR_CODE_RE.sub(
+        lambda found: found.group(0) if found.group(1) else re.sub(r"[^\n]", " ", found.group(0)), text)
 
 
 def link_targets(content):
@@ -353,10 +361,12 @@ def link_targets(content):
     text = without_code("\n".join(prose_lines(content)))
     inline = [found.group(1) for found in INLINE_LINK_RE.finditer(text) if found.group(1)]
     targets = []
-    for target in inline + DEFINITION_RE.findall(text):
+    for target in inline:
         if target.startswith("<") and target.endswith(">") and not target.endswith("\\>"):
             target = target[1:-1]
         targets.append(ESCAPE_RE.sub(r"\1", target))
+    for found in DEFINITION_RE.finditer(text):
+        targets.append(ESCAPE_RE.sub(r"\1", found.group(1) if found.group(1) is not None else found.group(2)))
     return targets
 
 

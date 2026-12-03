@@ -156,6 +156,27 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.structure_error(head + '[x](#hello\\)x)\n'),
                          'README.md: broken local anchor: #hello)x')
 
+    def test_a_code_span_between_a_label_and_a_destination_is_not_a_link(self):
+        head = '# Title\n\n'
+        for name, body in {
+            'span between label and destination': '[x]`code`(#missing)\n',
+            'double-backtick span between': '[x]``a`b``(#missing)\n',
+            'span with spaces between': '[x] `code` (#missing)\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(head + body))
+        self.assertEqual(self.structure_error(head + '`code`[x](#missing)\n'),
+                         'README.md: broken local anchor: #missing')
+
+    def test_a_definition_with_an_angle_destination_honours_escaped_brackets(self):
+        head = '# Title\n\n<a id="hello>"></a>\n\n'
+        self.assertIsNone(self.structure_error(head + '[ref]: <#hello\\>>\n'))
+        self.assertIsNone(self.structure_error(head + '[ref]: <#hello\\>> "title"\n'))
+        self.assertEqual(self.structure_error(head + '[ref]: <#hello\\>x>\n'),
+                         'README.md: broken local anchor: #hello>x')
+        self.assertEqual(self.structure_error(head + '[ref]: <#missing>\n'),
+                         'README.md: broken local anchor: #missing')
+
     def test_a_thematic_break_ends_the_table(self):
         table = '# T\n\n| A |\n| - |\n| 1 |\n'
         for rule in ('---', '***', '___', '- - -', ' ***'):
