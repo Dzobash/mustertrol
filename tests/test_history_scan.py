@@ -8,6 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import history_scan as history
 
@@ -74,14 +79,13 @@ class HistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory); root = base/'repo'; root.mkdir()
             patterns = base/'synthetic.toml'
-            env = dict(os.environ, PROJECT_PRIVACY_FILE=str(patterns),
-                       GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+            env = git_isolation.fixture_env(PROJECT_PRIVACY_FILE=str(patterns))
             subprocess.run(['git', 'init', '-b', 'sample-task'], cwd=root, env=env,
                            check=True, capture_output=True)
             subprocess.run(['git', '-c', 'user.name=Example Agent',
                             '-c', 'user.email=person@example.com', 'commit', '--allow-empty',
                             '-m', 'test: synthetic history'], cwd=root, env=env, check=True, capture_output=True)
-            with patch.dict(os.environ, env), patch.object(history, 'scan_messages'), patch.object(history, 'run_scan') as run:
+            with patch.dict(os.environ, env, clear=True), patch.object(history, 'scan_messages'), patch.object(history, 'run_scan') as run:
                 with self.assertRaises(ValueError) as raised:
                     history.scan_history(root)
                 self.assertEqual(str(raised.exception),
@@ -116,8 +120,7 @@ class HistoryTests(unittest.TestCase):
                 (toolbox/name).symlink_to(shutil.which(name))
             rules=[];add_value(rules,'username','example-user')
             patterns=base/'synthetic.toml';patterns.write_text(render_rules(rules), encoding='utf-8');patterns.chmod(0o600)
-            env=dict(os.environ,PATH=str(toolbox),PROJECT_PRIVACY_FILE=str(patterns),
-                     GIT_CONFIG_GLOBAL=os.devnull,GIT_CONFIG_NOSYSTEM='1')
+            env=git_isolation.fixture_env(PATH=str(toolbox),PROJECT_PRIVACY_FILE=str(patterns))
             def git(*args):
                 return subprocess.run(['git','-c','user.name=Example Agent','-c','user.email=person@example.com',*args],
                                cwd=repo,env=env,check=True,capture_output=True).stdout

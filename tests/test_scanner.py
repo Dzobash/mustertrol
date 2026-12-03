@@ -12,6 +12,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'template/files/tools'))
 import scanner
 
@@ -351,7 +356,7 @@ print(json.dumps(reports)); sys.exit(bool(reports))
     def test_personal_history_reads_hidden_refs_directly(self):
         import subprocess
         self.scanner_double()
-        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        env = git_isolation.fixture_env()
         def git(*args):
             return subprocess.run(['git', '-c', 'user.name=Example Agent', '-c', 'user.email=person@example.com',
                                    *args], cwd=self.root, env=env, check=True, capture_output=True)
@@ -377,7 +382,7 @@ print(json.dumps(reports)); sys.exit(bool(reports))
     def test_personal_history_reads_other_worktree_detached_head(self):
         import subprocess
         self.scanner_double()
-        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        env = git_isolation.fixture_env()
         def git(*args):
             return subprocess.run(['git', '-c', 'user.name=Example Agent', '-c', 'user.email=person@example.com',
                                    *args], cwd=self.root, env=env, check=True, capture_output=True).stdout

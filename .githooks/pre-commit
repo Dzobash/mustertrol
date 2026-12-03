@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+# Git exports repository-local and hook plumbing variables to this process.
+# Preserve GIT_INDEX_FILE so tools/strip_metadata.py checks the candidate index
+# (for example during `git commit --only`), while clearing every other
+# repository-routing and override variable before `make check`.
+# tools/dev_check.py clears GIT_INDEX_FILE as well before launching fixtures.
+for var in $(git rev-parse --local-env-vars) \
+    GIT_NAMESPACE GIT_INTERNAL_SUPER_PREFIX GIT_SUPER_PREFIX \
+    GIT_QUARANTINE_PATH \
+    GIT_AUTHOR_DATE GIT_AUTHOR_EMAIL GIT_AUTHOR_NAME \
+    GIT_COMMITTER_DATE GIT_COMMITTER_EMAIL GIT_COMMITTER_NAME \
+    GIT_EDITOR GIT_PAGER; do
+    if [ "$var" != "GIT_INDEX_FILE" ]; then
+        unset "$var"
+    fi
+done
+exec make check

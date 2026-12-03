@@ -2,7 +2,15 @@
 import os
 import secrets
 import shutil
+import sys
 import unittest
+from pathlib import Path
+
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 
 import test_history_padding as padding
 

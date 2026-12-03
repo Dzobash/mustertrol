@@ -10,6 +10,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = ROOT / 'template/files'
 EXAMPLE = ROOT / 'examples/integer-total'
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(FIXED / 'tools'))
 spec = importlib.util.spec_from_file_location('adr_index', FIXED / 'tools/adr_index.py')
 adr_index = importlib.util.module_from_spec(spec)
@@ -256,9 +261,10 @@ class ReviewRegressionTests(unittest.TestCase):
     def test_historical_bodies_match_origin_main(self):
         # origin/main at the start of this migration, before header changes.
         baseline = '05f5446c5e2dcee77323dbcf23411185430361f1'
+        git_env = git_isolation.fixture_env()
         listing = subprocess.run(['git', 'ls-tree', '-r', '--name-only', baseline, '--',
                                   'docs/adr', 'examples/integer-total/docs/adr'],
-                                 cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
+                                 cwd=ROOT, env=git_env, capture_output=True, text=True, encoding='utf-8')
         if listing.returncode:
             self.skipTest('baseline commit unavailable in this checkout')
         names = [name for name in listing.stdout.splitlines()
@@ -273,13 +279,39 @@ class ReviewRegressionTests(unittest.TestCase):
         # The owner withdrew ADR 0025 on 2026-12-02; that change appended one
         # dated line to its status note without altering any existing text.
         adr_0025_note = '\nThe owner withdrew this proposal on 2026-12-02.\n'
+        # ADR 0056 (issue #11) appended three dated supersession notes to ADR 0053
+        # without altering any existing text.
+        adr_0053_notes = (
+            '\nNote (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)):\n'
+            '"`main` has no branch protection" above is superseded in stated scope: a\n'
+            'pull request is required, merging is squash-only with a Conventional title\n'
+            'equal to one branch commit\'s subject, and the owner applies and verifies\n'
+            'those settings.\n',
+            '\nNote (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)):\n'
+            '"Merge commits on `main` must keep Conventional subjects ... or\n'
+            'rebase-merge" above is superseded in stated scope: merging is squash-only,\n'
+            'the pull request title (a Conventional subject equal to one branch commit\'s\n'
+            'subject) is the default squash commit subject, and the branch commit messages\n'
+            'are the default body (kept unedited by the merger). Dependabot keeps the `ci`\n'
+            'prefix.\n',
+            '- Note (2026-12-02, [ADR 0056](0056-squash-only-prs-with-title-check.md)): the\n'
+            '  default-merge subject handling in the previous bullet is superseded in\n'
+            '  stated scope by squash-only merging with the pull request title as the\n'
+            '  default commit subject and branch commit messages as the default body (kept\n'
+            '  unedited by the merger); its rename-and-force-push precedent stays the\n'
+            '  recorded recovery route for a bad subject already on `main`.\n',
+        )
         for name in names:
             result = subprocess.run(['git', 'show', baseline + ':' + name], cwd=ROOT,
-                                    capture_output=True, text=True, encoding='utf-8', check=True)
+                                    env=git_env, capture_output=True, text=True, encoding='utf-8', check=True)
             current = body((ROOT / name).read_text(encoding='utf-8'), True)
             if name == 'docs/adr/0025-toolchain-maintenance-checkpoint.md':
                 self.assertIn(adr_0025_note, current, name)
                 current = current.replace(adr_0025_note, '', 1)
+            if name == 'docs/adr/0053-github-ci-and-native-security.md':
+                for note in adr_0053_notes:
+                    self.assertIn(note, current, name)
+                    current = current.replace(note, '', 1)
             self.assertEqual(body(result.stdout, False), current, name)
 
 

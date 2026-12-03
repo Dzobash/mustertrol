@@ -19,6 +19,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'template/files/tools'))
 import scanner
 import test_worktree_scan as worktree
@@ -525,7 +527,7 @@ class RealSkipRouteTests(SkipRouteTests):
             'raise SystemExit(0)\n'
         )
         tools = str(Path(scanner.__file__).resolve().parent)
-        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        env = git_isolation.fixture_env()
         filtered = self.root / 'node_modules' / 't'
         filtered.mkdir(parents=True)
         refused = subprocess.run(

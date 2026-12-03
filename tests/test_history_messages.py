@@ -4,6 +4,11 @@ import sys
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import history_messages
 from privacy_rules import add_value,render_rules

@@ -13,6 +13,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 spec = importlib.util.spec_from_file_location('container_runner', ROOT / 'tools/container_runner.py')
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)

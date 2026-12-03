@@ -16,6 +16,11 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = ROOT / 'template/files'
 EXAMPLE = ROOT / 'examples/integer-total'
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(FIXED / 'tools'))
 spec = importlib.util.spec_from_file_location('consumer_check', FIXED / 'tools/check.py')
 consumer = importlib.util.module_from_spec(spec)
@@ -292,8 +297,7 @@ class RequiredIgnoreTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
                 result = subprocess.run(['git', 'check-ignore', '-q', '--', target], cwd=root,
-                                        capture_output=True, env=dict(os.environ,
-                                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull))
+                                        capture_output=True, env=git_isolation.fixture_env())
                 self.assertIn(result.returncode, (0, 1), result.stderr)
                 self.assertEqual(result.returncode == 0, ignored)
                 if ignored or target.endswith('.example'):
@@ -504,10 +508,10 @@ class ShippedGateTests(unittest.TestCase):
     """The shipped gate stays consumer-only; no fixed-tree file selects a stage."""
 
     def environment(self, patterns):
-        return dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
-                    GIT_AUTHOR_NAME='Example Agent', GIT_AUTHOR_EMAIL='person@example.com',
-                    GIT_COMMITTER_NAME='Example Agent', GIT_COMMITTER_EMAIL='person@example.com',
-                    PYTHONDONTWRITEBYTECODE='1', PROJECT_PRIVACY_FILE=str(patterns))
+        return git_isolation.fixture_env(
+            GIT_AUTHOR_NAME='Example Agent', GIT_AUTHOR_EMAIL='person@example.com',
+            GIT_COMMITTER_NAME='Example Agent', GIT_COMMITTER_EMAIL='person@example.com',
+            PYTHONDONTWRITEBYTECODE='1', PROJECT_PRIVACY_FILE=str(patterns))
 
     def test_canonical_gate_has_no_development_path(self):
         source = (FIXED / 'tools/check.py').read_text(encoding='utf-8')

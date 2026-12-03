@@ -7,6 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import importlib.util
 copied = Path(__file__).resolve().parents[1] / "template/files/tools/privacy.py"
@@ -249,8 +254,7 @@ with patch.object(scanner.subprocess, 'run', side_effect=execute), contextlib.re
     scanner.run_scan(root, root, personal_config=text)
 assert seen.read_bytes() == text.encode('utf-8'), 'scanner config was not exact UTF-8'
 """
-        env = dict(os.environ, LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0',
-                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        env = git_isolation.fixture_env(LC_ALL='C', PYTHONUTF8='0', PYTHONCOERCECLOCALE='0')
         root = Path(__file__).resolve().parents[1]
         for label, tools in (('tools', root / 'tools'),
                              ('template', root / 'template/files/tools')):
