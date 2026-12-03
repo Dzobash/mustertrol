@@ -1,9 +1,11 @@
 """CORE-001: one fail-closed gate; no downloads and no formatting mutations."""
+import html
 import json
 import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -215,6 +217,7 @@ def required_ignores():
 
 def structure(files):
     errors = []
+    offered = {}
     for path in files:
         name = path.relative_to(ROOT).as_posix()
         if path.suffix == ".rej":
@@ -234,17 +237,283 @@ def structure(files):
             continue
         if not content.startswith("# ") and path.name not in {"CLAUDE.md", "GEMINI.md"}:
             errors.append(f"{name}: missing Markdown title")
-        for target in re.findall(r"(?<!!)\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)", content):
-            parts = urlsplit(target.strip("<>"))
-            if parts.scheme or target.startswith("#") or not parts.path:
+        for number, problem in (line.split(": ", 1) for line in table_errors(content)):
+            errors.append(f"{name}:{number}: {problem}")
+        for target in link_targets(content):
+            parts = urlsplit(target)
+            if parts.scheme or not (parts.path or parts.fragment):
                 continue
-            linked = (path.parent / unquote(parts.path)).resolve()
-            if not linked.is_relative_to(ROOT) or not linked.exists():
-                errors.append(f"{name}: broken or external local link")
+            if parts.path:
+                linked = (path.parent / unquote(parts.path)).resolve()
+                if not linked.is_relative_to(ROOT) or not linked.exists():
+                    errors.append(f"{name}: broken or external local link")
+                    continue
+            else:
+                linked = path
+            fragment = unquote(parts.fragment)
+            if not fragment or linked.suffix != ".md" or not linked.is_file():
+                continue
+            if linked not in offered:
+                try:
+                    offered[linked] = anchors(linked.read_text(encoding='utf-8'))
+                except UnicodeError:
+                    offered[linked] = None
+            if offered[linked] is not None and fragment not in offered[linked]:
+                errors.append(f"{name}: broken local anchor: {target}")
     if errors:
         raise ValueError("\n".join(errors))
-    print("PASS: formatting, local link targets and conflict markers")
-    print("NOT RUN: external link availability and Markdown anchor validation (offline gate)")
+    print("PASS: formatting, local link targets, local anchors, tables and conflict markers")
+    print("NOT RUN: external link availability (offline gate)")
+
+
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ATX_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+BLOCK_START_RE = re.compile(r"^ {0,3}(?:#|>|\||[-*+] |\d+[.)] |(?:`{3,}|~{3,}))")
+TABLE_DELIMITER_RE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+HTML_ANCHOR_RE = re.compile(r"""<[a-zA-Z][^>]*?\s(?:id|name)=["']([^"']+)["']""")
+THEMATIC_BREAK_RE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+# Blockquote markers and one list-item marker in front of a heading.
+CONTAINER_PREFIX_RE = re.compile(r"^(?: {0,3}>[ \t]?)*(?: {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4})?")
+# A backslash escape or a code span, whichever starts first. A span stays inside
+# one paragraph and closes on a backtick run of the same length.
+ESCAPE_OR_CODE_RE = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\2(?!`)", re.DOTALL)
+ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
+PUNCT = r"[!-/:-@\[-`{-~]"
+ESC = r"\\" + PUNCT
+LONE = r"\\(?!" + PUNCT + ")"  # a backslash before anything else is a plain character
+# Every destination form consumes a backslash escape before it looks for a terminator.
+ANGLE = r"<((?:" + ESC + r"|[^<>\\\n]|" + LONE + r")*)>"
+BARE = r"((?!<)(?:" + ESC + r"|[^\s\\]|" + LONE + r")+)"
+INLINE_BARE = r"((?!<)(?:" + ESC + r"|[^\s)\\]|" + LONE + r")+)"
+# A backslash escape is consumed first, so an escaped bracket never opens a link.
+INLINE_LINK_RE = re.compile(
+    ESC + r"|(?<!!)\[(?:\\.|[^\]\\])*\]\((?:" + ANGLE + "|" + INLINE_BARE + r")(?:\s[^)]*)?\)", re.DOTALL)
+DEFINITION_RE = re.compile(
+    r"^( {0,3})\[(?!\^)[^\]\n]+\]:([ \t]*)(?:" + ANGLE + "|" + BARE + ")", re.MULTILINE)
+ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
+
+
+def blank_comments(line, inside):
+    """Blank HTML comment text in one line; report whether a comment is still open.
+
+    The result has the length of the line: comment characters become spaces and
+    nothing is deleted. Outside a comment, a code span or backslash escape that
+    starts before a "<!--" hides it: that text is literal. A span is recognised
+    when it opens and closes on this line.
+    """
+    kept = []
+    position = 0
+    while True:
+        if inside:
+            end = line.find("-->", position)
+            if end < 0:
+                kept.append(" " * (len(line) - position))
+                return "".join(kept), True
+            kept.append(" " * (end + 3 - position))
+            position, inside = end + 3, False
+        else:
+            start = line.find("<!--", position)
+            literal = next((found for found in ESCAPE_OR_CODE_RE.finditer(line, position)
+                            if found.end() > start >= 0 and found.start() <= start), None)
+            if literal:
+                kept.append(line[position:literal.end()])
+                position = literal.end()
+                continue
+            if start < 0:
+                kept.append(line[position:])
+                return "".join(kept), False
+            kept.append(line[position:start] + " " * 4)
+            position, inside = start + 4, True
+
+
+def blank_lines(content):
+    """Every line with fenced code and HTML comments blanked to spaces of equal length.
+
+    One left-to-right pass in document order: a fence marker inside a comment is
+    comment text, and a comment marker inside a fence is code. Invariant A:
+    excluded text is replaced, never deleted, so no step can join the text on
+    both sides of it, and line count, line lengths and columns hold. Lines are
+    split on "\\n" only, so joining them again restores the exact length.
+    """
+    fence = None
+    comment = False
+    lines = []
+    for line in content.split("\n"):
+        match = None if comment else FENCE_RE.match(line)
+        if fence:
+            # A closing fence uses the same character, is at least as long and has no text.
+            if (match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
+                    and not line.strip().strip(fence[0])):
+                fence = None
+            lines.append(" " * len(line))
+        elif match and not (match.group(1)[0] == "`" and "`" in line[match.end():]):
+            fence = match.group(1)
+            lines.append(" " * len(line))
+        else:
+            line, comment = blank_comments(line, comment)
+            lines.append(line)
+    return lines
+
+
+def without_code(text):
+    """Blank code spans with spaces of equal length; backslash escapes stay as written.
+
+    A span is replaced, never deleted: deleting it would join the text on both
+    sides, so "[x]`c`(#a)" would turn into a link. Newlines stay, so columns and
+    line numbers hold.
+    """
+    return ESCAPE_OR_CODE_RE.sub(
+        lambda found: found.group(0) if found.group(1) else re.sub(r"[^\n]", " ", found.group(0)), text)
+
+
+def masked_text(content):
+    """The text with fenced code, HTML comments and code spans blanked; same length, same newlines."""
+    return without_code("\n".join(blank_lines(content)))
+
+
+def prose_lines(content):
+    """Lines for block-level checks: blank where excluded, one marker where a comment starts the line.
+
+    A line that begins with an HTML comment starts an HTML block, so it is not a
+    heading, rule or table row. Its leading blanks would otherwise read as
+    indentation, so the first one becomes a NUL, a character no block pattern
+    matches. A fully blank line stays blank and ends the paragraph or table
+    around it.
+    """
+    lines = []
+    for masked, original in zip(blank_lines(content), content.split("\n")):
+        lead = len(masked) - len(masked.lstrip(" "))
+        if masked.strip() and original[:lead] != masked[:lead]:
+            masked = "\0" + masked[1:]
+        lines.append(masked)
+    return lines
+
+
+def intact(content, masked, start, end):
+    """True when no character of content[start:end + 1] was blanked.
+
+    The extra character is the one after the span: a destination that a blanked
+    code span or comment cuts short is not a destination, so it is not a link.
+    """
+    return content[start:end + 1] == masked[start:end + 1]
+
+
+def link_targets(content):
+    """Targets of inline links and reference definitions outside excluded text, escapes decoded.
+
+    Both run on the masked text. A destination, and the character after it, must
+    be untouched by masking, as must the indent and the gap of a definition.
+    """
+    masked = masked_text(content)
+    targets = []
+    for found in INLINE_LINK_RE.finditer(masked):
+        group = 1 if found.group(1) is not None else 2
+        target = found.group(group)
+        if target and intact(content, masked, found.start(group), found.end(group)):
+            targets.append(ESCAPE_RE.sub(r"\1", target))
+    for found in DEFINITION_RE.finditer(masked):
+        group = 3 if found.group(3) is not None else 4
+        if (intact(content, masked, found.start(), found.end(1) - 1)
+                and intact(content, masked, found.start(2), found.end())):
+            targets.append(ESCAPE_RE.sub(r"\1", found.group(group)))
+    return targets
+
+
+def github_slug(text):
+    """GitHub section-link slug: rendered text, lower case, punctuation dropped, spaces to hyphens."""
+    literal = []
+
+    def keep(value):
+        literal.append(value)
+        return f"\0{len(literal) - 1}\0"
+
+    def protect(found):
+        # Escapes and code spans are literal text: no markup, no entities.
+        if found.group(1):
+            return keep(found.group(1))
+        body = found.group(3).replace("\n", " ")
+        if body.startswith(" ") and body.endswith(" ") and body.strip():
+            body = body[1:-1]
+        return keep(body)
+
+    text = ESCAPE_OR_CODE_RE.sub(protect, text.replace("\0", "").strip())
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # an image has no text
+    text = re.sub(r"\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", text)
+    text = re.sub(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>", r"\1", text)
+    text = re.sub(r"</?[A-Za-z][^>]*>|<!--.*?-->", "", text)
+    text = re.sub(r"(?<!\w)(__|_)(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
+    text = ENTITY_RE.sub(lambda found: html.unescape(found.group(0)), text)
+    text = re.sub(r"\0(\d+)\0", lambda found: literal[int(found.group(1))], text)
+    kept = [char for char in text.lower()
+            if char in "- " or unicodedata.category(char)[0] in "LMN" or unicodedata.category(char) == "Pc"]
+    return "".join(kept).replace(" ", "-")
+
+
+def anchors(content):
+    """Every fragment a Markdown file offers: heading slugs (with -N repeats) and HTML ids.
+
+    Block structure comes from the blanked lines; the heading text is read from
+    the original line, so a comment inside it is removed as rendered text, not
+    as an exclusion.
+    """
+    found = {"top"}
+    used = {}
+    previous_view = previous_text = ""
+    for view, text in zip(prose_lines(content), content.split("\n")):
+        heading = None
+        # A blank line, or one that starts with a comment, is no heading or underline.
+        structural = bool(view.strip()) and not view.startswith("\0")
+        atx = ATX_RE.match(text[CONTAINER_PREFIX_RE.match(text).end():]) if structural else None
+        if atx:
+            heading = atx.group(1) or ""
+        elif (structural and SETEXT_RE.match(text) and previous_view.strip()
+              and not previous_view.startswith("\0") and not BLOCK_START_RE.match(previous_view)):
+            heading = previous_text
+        previous_view, previous_text = view, text
+        found.update(HTML_ANCHOR_RE.findall(without_code(view)))
+        if heading is None:
+            continue
+        base = github_slug(heading)
+        slug = base
+        while slug in used:
+            used[base] += 1
+            slug = f"{base}-{used[base]}"
+        used.setdefault(slug, 0)
+        found.add(slug)
+    return found
+
+
+def table_width(row):
+    """Cells in a table row: edge pipes optional, escaped pipes do not split."""
+    row = row.strip()
+    row = row[1:] if row.startswith("|") else row
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return len(re.split(r"(?<!\\)\|", row))
+
+
+def table_errors(content):
+    """Name each pipe row that is not part of a table (header, delimiter row, then rows)."""
+    errors = []
+    lines = prose_lines(content)
+    in_table = False
+    for index, line in enumerate(lines):
+        number = index + 1
+        if not line.strip():
+            in_table = False
+            continue
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        if (not in_table and "|" in line and TABLE_DELIMITER_RE.match(following) and "-" in following
+                and table_width(line) == table_width(following)):
+            in_table = True
+            continue
+        if re.match(r"^ {0,3}\|", line):
+            if not in_table:
+                errors.append(f"{number}: table row outside a table")
+        elif in_table and (BLOCK_START_RE.match(line) or THEMATIC_BREAK_RE.match(line)):
+            in_table = False
+    return errors
 
 
 def history():

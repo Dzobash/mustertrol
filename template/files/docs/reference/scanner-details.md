@@ -306,9 +306,9 @@ The minimal rule fields need no format change according to the
 CLI commands and JSON reports do change; a v2 migration needs separate
 review. No v2 binary is tested or approved here. Binary, encoded and
 archived content have scanner-specific limits; the old raw-byte
-literal check no longer runs. External links, anchors, complete
+literal check no longer runs. External link availability, complete
 dependency scans, forge enforcement and human review need their own
-evidence. Unavailable checks are never passes.
+evidence; `make check` validates local Markdown anchors and tables offline. Unavailable checks are never passes.
 
 ## Photo and document metadata
 

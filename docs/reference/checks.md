@@ -42,7 +42,58 @@ Git configuration isolation enabled; commands never include
 `--trust-local-git-config`. A report is sent to stdout and captured, never a
 disk file. Raw diagnostics and source lines are withheld even on failure.
 
-External URLs/anchors, full Python lint, complete dependency licence and
+The offline gate checks Markdown structure without a network. A local link to
+an existing file must resolve. A `#fragment` (alone, or after a Markdown file in
+the repository) must match a heading slug built by GitHub's section-link rules
+(lower case, punctuation dropped, HTML entities decoded, spaces to hyphens,
+`-N` for repeats), a setext heading, `#top` or an HTML `id`/`name`. A line that
+starts with a pipe must belong to a table whose header and delimiter rows have
+the same number of columns.
+
+### Supported Markdown subset
+
+This is a small offline checker, not a CommonMark parser. It holds two
+invariants everywhere and models:
+
+- **Invariant A, nothing is deleted.** Every step that excludes text (fenced
+  code, code spans, HTML comments) replaces the excluded characters with spaces
+  of equal length and keeps the newlines, so no step can join the text on both
+  sides into a link, and line numbers and columns hold. A destination, and the
+  character right after it, must not touch blanked text, and a definition's
+  indent and the gap before its destination must be real whitespace: a
+  destination cut short by a code span or comment is not read as a link (so a
+  destination that itself holds a code span is not checked). A line that begins
+  with an HTML comment starts an HTML block, so it is no heading, setext
+  underline or table row. A heading's text is rendered text: a comment that
+  opens and closes on the heading's own line is removed when its slug is made.
+  A comment that starts in a heading and closes on a later line is not modelled;
+- **Invariant B, escapes before terminators.** Every destination form
+  (inline bare, inline `<...>`, reference bare, reference `<...>`) consumes a
+  backslash escape (`\)`, `\>`, `\]`, `\\` and the other ASCII punctuation)
+  before it looks for a terminator, and decodes it before the target is
+  resolved and compared. A backslash before anything else is a plain character.
+  A bare destination ends at whitespace, and an inline one also at the first
+  unescaped `)`; an `<...>` destination may hold spaces and `)`;
+- inline links and reference definitions as link sources; a backslash-escaped
+  `[`, `]`, `(` or `)` is text, not link syntax;
+- fenced code (backticks or tildes), code spans and HTML comments, read in one
+  left-to-right pass in document order, so none of them counts as a link or an
+  anchor; a `<!--` inside a code span or after a backslash is text and opens no
+  comment. Here a code span is one that opens and closes on the same line; a
+  span that runs over several lines is not recognised when a comment starts;
+- ATX headings, also behind blockquote markers and one list-item marker, and
+  simple setext headings (one paragraph line above `===` or `---`);
+- tables ended by a blank line, a fence, a thematic break (`---`, `***`, `___`)
+  or another block start.
+
+Not modelled, so a pass is not proof of a working anchor on every renderer:
+indented code blocks, links inside HTML blocks, multi-line setext headings,
+a heading comment that closes on a later line, nested containers beyond simple blockquotes (a fence or table inside a
+blockquote or list item), anchors in non-Markdown files and renderer-specific
+slug quirks. A case outside this subset is a follow-up note, not a defect of
+the gate.
+
+External URL availability, full Python lint, complete dependency licence and
 vulnerability scans, real forge CI/enforcement, deployments/restores and live
 container checks remain NOT RUN. Linux only; macOS untested and Windows
 unsupported. Higher-maturity gates remain unimplemented and fail closed.
