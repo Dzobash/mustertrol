@@ -5,7 +5,9 @@ This template source adds its own stages through the root-only
 `tools/dev_check.py`, which calls the same gate and then the sample and
 regression checks; the shipped `tools/check.py` stays consumer-only.
 Python 3.11+, Git 2.36+, make and the Betterleaks pin in `tools/scanner-pin.json`
-are required. [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md)
+are required. The history message reader needs Git 2.36; `published_blobs`
+exemptions need Git 2.45 or later (see [known issues](known-issues.md)), and so
+does this repository's own development gate. [ADR 0034](../adr/0034-betterleaks-v1-10-1-and-personal-rules.md)
 records the pin and advisory decision; ADR 0031's secret-filter limit remains.
 No host installs are authorized.
 
@@ -32,9 +34,8 @@ with synthetic candidates and a temporary home.
 
 Use `make test` for separate offline tests. If the temporary folder lies in
 Git, select a disposable TMPDIR outside every repository; do not weaken the
-boundary. No genuine patterns belong in fixtures or logs. Every real run in
-round 2i is confined to the single authorized scratch download and synthetic
-fixtures. No real-owner personal file is accessed.
+boundary. No genuine patterns belong in fixtures or logs. Tests and probes use
+synthetic fixtures only and never open a real-owner personal file.
 
 The [copied scanner details](../../template/files/docs/reference/scanner-details.md) explain
 helper use, history scope, scanner setup and limitations. Both tiers keep
@@ -88,75 +89,52 @@ invariants everywhere and models:
 
 Not modelled, so a pass is not proof of a working anchor on every renderer:
 indented code blocks, links inside HTML blocks, multi-line setext headings,
-a heading comment that closes on a later line, nested containers beyond simple blockquotes (a fence or table inside a
-blockquote or list item), anchors in non-Markdown files and renderer-specific
-slug quirks. A case outside this subset is a follow-up note, not a defect of
-the gate.
+a heading comment that closes on a later line, nested containers beyond simple
+blockquotes (a fence or table inside a blockquote or list item), reference
+definitions inside containers, balanced parentheses in bare destinations, link
+title escapes, anchors in non-Markdown files and renderer-specific slug quirks. A case outside this subset is a follow-up note, not a defect of
+the gate; extending or bounding the subset is
+[#64](https://github.com/Dzobash/mustertrol/issues/64).
 
-External URL availability, full Python lint, complete dependency licence and
-vulnerability scans, real forge CI/enforcement, deployments/restores and live
-container checks remain NOT RUN. Linux only; macOS untested and Windows
-unsupported. Higher-maturity gates remain unimplemented and fail closed.
-See [round-2i evidence](round-2i-validation.md) for executed synthetic checks.
+### Photo and document metadata
 
-[Round-2j review-fix evidence](round-2j-validation.md) records the current helper
-and ignore-file behavior; the round-2i page is historical evidence.
-
-[Round-2k direct-history evidence](round-2k-validation.md) records the current
-ignore-entry policy and shared pre-push history routine.
-
-[Round-2l helper-choice evidence](round-2l-validation.md) records the explicit
-blank/keep/start-new choices, remedy warning and N1–N3 regressions. It includes
-the dated correction to round 2k's C1 removal-check claim.
-
-[Round-2m history-gap evidence](round-2m-validation.md) records red-test commits,
-merge and pushed-object fixes, real-binary probes and fixed-file copy inventories.
-[ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md) records the chosen
-ranges, Git minimum and duplicate/performance costs. That page is historical:
-round 2n adds message bodies. Git identity fields remain outside scope; see the
-[remaining limits](known-issues.md#s2-git-identities-and-remaining-message-limits).
-
-[Round-2n evidence](round-2n-validation.md) records Q1–Q5, P1–P3, scoped message
-coverage, secret-only dismissals and the copy inventories for existing projects.
-[ADR 0040](../adr/0040-scoped-history-message-bodies.md) amends ADR 0039's message
-limit and bounded creation scopes.
-
-[Round-2o evidence](round-2o-validation.md) records text padding, original-line
-worktree/message dismissals, encoding refusals, mergetag messages and fixed-file
-inventories since rounds 2k through 2n. [ADR 0041](../adr/0041-pad-scanner-text-inputs.md)
-amends ADR 0040; Git 2.36 is now required by the message batch reader. Notes refs
-are scanned as patches on manual/creation scans and notes-ref updates, not added
-by branch-only updates. Other non-identity headers remain out of scope. Worktree
-files with a NUL in their first 8,000 bytes retain upstream's handling and skips.
-
-[Round-2p evidence](round-2p-validation.md) supersedes round 2o's fixed-prefix
-claim. [ADR 0042](../adr/0042-close-text-scan-skip-paths.md) records the shared
-512/513-byte ISO-safe padding choice, class (a) type/archive names neutralized in
-Git-text scan copies and class (b) name rules left unchanged. Reports and secret
-ignores retain real paths and original lines. A small real archive with no NUL
-in its first 8,000 bytes is scanned as text and not unpacked. Git-binary files
-retain upstream handling, empty files are skipped, and matching class (b) names
-still skip inputs. History name skips, unanchored path rules and the scan-copy
-NOT RUN are in [known issues](known-issues.md#s4-history-names-small-archives-path-substrings-and-tmpdir)
-and [ADR 0043](../adr/0043-scan-copy-canary-and-scanner-stop.md).
-
-A worktree `<file>:<secret-rule-ID>:<line>` ignore also dismisses the same rule
-and line of that file in history patches, across commits, through upstream's
-global fingerprint. Use a commit-qualified history fingerprint when only one
-reviewed commit should be dismissed. The copied guide gives an example. Message
-ignores now drop undocumented entries and leading-zero lines; text I/O is
-explicit UTF-8. Directory ignore inputs are checked with `fstat` before reading,
-and FIFO regression probes have independent deadlines.
-
-[Round-2s evidence](round-2s-validation.md) records the fixed-file version
-guard, tailored pins and ignore rules, sample logging and current gate results.
-
-[Round-2t evidence](round-2t-validation.md) records metadata wiring, embedded
-image tests and safe cleanup. The round-2t-fix gate checks worktree bytes and
-index blobs through `make check`; pre-push also checks changed blobs of
-every pushed commit (all of a new branch's), and runs tier 3 over the same blobs
-([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)). The original round-2t-v1 hook claim covered worktree bytes
-only and missed dirty staged/pushed versions. Visible document text and
-historical metadata outside the push scopes remain outside this metadata check.
-See the [copied guide](../../template/files/docs/reference/checks.md#photo-and-document-metadata)
+`make check` checks worktree bytes and index blobs of photos and documents
+([ADR 0049](../adr/0049-photo-and-document-metadata.md)). Pre-push also checks
+the changed blobs of every pushed commit (all of a new branch's) and runs
+tier 3 over the same blobs
+([ADR 0051](../adr/0051-push-target-scope-and-history-tier-three.md)).
+Exact-version `published_blobs` exemptions are read from the pushed commits
+([ADR 0052](../adr/0052-exempt-exact-published-blobs.md)). Cleanup is
+`make strip-metadata`. See the
+[copied guide](../../template/files/docs/reference/checks.md#photo-and-document-metadata)
 and [personal rules](../../template/files/docs/reference/personal-rules.md).
+
+### History scans and dismissals
+
+Both tiers scan patches and commit, tag and mergetag message bodies in the
+scopes of [ADR 0039](../adr/0039-merge-patches-and-pushed-objects.md),
+[ADR 0040](../adr/0040-scoped-history-message-bodies.md) and
+[ADR 0041](../adr/0041-pad-scanner-text-inputs.md); text inputs get the shared
+padding of [ADR 0042](../adr/0042-close-text-scan-skip-paths.md), and the
+tier-1 scan-copy canary of
+[ADR 0043](../adr/0043-scan-copy-canary-and-scanner-stop.md) stops a scanner
+that read nothing. Reports and secret ignores keep real paths and original
+lines. A worktree `<file>:<secret-rule-ID>:<line>` ignore also dismisses that
+file, rule and line in history patches across commits; a commit-qualified
+fingerprint dismisses one commit (see the
+[scanner details](../../template/files/docs/reference/scanner-details.md#worktree-secret-dismissals-in-depth)).
+Message ignores drop undocumented entries and leading-zero lines; text I/O is
+UTF-8. The remaining limits are in [known issues](known-issues.md).
+
+### Not run
+
+External URL availability ([#63](https://github.com/Dzobash/mustertrol/issues/63)),
+full Python lint ([#39](https://github.com/Dzobash/mustertrol/issues/39)),
+complete dependency licence and vulnerability scans
+([#40](https://github.com/Dzobash/mustertrol/issues/40)), deployments, restores
+and live container checks are NOT RUN. Hosted CI and native security are
+recorded in [ADR 0053](../adr/0053-github-ci-and-native-security.md); the
+verified-versus-unverified split is in [conformance](conformance.md). Linux
+only; macOS untested and Windows unsupported. Higher-maturity gates remain
+unimplemented and fail closed. Round-by-round evidence is indexed in the
+[history index](history-index.md).
