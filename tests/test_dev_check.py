@@ -391,7 +391,11 @@ class DevCheckSkipTests(unittest.TestCase):
                 check.history()
             text = output.getvalue()
             self.assertIn(
-                "NOT RUN: external link availability and Markdown anchor validation (offline gate)",
+                "PASS: formatting, local link targets, local anchors, tables and conflict markers",
+                text,
+            )
+            self.assertIn(
+                "NOT RUN: external link availability (offline gate)",
                 text,
             )
             self.assertIn(
