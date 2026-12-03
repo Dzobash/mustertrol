@@ -240,7 +240,7 @@ def structure(files):
         for number, problem in (line.split(": ", 1) for line in table_errors(content)):
             errors.append(f"{name}:{number}: {problem}")
         for target in link_targets(content):
-            parts = urlsplit(target.strip("<>"))
+            parts = urlsplit(target)
             if parts.scheme or not (parts.path or parts.fragment):
                 continue
             if parts.path:
@@ -278,6 +278,7 @@ CONTAINER_PREFIX_RE = re.compile(r"^(?: {0,3}>[ \t]?)*(?: {0,3}(?:[-*+]|\d{1,9}[
 # A backslash escape or a code span, whichever starts first. A span stays inside
 # one paragraph and closes on a backtick run of the same length.
 ESCAPE_OR_CODE_RE = re.compile(r"\\([!-/:-@\[-`{-~])|(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\2(?!`)", re.DOTALL)
+ESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
 # A backslash escape is consumed first, so an escaped bracket never opens a link.
 INLINE_LINK_RE = re.compile(r"\\[!-/:-@\[-`{-~]|(?<!!)\[(?:\\.|[^\]\\])*\]\(((?:\\.|[^ )\\])+)(?: [^)]*)?\)", re.DOTALL)
 DEFINITION_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
@@ -285,7 +286,12 @@ ENTITY_RE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-
 
 
 def strip_comments(line, inside):
-    """Remove HTML comment text from one line; report whether a comment is still open."""
+    """Remove HTML comment text from one line; report whether a comment is still open.
+
+    Outside a comment, a code span or backslash escape that starts before a
+    "<!--" hides it: that text is literal. A span is recognised when it opens
+    and closes on this line.
+    """
     kept = []
     position = 0
     while True:
@@ -296,6 +302,12 @@ def strip_comments(line, inside):
             position, inside = end + 3, False
         else:
             start = line.find("<!--", position)
+            literal = next((found for found in ESCAPE_OR_CODE_RE.finditer(line, position)
+                            if found.end() > start >= 0 and found.start() <= start), None)
+            if literal:
+                kept.append(line[position:literal.end()])
+                position = literal.end()
+                continue
             if start < 0:
                 kept.append(line[position:])
                 return "".join(kept), False
@@ -337,10 +349,15 @@ def without_code(text):
 
 
 def link_targets(content):
-    """Targets of inline links and reference definitions outside code."""
+    """Targets of inline links and reference definitions outside code, escapes decoded."""
     text = without_code("\n".join(prose_lines(content)))
     inline = [found.group(1) for found in INLINE_LINK_RE.finditer(text) if found.group(1)]
-    return inline + DEFINITION_RE.findall(text)
+    targets = []
+    for target in inline + DEFINITION_RE.findall(text):
+        if target.startswith("<") and target.endswith(">") and not target.endswith("\\>"):
+            target = target[1:-1]
+        targets.append(ESCAPE_RE.sub(r"\1", target))
+    return targets
 
 
 def github_slug(text):

@@ -124,6 +124,38 @@ class CheckTests(unittest.TestCase):
             with self.subTest(case=name):
                 self.assertIsNone(self.structure_error(body))
 
+    def test_a_code_span_hides_a_comment_opener_and_cannot_hide_a_link(self):
+        head = '# Title\n\n'
+        broken = {
+            'opener in a span': head + '`<!--` [x](#missing)\n',
+            'opener in a double-backtick span': head + '``a <!-- b`` [x](#missing)\n',
+            'escaped opener': head + '\\<!-- [x](#missing)\n',
+            'opener in a span, then a real comment': head + '`<!--` <!-- c --> [x](#missing)\n',
+            'span after a comment ends': head + '<!-- a --> `<!--` [x](#missing)\n',
+        }
+        for name, body in broken.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.structure_error(body), 'README.md: broken local anchor: #missing')
+        fine = {
+            'a real comment still hides a link': head + 'text `code` <!-- [x](#missing) -->\n',
+            'an unclosed backtick is not a span': head + '` <!-- [x](#missing) -->\n',
+        }
+        for name, body in fine.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(body))
+
+    def test_backslash_escapes_in_link_destinations_are_decoded(self):
+        head = '# Title\n\n<a id="hello)"></a>\n\n'
+        for name, body in {
+            'inline escaped parenthesis': '[x](#hello\\))\n',
+            'definition escaped parenthesis': '[ref]: #hello\\)\n',
+            'angle destination': '[x](<#hello\\)>)\n',
+        }.items():
+            with self.subTest(case=name):
+                self.assertIsNone(self.structure_error(head + body))
+        self.assertEqual(self.structure_error(head + '[x](#hello\\)x)\n'),
+                         'README.md: broken local anchor: #hello)x')
+
     def test_a_thematic_break_ends_the_table(self):
         table = '# T\n\n| A |\n| - |\n| 1 |\n'
         for rule in ('---', '***', '___', '- - -', ' ***'):

@@ -58,7 +58,11 @@ This is a small offline checker, not a CommonMark parser. It models:
   `[`, `]`, `(` or `)` is text, not link syntax;
 - fenced code (backticks or tildes), code spans and HTML comments, read in one
   left-to-right pass in document order, so none of them counts as a link or an
-  anchor;
+  anchor; a `<!--` inside a code span or after a backslash is text and opens no
+  comment. Here a code span is one that opens and closes on the same line; a
+  span that runs over several lines is not recognised when a comment starts;
+- backslash escapes in link destinations (`\)`, `\#`) are decoded before the
+  target is resolved and compared;
 - ATX headings, also behind blockquote markers and one list-item marker, and
   simple setext headings (one paragraph line above `===` or `---`);
 - tables ended by a blank line, a fence, a thematic break (`---`, `***`, `___`)
