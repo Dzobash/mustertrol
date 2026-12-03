@@ -235,6 +235,42 @@ class RefusalTests(Repository):
         self.assertIn('.githooks/pre-commit is not executable',
                       setup_hooks.plan(self.root))
 
+    def test_a_hook_not_executable_by_current_user_is_refused_before_writing_config(self):
+        hook = self.root / '.githooks/pre-commit'
+        before_config = (self.root / '.git/config').read_bytes()
+
+        if os.geteuid() != 0:
+            hook.chmod(0o655)
+            self.assertTrue(hook.stat().st_mode & 0o111)
+            self.assertFalse(os.access(hook, os.X_OK))
+            decision = setup_hooks.plan(self.root)
+            self.assertEqual(
+                decision,
+                ['.githooks/pre-commit is not executable by the current user'])
+            self.assertEqual(setup_hooks.main(self.root), 1)
+            with self.assertRaises(ValueError):
+                setup_hooks.install(self.root)
+            self.assertIsNone(self.local_hooks_path())
+            self.assertEqual((self.root / '.git/config').read_bytes(), before_config)
+            hook.chmod(0o755)
+
+        real_access = os.access
+        def deny_pre_commit(path, mode, *args, **kwargs):
+            if mode == os.X_OK and Path(path) == hook:
+                return False
+            return real_access(path, mode, *args, **kwargs)
+
+        with mock.patch.object(setup_hooks.os, 'access', side_effect=deny_pre_commit):
+            decision = setup_hooks.plan(self.root)
+            self.assertEqual(
+                decision,
+                ['.githooks/pre-commit is not executable by the current user'])
+            self.assertEqual(setup_hooks.main(self.root), 1)
+            with self.assertRaises(ValueError):
+                setup_hooks.install(self.root)
+        self.assertIsNone(self.local_hooks_path())
+        self.assertEqual((self.root / '.git/config').read_bytes(), before_config)
+
     def test_a_missing_hooks_directory_is_refused(self):
         for name in setup_hooks.SHIPPED:
             (self.root / '.githooks' / name).unlink()
@@ -404,6 +440,112 @@ class WorktreeAndEnclosingRepoTests(Repository):
                     self.assertIsInstance(decision, list)
                     self.assertEqual(setup_hooks.main(checkout), 1)
             self.assertEqual((main_repo / '.git/config').read_bytes(), before_config)
+
+    def test_linked_worktree_refuses_shared_write_when_sibling_uses_different_hook_invocation_path(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch)
+            main_repo = base / 'main'
+            main_repo.mkdir()
+            subprocess.run(['git', 'init', '-b', 'main', '.'],
+                           cwd=main_repo, check=True, capture_output=True)
+            self._commit_initial(main_repo)
+            self.write_hooks(main_repo)
+
+            # Hook locates policy relative to $0 (and rejects absolute invocation
+            # paths as a second distinct-path case) while sharing the exact same
+            # inode as .githooks/pre-commit.
+            pre_commit = main_repo / '.githooks/pre-commit'
+            pre_commit.write_text(
+                '#!/bin/sh\n'
+                'set -eu\n'
+                'hook_dir="$(dirname "$0")"\n'
+                'policy_dir="$(dirname "$hook_dir")"\n'
+                'if [ -f "$hook_dir/reject-commits" ] || [ -f "$policy_dir/reject-commits" ]; then\n'
+                '  echo "blocked by $0" >&2\n'
+                '  exit 1\n'
+                'fi\n'
+                'case "$0" in\n'
+                '  /*) echo "blocked absolute $0" >&2; exit 1 ;;\n'
+                'esac\n'
+                'exit 0\n',
+                encoding='utf-8')
+            pre_commit.chmod(0o755)
+
+            policy_dir = main_repo / '.policy'
+            policy_dir.mkdir()
+            (policy_dir / 'reject-commits').write_text('deny\n', encoding='utf-8')
+            (policy_dir / 'hooks').symlink_to('../.githooks')
+
+            file_hooks = main_repo / '.file-policy/hooks'
+            file_hooks.mkdir(parents=True)
+            (file_hooks / 'reject-commits').write_text('deny\n', encoding='utf-8')
+            for name in setup_hooks.SHIPPED:
+                (file_hooks / name).symlink_to('../../.githooks/' + name)
+
+            self.assertTrue(os.path.samefile(policy_dir / 'hooks', main_repo / '.githooks'))
+            self.assertTrue(os.path.samefile(policy_dir / 'hooks/pre-commit', pre_commit))
+            self.assertTrue(os.path.samefile(file_hooks / 'pre-commit', pre_commit))
+
+            wt = base / 'linked-wt'
+            subprocess.run(
+                ['git', 'worktree', 'add', '-b', 'feat-hooks', str(wt)],
+                cwd=main_repo, check=True, capture_output=True)
+            self.write_hooks(wt)
+
+            cases = (
+                ('symlink-hooks-dir', '.policy/hooks', '.policy/hooks/pre-commit',
+                 'blocked by .policy/hooks/pre-commit'),
+                ('symlink-hook-file', '.file-policy/hooks', '.file-policy/hooks/pre-commit',
+                 'blocked by .file-policy/hooks/pre-commit'),
+                ('absolute-hooks-path', str(main_repo / '.githooks'),
+                 str(main_repo / '.githooks/pre-commit'),
+                 'blocked absolute ' + str(main_repo / '.githooks/pre-commit')),
+            )
+            for label, cfg_value, expected_path, expected_msg in cases:
+                with self.subTest(case=label):
+                    branch_inc = base / f'{label}.gitconfig'
+                    branch_inc.write_text(
+                        f'[core]\n\thooksPath = {cfg_value}\n', encoding='utf-8')
+                    global_cfg = base / f'{label}-global.gitconfig'
+                    global_cfg.write_text(
+                        f'[includeIf "onbranch:main"]\n\tpath = {branch_inc}\n',
+                        encoding='utf-8')
+
+                    with mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(global_cfg)}):
+                        before_commit = subprocess.run(
+                            ['git', '-c', 'user.name=Example Agent',
+                             '-c', 'user.email=person@example.com',
+                             'commit', '--allow-empty', '-m', 'feat: blocked before setup'],
+                            cwd=main_repo, capture_output=True, text=True, encoding='utf-8')
+                        self.assertNotEqual(before_commit.returncode, 0)
+                        self.assertIn(expected_msg, before_commit.stderr)
+
+                        before_config = (main_repo / '.git/config').read_bytes()
+                        before_state = _snapshot_git_state(main_repo / '.git')
+
+                        decision = setup_hooks.plan(wt)
+                        self.assertIsInstance(decision, list)
+                        self.assertIn('shared', ' '.join(decision).lower())
+                        self.assertEqual(setup_hooks.main(wt), 1)
+                        with self.assertRaises(ValueError):
+                            setup_hooks.install(wt)
+
+                        self.assertEqual((main_repo / '.git/config').read_bytes(), before_config)
+                        self.assertEqual(_snapshot_git_state(main_repo / '.git'), before_state)
+
+                        raw_hook = subprocess.run(
+                            ['git', 'rev-parse', '--git-path', 'hooks/pre-commit'],
+                            cwd=main_repo, check=True, capture_output=True,
+                            text=True, encoding='utf-8').stdout.removesuffix('\n')
+                        self.assertEqual(raw_hook, expected_path)
+
+                        after_commit = subprocess.run(
+                            ['git', '-c', 'user.name=Example Agent',
+                             '-c', 'user.email=person@example.com',
+                             'commit', '--allow-empty', '-m', 'feat: still blocked after setup'],
+                            cwd=main_repo, capture_output=True, text=True, encoding='utf-8')
+                        self.assertNotEqual(after_commit.returncode, 0)
+                        self.assertIn(expected_msg, after_commit.stderr)
 
     def test_linked_worktree_uses_worktree_config_when_extension_already_enabled(self):
         with tempfile.TemporaryDirectory() as scratch:

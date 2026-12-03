@@ -57,6 +57,9 @@ def shipped(root=ROOT):
             found.append(HOOKS_PATH + "/" + name + " is missing")
         elif not path.stat().st_mode & 0o111:
             found.append(HOOKS_PATH + "/" + name + " is not executable")
+        elif not os.access(path, os.X_OK):
+            found.append(HOOKS_PATH + "/" + name
+                         + " is not executable by the current user")
         elif not path.read_bytes():
             found.append(HOOKS_PATH + "/" + name + " is empty")
     return found
@@ -105,8 +108,8 @@ def checkout_root_mismatch(root, env=None):
             + str(toplevel) + "); refusing to modify an enclosing repository")
 
 
-def _git_path(root, rel, env, *, extra_args=()):
-    """Exact path Git resolves for `rel`, without normalizing missing parents."""
+def _raw_git_path(root, rel, env, *, extra_args=()):
+    """Exact raw path bytes Git reports for `rel` via `rev-parse --git-path`."""
     result = subprocess.run(
         ["git", *extra_args, "rev-parse", "--git-path", rel],
         cwd=root, env=env, capture_output=True)
@@ -117,6 +120,14 @@ def _git_path(root, rel, env, *, extra_args=()):
         raise ValueError("git rev-parse returned unexpected output for " + rel)
     raw = result.stdout[:-1]
     if not raw or b"\0" in raw:
+        return None
+    return raw
+
+
+def _git_path(root, rel, env, *, extra_args=()):
+    """Exact path Git resolves for `rel`, without normalizing missing parents."""
+    raw = _raw_git_path(root, rel, env, extra_args=extra_args)
+    if raw is None:
         return None
     path = Path(os.fsdecode(raw))
     return path if path.is_absolute() else root / path
@@ -195,28 +206,14 @@ def worktree_config_enabled(root, env=None):
     return probe.returncode in (0, 1)
 
 
-def _same_hook_target(before, after):
-    """True only when two resolved hook paths refer to the same target."""
-    if before is None or after is None:
-        return False
-    try:
-        before_stat = os.stat(before)
-        after_stat = os.stat(after)
-    except OSError:
-        if before.exists() != after.exists():
-            return False
-        return before == after
-    return os.path.samestat(before_stat, after_stat)
-
-
 def _worktree_hooks_differ(wt_root, env):
-    """True when shared core.hooksPath=.githooks would change `wt_root`'s hooks."""
+    """True when shared core.hooksPath=.githooks would change `wt_root`'s hook paths."""
     targets = ("hooks", *("hooks/" + name for name in SHIPPED))
     for rel in targets:
-        before = _git_path(wt_root, rel, env)
-        after = _git_path(
+        before = _raw_git_path(wt_root, rel, env)
+        after = _raw_git_path(
             wt_root, rel, env, extra_args=("-c", "core.hooksPath=" + HOOKS_PATH))
-        if not _same_hook_target(before, after):
+        if before is None or after is None or before != after:
             return True
     return False
 
