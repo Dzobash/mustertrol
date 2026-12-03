@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "template_version": "0.1.0-dev.8",
+  "template_version": "0.1.0-dev.11",
   "platforms": {
     "tested": [
       "linux"

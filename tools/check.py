@@ -1,6 +1,7 @@
 """CORE-001: one fail-closed gate; no downloads and no formatting mutations."""
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -22,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # These six starter rules remain mandatory in a project's tailored .gitignore.
 REQUIRED_IGNORES = ('__pycache__/', '*.pyc', '.cache/', '.env', '.tmp/', '.tools/')
+
+COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def _glob_tokens(pattern):
@@ -516,14 +519,65 @@ def table_errors(content):
     return errors
 
 
-def history():
-    probe = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT, capture_output=True)
+def tested_tips(environ):
+    """The two tips a pull request run tests, or None without an event context.
+
+    GitHub builds the commit CI checks out for a pull request, so its own
+    subject is generated rather than written; the lint reads the target history
+    and the pull request's own commits instead of looking at `HEAD` (ADR 0059).
+    """
+    base = environ.get("TESTED_BASE") or None
+    head = environ.get("TESTED_HEAD") or None
+    if base is None and head is None:
+        return None
+    if base is None or head is None:
+        raise ValueError("TESTED_BASE and TESTED_HEAD must be set together")
+    for name, value in (("TESTED_BASE", base), ("TESTED_HEAD", head)):
+        if not COMMIT_ID.fullmatch(value):
+            raise ValueError(name + " is not a commit id")
+    return base, head
+
+
+def git_output(root, *args):
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True,
+                          encoding='utf-8').stdout
+
+
+def history(root=None, environ=None):
+    """Lint the tested commits, then record the base, head and tree that ran.
+
+    `make merge` refuses unless a successful run recorded the base tip, the
+    reviewed head and the tree the merge produces (ADR 0059), so the record is
+    printed in a fixed, machine-readable form on every run. Event tips are only
+    recorded when the checked-out commit is GitHub's merge of exactly those two,
+    so a run cannot name a base and head it never tested. The root defaults to
+    the module ROOT at call time, so a patched ROOT is honoured.
+    """
+    if root is None:
+        root = ROOT
+    environ = os.environ if environ is None else environ
+    tips = tested_tips(environ)
+    probe = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=root, capture_output=True)
     if probe.returncode:
         print("NOT RUN: commit history lint (unborn branch); commit-msg hook covers first commit")
         return
-    subjects = subprocess.run(["git", "log", "--format=%s"], cwd=ROOT, check=True, capture_output=True, encoding='utf-8').stdout.splitlines()
+    head = git_output(root, "rev-parse", "--verify", "HEAD").strip()
+    if tips is not None:
+        parents = git_output(root, "log", "--format=%P", "-1", head).split()
+        if parents != list(tips):
+            raise ValueError("the checked-out commit is not the merge of "
+                             "TESTED_BASE and TESTED_HEAD")
+    tested_base, tested_head = (head, head) if tips is None else tips
+    subjects = git_output(root, "log", "--format=%s", tested_base, tested_head).splitlines()
     if not all(valid(s) for s in subjects):
         raise ValueError("commit history contains a non-Conventional subject")
+    tree = git_output(root, "rev-parse", "--verify", "HEAD^{tree}").strip()
+    for value in (tested_base, tested_head, tree):
+        if not COMMIT_ID.fullmatch(value):
+            raise ValueError("cannot read the tested base, head and tree")
+    print("tested-base: " + tested_base)
+    print("tested-head: " + tested_head)
+    print("tested-tree: " + tree)
     print("PASS: Conventional Commit history")
 
 

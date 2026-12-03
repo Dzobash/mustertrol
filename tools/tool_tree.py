@@ -35,6 +35,7 @@ ROOT_ONLY = (
     'container-run',
     'container_runner.py',
     'dev_check.py',
+    'merge_pr.py',
     'pr_title_check.py',
     'setup_hooks.py',
     'template_samples.py',
