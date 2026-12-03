@@ -1,10 +1,10 @@
 # 0056: Require pull requests and squash-only merges with a title check
 
-Status: Accepted (owner, 2026-12-02: GitHub issue #11)
+Status: Accepted (owner, 2026-12-02: GitHub issue #11; settings applied and verified 2026-12-03)
 Supersedes: 0053
 
-The settings below are not yet applied: the owner applies them, verifies them
-with the recorded API reads, and appends the result as a dated note here.
+The settings below are applied: the owner verified them with the recorded
+API reads, and the result is appended as a dated note at the end of this ADR.
 
 Supersedes in stated scope: [ADR 0053](0053-github-ci-and-native-security.md)
 (merge-method policy and the branch-protection follow-up; dated notes mark
@@ -231,3 +231,26 @@ reader of its merge and protection sections.
   as the body therefore depends on the merger leaving the defaults intact
   (the post-merge `check` run on `main` still catches non-Conventional
   subjects, with ADR 0053's rename-and-force-push recovery as fallback).
+
+## Verification note (2026-12-03)
+
+The settings above were applied, and `pr-title` was added as a required
+status check, on 2026-12-03. The read-only API reads listed under "Owner
+verification" above (`gh api ...` GET requests only) returned these values
+on 2026-12-03:
+
+- Repository (`gh api repos/Dzobash/mustertrol`): `allow_squash_merge` true,
+  `allow_merge_commit` false, `allow_rebase_merge` false,
+  `squash_merge_commit_title` `PR_TITLE`, `squash_merge_commit_message`
+  `COMMIT_MESSAGES`, `delete_branch_on_merge` true, `has_wiki` false,
+  `has_projects` false.
+- `main` branch protection (`gh api
+  repos/Dzobash/mustertrol/branches/main/protection`): required status
+  checks `strict` true with contexts `check` and `pr-title`, both from the
+  GitHub Actions app; `required_pull_request_reviews` with
+  `required_approving_review_count` 0; `enforce_admins` true (no bypass
+  actors); `allow_force_pushes` false; `allow_deletions` false.
+- No rulesets apply to `main`: `gh api
+  repos/Dzobash/mustertrol/rules/branches/main` is empty and `gh api
+  repos/Dzobash/mustertrol/rulesets` lists none, so the classic branch
+  protection read above is the whole enforcement.
