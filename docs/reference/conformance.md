@@ -14,7 +14,7 @@ Maturity controls evidence depth after activation, not blanket first-commit duti
 | Scanning | Pinned upstream Betterleaks v1.10.1; synthetic real worktree/history probes, known secret-filter limit retained |
 | Dependency trust | Fresh maintenance approval and automated transitive scans remain required; no clean-supply-chain claim |
 | Hooks | Plain consumer hooks installed/tested in samples, no root hook bypass |
-| Creation | Stdlib sample assembly; coordinator kickoff trial 1 with blank synthetic personal rules; see [known issues](known-issues.md#kickoff-trial-1-k1k5-fixed) |
+| Creation | Stdlib sample assembly; coordinator kickoff trial 1 with blank synthetic personal rules; see [history index](history-index.md#facts-that-left-known-issues) and [known issues](known-issues.md) |
 | Review | Every push requires independent local review of the exact commit |
 | Forge | The public GitHub repository runs `make check` with an empty personal-pattern file. CodeQL, Dependabot, secret scanning and push protection are enabled. Consumers tailor their own forge configuration. Hosted CI and native security for the integer-total sample are NOT RUN. See [ADR 0053](../adr/0053-github-ci-and-native-security.md). |
 | Containers | Existing development runner unchanged; per-operation approval gate open |
