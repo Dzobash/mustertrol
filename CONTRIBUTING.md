@@ -94,6 +94,16 @@ config when doing so would change another worktree's effective hooks; in a
 repository where `extensions.worktreeConfig` is already enabled, it writes
 with `git config --worktree` without enabling the extension itself. Report
 installed-hook status.
+For the hooks and `make check` to pass, provide the pinned scanner (run
+`make scanner`, or put it on `PATH` together with `HISTORY_REAL_SCANNER` set
+to its absolute path), have Git 2.45 or newer on the hook's `PATH`, and keep
+full Git history (no shallow clone);
+`HISTORY_REAL_SCANNER` only supplies the unit-test probes (as an absolute path
+to a non-symlink regular executable file), while the other gate stages still
+need a discoverable scanner (`.tools/betterleaks/betterleaks` or on `PATH`).
+Any skipped unit test prints `NOT RUN`, never prints the final gate `PASS`
+(earlier stages still print their own passes), and exits non-zero locally and
+in CI.
 Never bypass an installed hook. If a fresh clone has none, report that gap.
 The current gate uses the pinned upstream Betterleaks release, with its
 accepted detection limit documented in the checks and known-issues pages.
