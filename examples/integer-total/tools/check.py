@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -215,6 +216,7 @@ def required_ignores():
 
 def structure(files):
     errors = []
+    offered = {}
     for path in files:
         name = path.relative_to(ROOT).as_posix()
         if path.suffix == ".rej":
@@ -234,17 +236,118 @@ def structure(files):
             continue
         if not content.startswith("# ") and path.name not in {"CLAUDE.md", "GEMINI.md"}:
             errors.append(f"{name}: missing Markdown title")
+        for number, problem in (line.split(": ", 1) for line in table_errors(content)):
+            errors.append(f"{name}:{number}: {problem}")
         for target in re.findall(r"(?<!!)\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)", content):
             parts = urlsplit(target.strip("<>"))
-            if parts.scheme or target.startswith("#") or not parts.path:
+            if parts.scheme or not (parts.path or parts.fragment):
                 continue
-            linked = (path.parent / unquote(parts.path)).resolve()
-            if not linked.is_relative_to(ROOT) or not linked.exists():
-                errors.append(f"{name}: broken or external local link")
+            if parts.path:
+                linked = (path.parent / unquote(parts.path)).resolve()
+                if not linked.is_relative_to(ROOT) or not linked.exists():
+                    errors.append(f"{name}: broken or external local link")
+                    continue
+            else:
+                linked = path
+            fragment = unquote(parts.fragment)
+            if not fragment or linked.suffix != ".md" or not linked.is_file():
+                continue
+            if linked not in offered:
+                try:
+                    offered[linked] = anchors(linked.read_text(encoding='utf-8'))
+                except UnicodeError:
+                    offered[linked] = None
+            if offered[linked] is not None and fragment not in offered[linked]:
+                errors.append(f"{name}: broken local anchor: {target}")
     if errors:
         raise ValueError("\n".join(errors))
-    print("PASS: formatting, local link targets and conflict markers")
-    print("NOT RUN: external link availability and Markdown anchor validation (offline gate)")
+    print("PASS: formatting, local link targets, local anchors, tables and conflict markers")
+    print("NOT RUN: external link availability (offline gate)")
+
+
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ATX_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+BLOCK_START_RE = re.compile(r"^ {0,3}(?:#|>|\||[-*+] |\d+[.)] |(?:`{3,}|~{3,}))")
+TABLE_DELIMITER_RE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+HTML_ANCHOR_RE = re.compile(r"""<[a-zA-Z][^>]*?\s(?:id|name)=["']([^"']+)["']""")
+
+
+def prose_lines(content):
+    """Yield (number, line) for lines outside fenced code blocks."""
+    fence = None
+    for number, line in enumerate(content.splitlines(), 1):
+        match = FENCE_RE.match(line)
+        if fence:
+            # A closing fence uses the same character, is at least as long and has no text.
+            if (match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
+                    and not line.strip().strip(fence[0])):
+                fence = None
+            continue
+        if match and not (match.group(1)[0] == "`" and "`" in line[match.end():]):
+            fence = match.group(1)
+            continue
+        yield number, line
+
+
+def github_slug(text):
+    """GitHub-style heading slug: inline markup and punctuation dropped, spaces to hyphens."""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]*>", "", text)
+    text = re.sub(r"`+([^`]*)`+", r"\1", text)
+    text = re.sub(r"(\*\*|\*)(?=\S)(.+?)(?<=\S)\1", r"\2", text)
+    text = re.sub(r"(?<!\w)(__|_)(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
+    kept = [char for char in text.strip().lower()
+            if char in "- " or unicodedata.category(char)[0] in "LMN" or unicodedata.category(char) == "Pc"]
+    return "".join(kept).replace(" ", "-")
+
+
+def anchors(content):
+    """Every fragment a Markdown file offers: heading slugs (with -N repeats) and HTML ids."""
+    found = {"top"}
+    used = {}
+    previous = ""
+    for _, line in prose_lines(content):
+        heading = None
+        atx = ATX_RE.match(line)
+        if atx:
+            heading = atx.group(1) or ""
+        elif SETEXT_RE.match(line) and previous.strip() and not BLOCK_START_RE.match(previous):
+            heading = previous
+        previous = line
+        found.update(HTML_ANCHOR_RE.findall(line))
+        if heading is None:
+            continue
+        base = github_slug(heading)
+        slug = base
+        while slug in used:
+            used[base] += 1
+            slug = f"{base}-{used[base]}"
+        used.setdefault(slug, 0)
+        found.add(slug)
+    return found
+
+
+def table_errors(content):
+    """Name each pipe row that is not part of a table (header, delimiter row, then rows)."""
+    errors = []
+    lines = list(prose_lines(content))
+    in_table = False
+    for index, (number, line) in enumerate(lines):
+        if not line.strip():
+            in_table = False
+            continue
+        following = lines[index + 1] if index + 1 < len(lines) else (0, "")
+        if (not in_table and "|" in line and following[0] == number + 1
+                and TABLE_DELIMITER_RE.match(following[1]) and "-" in following[1]):
+            in_table = True
+            continue
+        if re.match(r"^ {0,3}\|", line):
+            if not in_table:
+                errors.append(f"{number}: table row outside a table")
+        elif in_table and BLOCK_START_RE.match(line):
+            in_table = False
+    return errors
 
 
 def history():

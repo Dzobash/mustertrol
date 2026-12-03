@@ -39,6 +39,53 @@ class CheckTests(unittest.TestCase):
             target.write_text('# Title\n', encoding='utf-8')
             consumer.structure([target])
 
+    def structure_error(self, body):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
+            (Path(scratch) / 'other.md').write_text('# Other\n\n## Part one\n', encoding='utf-8')
+            target = Path(scratch) / 'README.md'
+            target.write_text(body, encoding='utf-8')
+            try:
+                consumer.structure([target])
+            except ValueError as error:
+                return str(error)
+            return None
+
+    def test_local_anchor_must_match_a_github_heading_slug(self):
+        body = ('# Title\n\n## Caf\u00e9 & `code`: 1.2 (draft)!\n\n## Repeat\n\n## Repeat\n\n'
+                'Setext\n------\n\n```\n## Hidden\n```\n\n<a id="named"></a>\n\n')
+        good = ['#title', '#caf\u00e9--code-12-draft', '#caf%C3%A9--code-12-draft', '#repeat',
+                '#repeat-1', '#setext', '#named', '#top', 'other.md#part-one']
+        links = ''.join(f'[x]({link})\n' for link in good)
+        self.assertIsNone(self.structure_error(body + links))
+        for bad in ('#missing', '#Title', '#repeat-2', '#hidden', 'other.md#part-two'):
+            with self.subTest(link=bad):
+                self.assertEqual(self.structure_error(body + f'[x]({bad})\n'),
+                                 f'README.md: broken local anchor: {bad}')
+
+    def test_table_row_outside_a_table_fails(self):
+        table = '| A | B |\n| --- | :-: |\n| 1 | 2 |\n'
+        self.assertIsNone(self.structure_error('# T\n\n' + table + '\ntext\n\n```\n| fenced |\n```\n'))
+        broken = {
+            'no delimiter row': '# T\n\n| A | B |\n| 1 | 2 |\n',
+            'blank line splits the table': '# T\n\n' + table + '\n| 3 | 4 |\n',
+            'lone row': '# T\n\n| 1 | 2 |\n',
+        }
+        for name, body in broken.items():
+            with self.subTest(case=name):
+                self.assertRegex(self.structure_error(body), r'README\.md:\d+: table row outside a table')
+        self.assertEqual(self.structure_error(broken['blank line splits the table']),
+                         'README.md:7: table row outside a table')
+
+    def test_structure_reports_only_external_links_as_not_run(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
+            target = Path(scratch) / 'README.md'
+            target.write_text('# T\n', encoding='utf-8')
+            with patch('builtins.print') as printed:
+                consumer.structure([target])
+        lines = [call.args[0] for call in printed.call_args_list]
+        self.assertEqual([line for line in lines if line.startswith('NOT RUN')],
+                         ['NOT RUN: external link availability (offline gate)'])
+
     def test_gate_stops_before_secret_scanner_when_patterns_missing(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch) / 'repo'
