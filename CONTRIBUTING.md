@@ -5,9 +5,57 @@ docs are [MIT licensed](LICENSE), per [ADR 0015](docs/adr/0015-licence.md).
 Get the owner's explicit authorization before accepting outside contributions
 or publishing or redistributing this work.
 
+## Issues
+
+Issues are the project's public memory: what users search for, and what waits
+to be done. Open one for:
+
+1. **A bug found in a release**, even if it is fixed the same day: the fix's
+   pull request says `Fixes #n`, so users of the released version find the
+   cause and a workaround. A bug that was never in a release needs no issue.
+2. **An idea or task that is not done right away**, so it is not lost. An idea
+   without a planned release gets the label `backlog` and no milestone.
+3. **A problem caused by another project** that this project does not work
+   around, with the label `upstream`, closed right away as *not planned*: it
+   stays findable without promising a fix.
+
+A security problem is never a public issue: report it privately, as
+[SECURITY.md](SECURITY.md) says.
+
+An idea that is dropped is closed as *not planned*, with the reason. A
+same-day small change (docs, refactoring) needs no issue; the pull request is
+enough.
+
+### Milestones
+
+A milestone says what is left in a release.
+
+- Until `0.1.0`, work is grouped in the sequential roadmap milestones that
+  end with `Proof & Release 0.1.0`.
+- After `0.1.0`, every release has a milestone, a patch release too. Its title
+  is the version (for example `0.1.1` or `0.2.0`), so milestones sort with the
+  releases they name.
+- An issue planned for a release gets that milestone; a `backlog` issue gets
+  none. A pull request that finishes a planned issue gets the same milestone.
+- An issue that moves to another release moves to that release's milestone.
+- Before the release, no issue stays open in its milestone without a recorded
+  decision (keep it, move it, or send it to `backlog`). The milestone is
+  closed when the release is published ([releasing.md](docs/releasing.md)).
+
+## Branches and pull requests
+
+`main` must always pass its gate, so a release can be tagged from it at any
+time.
+
+One issue → one branch → one pull request: a branch starts from an up-to-date
+`main`, stays inside its issue's scope, and its pull request targets `main`
+only. Task branches are never merged into each other; work found beyond the
+issue becomes a note or its own issue.
+
 Use branches such as `feat/short-purpose` or `fix/short-purpose`. Keep one
 coherent change per Conventional Commit (`feat:`, `fix:`, `docs:`, `test:`,
-`chore:`); use a scope when useful. Link stable requirement IDs. Open small
+`chore:`); use a scope when useful. Every AI commit names its model in a
+Co-Authored-By trailer. Link stable requirement IDs. Open small
 draft pull requests after the owner authorizes publication.
 
 Squash merges are the only merge method and a pull request is required:
@@ -27,6 +75,14 @@ new head a short focused review before pushing. Recover a bad subject on
 the owner's approval, rename it with the same tree and parents in a single
 force-push, restore the block, and record a dated note.
 
+## Ownership
+
+Each task has one named writer at a time, recorded in the issue or its pull
+request. A second writer starts only after an explicit transfer, recorded in
+the same place; a review is not a transfer.
+
+## Checks and hooks
+
 Run `make check` before a commit. Failed or unavailable gates block readiness
 and must be reported; never weaken the gate to make it pass.
 Consumer plain hooks live only in template/files/. This checkout ships the
@@ -42,9 +98,12 @@ Never bypass an installed hook. If a fresh clone has none, report that gap.
 The current gate uses the pinned upstream Betterleaks release, with its
 accepted detection limit documented in the checks and known-issues pages.
 
+## Container work
+
 Use only the [audited rootless runner](docs/how-to/containers.md) for container
 work. While bootstrap is open, every pull, build and run needs owner approval.
-Every AI commit names its model in a Co-Authored-By trailer.
+
+## Review and authorization
 
 Before **every** push, get an independent local review on the exact commit.
 Use a new session for one tool or a different allowed provider with several.
@@ -52,7 +111,23 @@ Record executed and unrun checks. Fixes invalidate the previous review SHA.
 Changes to the public GitHub repository, including pushes and releases,
 require the owner's authorization.
 
+## Documentation
+
 Documentation follows [Diátaxis](docs/explanation/architecture.md). New rules
 have one home; decisions change through superseding ADRs. Improvements learned
 in consumers become template proposals and later reviewed branch changes.
 No automated update route is shipped.
+
+## Versioning and releases
+
+The template version follows [SemVer 2.0.0](https://semver.org)
+([ADR 0055](docs/adr/0055-semver-template-version.md)): unreleased work on
+`main` carries pre-release versions (`0.y.z-dev.<n>`), a release is `0.y.z`,
+and every change to locked fixed files or their selection bumps the
+pre-release counter. User-visible changes get an entry under **Unreleased**
+in [CHANGELOG.md](CHANGELOG.md).
+
+A release is cut in a release pull request with a dated changelog, marked
+with the Git tag `v<0.y.z>` on the verified `main` commit, published with the
+owner's authorization, and its milestone is closed afterwards; the numbered
+checklist is in [releasing.md](docs/releasing.md).

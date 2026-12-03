@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as described in the documentation
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please fill in as much as you can — the exact
+        command and its output make it much faster to find the cause.
+
+        Issues are public. A security problem is never a public issue: report
+        it through private vulnerability reporting instead, as `SECURITY.md`
+        says.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Ran `make check` in a repository made from this template
+        2. Expected the gate to pass, but it stopped on a missing scanner
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Template version
+      description: The `template_version` from `template/manifest.json`, or from `project.json` in a repository made from this template
+      placeholder: 0.1.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: |
+        The command you ran and its output. Before posting, replace what you
+        don't want public (user names, host paths, project names) with
+        placeholders like `<user>` and `/home/you`.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and this has not been reported yet
+          required: true
