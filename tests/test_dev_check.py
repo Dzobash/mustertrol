@@ -11,6 +11,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+_TESTS = str(Path(__file__).resolve().parent)
+if _TESTS not in sys.path:
+    sys.path.insert(0, _TESTS)
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(ROOT / "tools"))
 import check
 import dev_check
@@ -26,7 +31,9 @@ class DevCheckSkipTests(unittest.TestCase):
         real_run = subprocess.run
 
         def run(cmd, **kw):
-            return real_run(cmd, **kw, stderr=subprocess.DEVNULL)
+            if not kw.get("capture_output"):
+                kw["stderr"] = subprocess.DEVNULL
+            return real_run(cmd, **kw)
 
         ctx = patch.dict(os.environ, env, clear=True) if env is not None else contextlib.nullcontext()
         with ctx, patch.object(dev_check.subprocess, "run", side_effect=run):
@@ -170,7 +177,9 @@ class DevCheckSkipTests(unittest.TestCase):
                     patch.object(check, "source_files", return_value=[]), \
                     patch.object(check, "stages"), \
                     patch.object(dev_check.subprocess, "run", side_effect=lambda cmd, **kw: (
-                        real_run(cmd, **kw, stderr=subprocess.DEVNULL) if "-c" in cmd
+                        real_run(cmd, **({**kw, "stderr": subprocess.DEVNULL}
+                                         if not kw.get("capture_output") else kw))
+                        if "-c" in cmd or kw.get("capture_output")
                         else subprocess.CompletedProcess(cmd, 0)
                     )), \
                     contextlib.redirect_stdout(output):
@@ -196,7 +205,8 @@ class DevCheckSkipTests(unittest.TestCase):
                 "with patch.object(check, 'source_files', return_value=[]), "
                 "patch.object(check, 'stages'), "
                 "patch.object(subprocess, 'run', side_effect=lambda cmd, **kw: "
-                "real_run(cmd, **{**kw, 'cwd': root}) if '-c' in cmd else subprocess.CompletedProcess(cmd, 0)):\n"
+                "real_run(cmd, **{**kw, 'cwd': root}) if '-c' in cmd or kw.get('capture_output') "
+                "else subprocess.CompletedProcess(cmd, 0)):\n"
                 "    runpy.run_path(str(tools / 'dev_check.py'), run_name='__main__')\n"
             )
             cli = subprocess.run(
@@ -255,7 +265,7 @@ class DevCheckSkipTests(unittest.TestCase):
     def test_genuinely_unavailable_checks_keep_not_run_output(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
-            env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            env = git_isolation.fixture_env(GIT_CONFIG_SYSTEM=os.devnull)
             subprocess.run(["git", "init", "-b", "unborn-task"], cwd=root, env=env,
                            check=True, capture_output=True)
             readme = root / "README.md"
