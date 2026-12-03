@@ -5,8 +5,12 @@ repository at a time. Creating its files needs Git and file access. Running
 its checks also needs Python 3.11 or newer and make. No generator, container
 or container engine is needed to create it. Version 1 is tested on Linux only
 with Python 3.11 (sample suite in CI), the pinned Python in `mise.toml` (full
-gate) and Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN. macOS is
-untested and Windows is unsupported.
+gate) and Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN. (This
+template checkout's full development gate requires Git 2.45 or later for its
+`published_blobs` exemption tests, full Git history and the pinned scanner at
+`.tools/betterleaks/betterleaks` via `make scanner` or `HISTORY_REAL_SCANNER`;
+any skipped test prints `NOT RUN`, never prints `PASS`, and exits non-zero
+locally and in CI.) macOS is untested and Windows is unsupported.
 
 The [manifest](template/manifest.json) lists the files to copy unchanged.
 These are the **fixed files**. The AI writes the **tailored files** for the

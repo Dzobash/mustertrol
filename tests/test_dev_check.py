@@ -17,13 +17,19 @@ import dev_check
 
 
 class DevCheckSkipTests(unittest.TestCase):
-    def _quiet_run(self, root):
+    def _env_without_scanner(self):
+        env = dict(os.environ)
+        env.pop("HISTORY_REAL_SCANNER", None)
+        return env
+
+    def _quiet_run(self, root, env=None):
         real_run = subprocess.run
 
         def run(cmd, **kw):
             return real_run(cmd, **kw, stderr=subprocess.DEVNULL)
 
-        with patch.object(dev_check.subprocess, "run", side_effect=run):
+        ctx = patch.dict(os.environ, env, clear=True) if env is not None else contextlib.nullcontext()
+        with ctx, patch.object(dev_check.subprocess, "run", side_effect=run):
             return dev_check.run_unit_suite(root=root, start_dir="tests")
 
     def test_format_skips_summarizes_counts_and_unique_reasons(self):
@@ -44,6 +50,88 @@ class DevCheckSkipTests(unittest.TestCase):
             "NOT RUN: 3 skipped tests (alpha; beta reason; no reason given)",
         )
 
+    def test_unset_history_real_scanner_defaults_to_local_scanner(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            scanner = root / ".tools/betterleaks/betterleaks"
+            scanner.parent.mkdir(parents=True)
+            scanner.write_text("#!/bin/sh\necho betterleaks version 1.10.1\n", encoding="utf-8")
+            scanner.chmod(0o755)
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            (tests_dir / "test_real_probe.py").write_text(
+                "import os, unittest\n"
+                "from pathlib import Path\n\n"
+                "@unittest.skipUnless(os.environ.get('HISTORY_REAL_SCANNER'), 'real scanner probe is opt-in')\n"
+                "class SyntheticRealProbe(unittest.TestCase):\n"
+                "    def test_probe_uses_default_local_scanner(self):\n"
+                f"        self.assertEqual(Path(os.environ['HISTORY_REAL_SCANNER']), Path({str(scanner.resolve())!r}))\n",
+                encoding="utf-8",
+            )
+            summary = self._quiet_run(root, env=self._env_without_scanner())
+            self.assertEqual(summary["tests_run"], 1)
+            self.assertEqual(summary["skipped"], [])
+
+            # Empty HISTORY_REAL_SCANNER also falls back to the local scanner.
+            empty_env = dict(self._env_without_scanner(), HISTORY_REAL_SCANNER="")
+            summary_empty = self._quiet_run(root, env=empty_env)
+            self.assertEqual(summary_empty["tests_run"], 1)
+            self.assertEqual(summary_empty["skipped"], [])
+
+            # An explicit HISTORY_REAL_SCANNER value is preserved untouched.
+            override = str((root / "custom-scanner").resolve())
+            self.assertEqual(
+                dev_check.resolve_real_scanner(root, {"HISTORY_REAL_SCANNER": override}),
+                override,
+            )
+
+    def test_missing_or_unusable_local_scanner_reports_actionable_not_run(self):
+        cases = ("missing", "not_executable", "symlink")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as scratch:
+                root = Path(scratch)
+                if case == "not_executable":
+                    scanner = root / ".tools/betterleaks/betterleaks"
+                    scanner.parent.mkdir(parents=True)
+                    scanner.write_text("#!/bin/sh\n", encoding="utf-8")
+                    scanner.chmod(0o644)
+                elif case == "symlink":
+                    target = root / "outside-betterleaks"
+                    target.write_text("#!/bin/sh\n", encoding="utf-8")
+                    target.chmod(0o755)
+                    scanner = root / ".tools/betterleaks/betterleaks"
+                    scanner.parent.mkdir(parents=True)
+                    scanner.symlink_to(target)
+                tests_dir = root / "tests"
+                tests_dir.mkdir()
+                (tests_dir / "test_real_probe.py").write_text(
+                    "import os, unittest\n\n"
+                    "@unittest.skipUnless(os.environ.get('HISTORY_REAL_SCANNER'), 'real scanner probe is opt-in')\n"
+                    "class SyntheticRealProbe(unittest.TestCase):\n"
+                    "    def test_probe(self):\n"
+                    "        self.fail('should skip when scanner is unavailable')\n",
+                    encoding="utf-8",
+                )
+                with self.assertRaises(dev_check.NotRunError) as caught:
+                    self._quiet_run(root, env=self._env_without_scanner())
+                message = str(caught.exception)
+                self.assertIn("NOT RUN: 1 skipped tests (real scanner probe is opt-in)", message)
+                self.assertIn(".tools/betterleaks/betterleaks", message)
+                self.assertIn("make scanner", message)
+                self.assertNotIn("PASS:", message)
+
+    def test_sample_environment_prepends_local_scanner_dir(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            base_env = {"PATH": "/usr/bin"}
+            self.assertEqual(dev_check.sample_environment(root, base_env)["PATH"], "/usr/bin")
+            scanner = root / ".tools/betterleaks/betterleaks"
+            scanner.parent.mkdir(parents=True)
+            scanner.write_text("#!/bin/sh\n", encoding="utf-8")
+            scanner.chmod(0o755)
+            expected_prefix = str(scanner.parent.resolve()) + os.pathsep + "/usr/bin"
+            self.assertEqual(dev_check.sample_environment(root, base_env)["PATH"], expected_prefix)
+
     def test_skipped_tests_report_not_run_and_never_count_as_pass(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -62,12 +150,14 @@ class DevCheckSkipTests(unittest.TestCase):
                 "        self.skipTest('missing prerequisite')\n",
                 encoding="utf-8",
             )
+            clean_env = self._env_without_scanner()
             with self.assertRaises(dev_check.NotRunError) as caught:
-                self._quiet_run(root)
-            self.assertEqual(
-                str(caught.exception),
+                self._quiet_run(root, env=clean_env)
+            self.assertIn(
                 "NOT RUN: 2 skipped tests (missing prerequisite; real scanner probe is opt-in)",
+                str(caught.exception),
             )
+            self.assertIn("make scanner", str(caught.exception))
 
             # Prove dev_check.main() never prints PASS when tests skip.
             (root / "template").mkdir()
@@ -75,7 +165,8 @@ class DevCheckSkipTests(unittest.TestCase):
             (root / "project.json").write_text('{"maturity": 1, "visibility": "public"}\n', encoding="utf-8")
             output = io.StringIO()
             real_run = subprocess.run
-            with patch.object(dev_check, "ROOT", root), \
+            with patch.dict(os.environ, clean_env, clear=True), \
+                    patch.object(dev_check, "ROOT", root), \
                     patch.object(check, "source_files", return_value=[]), \
                     patch.object(check, "stages"), \
                     patch.object(dev_check.subprocess, "run", side_effect=lambda cmd, **kw: (
@@ -85,9 +176,9 @@ class DevCheckSkipTests(unittest.TestCase):
                     contextlib.redirect_stdout(output):
                 with self.assertRaises(dev_check.NotRunError) as main_caught:
                     dev_check.main()
-            self.assertEqual(
-                str(main_caught.exception),
+            self.assertIn(
                 "NOT RUN: 2 skipped tests (missing prerequisite; real scanner probe is opt-in)",
+                str(main_caught.exception),
             )
             self.assertNotIn("PASS:", output.getvalue())
 
@@ -110,7 +201,7 @@ class DevCheckSkipTests(unittest.TestCase):
             )
             cli = subprocess.run(
                 [sys.executable, "-c", harness, str(ROOT / "tools"), str(root)],
-                capture_output=True, encoding="utf-8",
+                capture_output=True, encoding="utf-8", env=clean_env,
             )
             self.assertEqual(cli.returncode, 1, cli.stdout + cli.stderr)
             self.assertIn(
@@ -184,6 +275,9 @@ class DevCheckSkipTests(unittest.TestCase):
             )
 
     def test_real_skip_route_tests_do_not_collect_double_only_methods(self):
+        tests_dir = str(ROOT / "tests")
+        if tests_dir not in sys.path:
+            sys.path.insert(0, tests_dir)
         import test_worktree_skips
 
         double_only = (
@@ -214,7 +308,11 @@ class DevCheckSkipTests(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8")
             with self.subTest(doc=name):
                 self.assertIn("2.56.1", text)
+                self.assertIn("2.45", text)
                 self.assertRegex(text, r"Git 2\.36\s+minimum\s+is\s+NOT RUN")
+        adr_0053 = (ROOT / "docs/adr/0053-github-ci-and-native-security.md").read_text(encoding="utf-8")
+        self.assertIn("## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)", adr_0053)
+        self.assertIn("samples-python-3-11", adr_0053)
 
 
 if __name__ == "__main__":

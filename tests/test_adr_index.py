@@ -301,6 +301,10 @@ class ReviewRegressionTests(unittest.TestCase):
             '  unedited by the merger); its rename-and-force-push precedent stays the\n'
             '  recorded recovery route for a bad subject already on `main`.\n',
         )
+        # Issue #24 appended a dated note to ADR 0053 on 2026-12-03 recording
+        # HISTORY_REAL_SCANNER in CI and the samples-python-3-11 job without
+        # altering any existing text.
+        adr_0053_heading = '\n## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)\n'
         for name in names:
             result = subprocess.run(['git', 'show', baseline + ':' + name], cwd=ROOT,
                                     env=git_env, capture_output=True, text=True, encoding='utf-8', check=True)
@@ -312,6 +316,9 @@ class ReviewRegressionTests(unittest.TestCase):
                 for note in adr_0053_notes:
                     self.assertIn(note, current, name)
                     current = current.replace(note, '', 1)
+                prefix, sep, _ = current.partition(adr_0053_heading)
+                self.assertEqual(sep, adr_0053_heading, name)
+                current = prefix
             self.assertEqual(body(result.stdout, False), current, name)
 
 

@@ -223,3 +223,22 @@ Follow-ups from the final review of `01fa327`:
 - CodeQL default setup does not analyse pull requests from forks. Their code
   is analysed on `main` after merge; the `check` gate still runs on them,
   without secrets.
+
+## Note (2026-12-03, real-scanner CI wiring and Python 3.11 sample job)
+
+Issue #24 extended `.github/workflows/check.yml` without adding new
+third-party actions (both jobs reuse the SHA-pinned `actions/checkout` and
+`actions/setup-python` commits recorded above):
+
+- The `check` job continues to use the exact Python version pinned in
+  `mise.toml` for the full development gate (`make check`), now also
+  exporting `HISTORY_REAL_SCANNER` to `.tools/betterleaks/betterleaks` so
+  real-scanner unit probes execute and any skipped test fails the gate.
+- A second job, `samples-python-3-11`, installs Python 3.11 via
+  `actions/setup-python` and runs `tools/template_samples.py` (with
+  `-X warn_default_encoding -W error::EncodingWarning`) to verify the lowest
+  Python release line promised in `KICKOFF.md`, qualifying the single-Python
+  description in the Decision section above.
+- The `check` job remains the required status check on `main`; adding
+  `samples-python-3-11` as a required check stays the owner's repository
+  setting choice.

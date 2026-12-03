@@ -4,6 +4,16 @@ The shipped `tools/check.py` is the consumer gate and holds no development
 path, so a generated repository cannot select these stages by creating a file
 at `template/manifest.json`. This entry point never reaches the template; the
 root Makefile runs it for the template source checkout only.
+
+When `HISTORY_REAL_SCANNER` is unset or empty, the gate defaults to the
+repository-local `.tools/betterleaks/betterleaks` binary if it is a regular
+executable file without symlinks under `.tools/`, and exposes `.tools/betterleaks`
+on `PATH` for `tools/template_samples.py`. Any skipped unit test prints
+`NOT RUN: <n> skipped tests (<reasons>)` (plus an actionable `make scanner`
+hint when the local scanner is missing), never prints `PASS:`, and exits
+non-zero locally, in hooks and in CI. Running the full development gate
+requires Git 2.45 or later (for `published_blobs` exemption tests), full Git
+history and the pinned Betterleaks binary.
 """
 import contextlib
 import json
@@ -16,6 +26,8 @@ from pathlib import Path
 import check
 
 ROOT = Path(__file__).resolve().parents[1]
+LOCAL_SCANNER_REL = Path(".tools/betterleaks/betterleaks")
+REAL_SCANNER_SKIP_REASON = "real scanner probe is opt-in"
 
 # Superset of Git repository-local, routing and hook-plumbing variables.
 # Combined at runtime with `git rev-parse --local-env-vars` so newly added
@@ -154,6 +166,38 @@ def run_tests(args=None, *, root=ROOT, environ=None):
     )
 
 
+def local_scanner(root=ROOT):
+    """Return the executable repository-local Betterleaks path, or None."""
+    base = Path(root).resolve()
+    local = base / LOCAL_SCANNER_REL
+    if (not any(p.is_symlink() for p in (local, local.parent, local.parent.parent))
+            and local.is_file() and os.access(local, os.X_OK)):
+        return local
+    return None
+
+
+def resolve_real_scanner(root, env):
+    """Return HISTORY_REAL_SCANNER if set, else the executable repository-local scanner."""
+    configured = env.get("HISTORY_REAL_SCANNER")
+    if configured:
+        return configured
+    local = local_scanner(root)
+    return str(local) if local is not None else None
+
+
+def sample_environment(root=ROOT, env=None):
+    """Expose the repository-local scanner directory on PATH for assembled samples."""
+    run_env = dict(os.environ if env is None else env)
+    local = local_scanner(root)
+    if local is not None:
+        scanner_dir = str(local.parent)
+        existing = run_env.get("PATH", "")
+        parts = existing.split(os.pathsep) if existing else []
+        if not parts or parts[0] != scanner_dir:
+            run_env["PATH"] = scanner_dir + (os.pathsep + existing if existing else "")
+    return run_env
+
+
 def format_skips(skipped):
     """Format skipped unittest entries as an honest NOT RUN summary line."""
     if not skipped:
@@ -163,15 +207,36 @@ def format_skips(skipped):
     return f"NOT RUN: {len(skipped)} skipped tests ({'; '.join(reasons)})"
 
 
+def format_skip_report(skipped, *, scanner_missing=False):
+    """Format skip summary plus actionable guidance when the local scanner is missing."""
+    skip_line = format_skips(skipped)
+    if skip_line is None:
+        return None
+    reasons = {" ".join(str(reason).split()) for _, reason in skipped}
+    if scanner_missing and REAL_SCANNER_SKIP_REASON in reasons:
+        return (
+            f"{skip_line}\n"
+            "NOT RUN: repository-local scanner .tools/betterleaks/betterleaks is missing "
+            "or not executable; run `make scanner` (or set HISTORY_REAL_SCANNER) to run "
+            "real-scanner probes"
+        )
+    return skip_line
+
+
 def run_unit_suite(root=ROOT, start_dir="tests", pattern="test*.py", environ=None):
     """Run the suite in a Git-isolated fixture env and refuse skipped tests."""
+    run_env = fixture_env(environ)
+    real_scanner = resolve_real_scanner(root, run_env)
+    if real_scanner is not None:
+        run_env["HISTORY_REAL_SCANNER"] = real_scanner
+    scanner_missing = real_scanner is None
     with tempfile.TemporaryDirectory(prefix="dev-check-tests-") as scratch:
         summary_path = Path(scratch) / "summary.json"
         cmd = [
             sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
             "-c", _UNITTEST_RUNNER, str(start_dir), str(pattern), str(summary_path),
         ]
-        proc = subprocess.run(cmd, cwd=root, env=fixture_env(environ))
+        proc = subprocess.run(cmd, cwd=root, env=run_env)
         if not summary_path.is_file():
             if proc.returncode:
                 raise subprocess.CalledProcessError(proc.returncode, cmd)
@@ -186,13 +251,13 @@ def run_unit_suite(root=ROOT, start_dir="tests", pattern="test*.py", environ=Non
                 or not all(isinstance(item, list) and len(item) == 2 for item in skipped)
                 or isinstance(tests_run, bool) or not isinstance(tests_run, int)):
             raise NotRunError("NOT RUN: unit test runner produced an invalid summary")
-        skip_line = format_skips(skipped)
+        skip_report = format_skip_report(skipped, scanner_missing=scanner_missing)
         if proc.returncode:
-            if skip_line:
-                print(skip_line)
+            if skip_report:
+                print(skip_report)
             raise subprocess.CalledProcessError(proc.returncode, cmd)
-        if skip_line:
-            raise NotRunError(skip_line)
+        if skip_report:
+            raise NotRunError(skip_report)
         if tests_run <= 0:
             raise NotRunError("NOT RUN: 0 unit tests executed")
         return summary
@@ -216,7 +281,7 @@ def main():
     # regression suite. Fixtures never inherit repository-routing variables or
     # GIT_INDEX_FILE.
     subprocess.run([sys.executable, "tools/template_samples.py"],
-                   cwd=ROOT, env=isolated, check=True)
+                   cwd=ROOT, env=sample_environment(ROOT, isolated), check=True)
     run_unit_suite(root=ROOT, environ=isolated)
     print("PASS: development gate at maturity 1; levels 2/3 inactive")
 

@@ -54,7 +54,12 @@ including its program, log contract, tests and tailored decisions.
 It demonstrates the files, not a completed real-user kickoff.
 
 Tested on Linux only (Git 2.56.1; testing on the Git 2.36 minimum is NOT RUN).
-macOS is untested. Windows is unsupported in version 1.
+Running this template repository's full development gate (`make check`) needs
+Git 2.45 or later (for `published_blobs` exemption tests), full Git history,
+and the pinned Betterleaks binary (`.tools/betterleaks/betterleaks` via
+`make scanner`, used by default when `HISTORY_REAL_SCANNER` is unset). Any
+skipped test prints `NOT RUN`, never prints `PASS`, and exits non-zero both
+locally and in CI. macOS is untested. Windows is unsupported in version 1.
 The [MIT-licensed](LICENSE) source has been public on GitHub since 2026-12-01.
 As of 2026-12-02, there are no tagged releases. New pushes and release
 publication require the owner's authorization.
