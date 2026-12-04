@@ -995,6 +995,19 @@ class ScopeGuardDocTests(unittest.TestCase):
         self.assertIn("## Consequences note (2026-12-04, GitHub issues #14 and #15)", adr43)
         self.assertIn("SECURITY.md", adr43)
 
+    def test_revocation_wording_matches_the_guard(self):
+        # A merge stops only when no valid exception remains: `bug` matters only
+        # for frozen scanner paths, approvals must still cover every changed
+        # guarded path, and one valid private-report confirmation suffices.
+        def flat(path):
+            return " ".join(path.read_text(encoding="utf-8").split())
+        for text in (flat(CONTRIBUTING), flat(ADR_0056)):
+            self.assertIn("a removed `bug` label on an issue that covers a frozen scanner path", text)
+            self.assertIn("approvals that no longer cover every changed guarded path", text)
+            self.assertIn("the loss of every valid owner `private-report` confirmation", text)
+            self.assertNotIn("a deleted approval comment or a withdrawn owner comment", text)
+            self.assertNotIn("a removed `bug` label, an added `backlog` label", text)
+
 
 class ScopeGuardValidationTests(unittest.TestCase):
     """Offline unit tests (fake HTTP layer) for every refusal, pass and edit-provenance case."""

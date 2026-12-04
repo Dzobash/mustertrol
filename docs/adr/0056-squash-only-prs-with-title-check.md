@@ -283,17 +283,18 @@ residual risks, and the owner steps and policy details that remain pending.
   starts) are inherited from the caller's environment.
 - Immediately before merging, `make merge` re-validates the exception live
   through the GitHub API (requiring **Issues: read** on `GH_TOKEN` when guarded
-  paths change), so a closed issue, a removed `bug` label, an added `backlog`
-  label, an edit or deletion of owner `Scope-Approved:` comments that leaves
-  the remaining valid approvals short of every changed guarded path, or a
-  withdrawn owner `private-report` comment stops the merge even after a green
-  CI run. An owner edit that keeps the approval valid does not stop it.
+  paths change), so a closed issue, an added `backlog` label, a removed `bug`
+  label on an issue that covers a frozen scanner path, approvals that no longer
+  cover every changed guarded path after an edit or deletion of owner
+  `Scope-Approved:` comments, or the loss of every valid owner `private-report`
+  confirmation for the current head stops the merge even after a green CI run.
+  A change that leaves a valid exception in place does not stop it.
 - For both exception routes, candidate owner comments are discovered by owner
   author and `node_id` and decided solely on the live GraphQL `IssueComment`
   body and edit history (using the existing read-only `issues: read` and
   `pull-requests: read` permissions). Relying on GitHub's documented semantics
-  (`IssueComment` in <https://docs.github.com/en/graphql/reference/objects#issuecomment>,
-  `UserContentEdit` in <https://docs.github.com/en/graphql/reference/objects#usercontentedit>,
+  (`IssueComment` in <https://docs.github.com/en/graphql/reference/issues#issuecomment>,
+  `UserContentEdit` in <https://docs.github.com/en/graphql/reference/users#usercontentedit>,
   and edit-history tracking in <https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment>):
   - On `IssueComment`, `editor` is "The actor who edited the comment",
     `lastEditedAt` is "The moment the editor made the last edit", and

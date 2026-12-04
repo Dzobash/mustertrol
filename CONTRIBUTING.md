@@ -98,8 +98,10 @@ and `[skip checks]` in any bracketed spelling, or an unbracketed
 guarded-path change, it runs the base `tools/scope_guard.py` (or, if the target
 tip has no guard script, refuses guarded-path pull requests using its own copy
 of the path lists) and re-validates the exception live immediately before
-merging, so a closed issue, a removed `bug` label, an added `backlog` label, a
-deleted approval comment or a withdrawn owner comment stops the merge even
+merging, so a closed issue, an added `backlog` label, a removed `bug` label on an
+issue that covers a frozen scanner path, approvals that no longer cover every
+changed guarded path after an edit or deletion, or the loss of every valid
+owner `private-report` confirmation for the current head stops the merge even
 after a green CI run. Immediately
 before merging, it re-reads the pull request, base tip, protection and scope
 guard, then
