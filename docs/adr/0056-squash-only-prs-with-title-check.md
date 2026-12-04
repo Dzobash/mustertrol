@@ -270,28 +270,70 @@ residual risks, and the owner steps and policy details that remain pending.
   fetched `main` tip so the base `Makefile`, `tools/merge_pr.py` and
   `tools/scope_guard.py` execute; it refuses otherwise. When loading the base
   `tools/scope_guard.py`, `tools/merge_pr.py` compiles and executes the
-  verified base blob bytes directly in a fresh module namespace with a
-  stdlib-only `sys.path` (never loading `__pycache__` bytecode or checkout
-  modules).
+  verified base blob bytes directly in a fresh module namespace with
+  `sys.dont_write_bytecode = True` and `sys.path` temporarily restricted to the
+  exact `sysconfig` `stdlib`/`platstdlib` directories, their `lib-dynload`
+  subdirectories, and any exact `python<X><Y>.zip` archive (no descendants such
+  as `site-packages`, no `__pycache__` reads, and no checkout or `cwd` paths).
+  Because `make merge` executes inside the caller's already-started Python
+  process, modules already present in `sys.modules` and any interpreter startup
+  hooks (such as `PYTHONPATH`/`sitecustomize` applied before `tools/merge_pr.py`
+  starts) are inherited from the caller's environment.
 - Immediately before merging, `make merge` re-validates the exception live
   through the GitHub API (requiring **Issues: read** on `GH_TOKEN` when guarded
   paths change), so a closed issue, a removed `bug` label, an added `backlog`
   label, an edited or deleted owner `Scope-Approved:` comment or a withdrawn
   owner `private-report` comment stops the merge even after a green CI run.
-- For both exception routes, each candidate owner comment's current text is
-  authenticated live via GitHub GraphQL (`IssueComment` fields `author`,
-  `editor`, `lastEditedAt`, `includesCreatedEdit`): unedited comments require
-  verified owner authorship; edited comments also require the last editor to
-  match the repository owner (`User`, integer `databaseId`, case-folded
-  `login`). Any unavailable or ambiguous edit provenance fails closed (the
-  comment does not count). GraphQL uses the existing read-only permissions
-  (`issues: read`, `pull-requests: read`).
-- If the target tip has no `tools/scope_guard.py`, `make merge` refuses only
-  pull requests that change a guarded path, using its own mirrored copy of the
-  two path lists; `.github/workflows/scope-guard.yml` runs a matching
-  base-derived fallback parsed from the base commit's `tools/merge_pr.py`
-  (never the candidate), passing pull requests that touch no guarded path and
-  refusing those that do.
+- For both exception routes, candidate owner comments are discovered by owner
+  author and `node_id` and decided solely on the live GraphQL `IssueComment`
+  body and edit history (using the existing read-only `issues: read` and
+  `pull-requests: read` permissions). Relying on GitHub's documented semantics
+  (`IssueComment` in <https://docs.github.com/en/graphql/reference/objects#issuecomment>,
+  `UserContentEdit` in <https://docs.github.com/en/graphql/reference/objects#usercontentedit>,
+  and edit-history tracking in <https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment>):
+  - On `IssueComment`, `editor` is "The actor who edited the comment",
+    `lastEditedAt` is "The moment the editor made the last edit", and
+    `includesCreatedEdit` only checks whether the comment was edited and
+    includes an edit with creation data. Because a later owner edit could leave
+    an earlier moderator-written approval line in the body, top-level
+    `author == editor == owner` is not sufficient on its own.
+  - On `UserContentEdit`, each edit entry exposes `editor` ("The actor who
+    edited this content"), `editedAt`, `deletedAt`, and `deletedBy`. GitHub
+    retains a maximum of 100 edits per comment and automatically removes the
+    oldest intermediate edits once a comment exceeds 100 edits; deleting a
+    revision from history removes its diff while setting `deletedAt`/`deletedBy`.
+  - Accordingly, unedited comments (`lastEditedAt` null, `editor` null,
+    `includesCreatedEdit` false, `userContentEdits` empty with `totalCount` 0)
+    rely on verified owner authorship (`User`, integer `databaseId`,
+    case-folded `login`). Edited comments count only when `includesCreatedEdit`
+    is true, `1 <= totalCount <= 99` (strictly below GitHub's 100-edit pruning
+    boundary), `userContentEdits` paginates completely to match `totalCount`,
+    no edit has `deletedAt` or `deletedBy` set (no redacted revisions), and
+    every edit's `editor` (as well as top-level `editor` and `author`) matches
+    the repository owner. Any unavailable, truncated, pruned, redacted,
+    non-owner, null/ghost-editor, or ambiguous history fails closed (the
+    comment does not count; the owner posts a fresh comment).
+- Base fallback behaviour depends on whether the base predates the scope guard:
+  - **Post-policy base without `tools/scope_guard.py`:** if `PR_BASE_SHA` lacks
+    `tools/scope_guard.py` while `PR_BASE_SHA:tools/merge_pr.py` still carries
+    the mirrored `FROZEN_SCANNER_PATHS` and `CONTROL_PLANE_PATHS` lists,
+    `.github/workflows/scope-guard.yml` parses those lists via AST from the
+    base commit's `tools/merge_pr.py` (never the candidate) and passes pull
+    requests that change no guarded path while refusing those that do —
+    matching `make merge`'s local fallback.
+  - **Pre-policy bootstrap base:** if `PR_BASE_SHA` predates the scope guard
+    (lacking `tools/scope_guard.py`, lacking both mirrored lists in
+    `PR_BASE_SHA:tools/merge_pr.py`, and lacking `## Scanner scope guard` in
+    `PR_BASE_SHA:AGENTS.md`, as on `origin/main` before issue #15 lands),
+    `.github/workflows/scope-guard.yml` fails closed with `NOT RUN: base
+    predates the scope guard: bootstrap rules apply` (exit 1, never falsely
+    reporting `PASS`). This does not block issue #15's own bootstrap merge
+    because `scope-guard` is not yet a required status check on `main` and
+    `origin/main`'s pre-guard `make merge` (ADR 0059) enforces `check`,
+    `pr-title` and exact-SHA review. Any inconsistent post-policy base (e.g.
+    `AGENTS.md` declares the policy while `tools/merge_pr.py` lacks valid
+    mirrored lists, or `tools/scope_guard.py` is a non-regular file) also fails
+    closed.
 - The pull request that adds the scope guard (issue #15) is the last merge
   under the earlier merge tool (which has no guard step) and records that in
   its pull request description.
@@ -330,10 +372,15 @@ residual risks, and the owner steps and policy details that remain pending.
 Not yet applied or verified on GitHub (pending owner action after review and
 merge of issue #15):
 
-1. Run one owner-authorized throwaway pull request recording that editing the
-   PR body re-runs `scope-guard`, that re-running after the owner's comment
-   passes on the same head, and that `make merge` refuses after the linked
-   issue is closed.
+1. Run one owner-authorized throwaway pull request before making `scope-guard`
+   required, exercising **both** GraphQL exception routes (`Scope-Exception:
+   #<n>` with `userContentEdits` on an issue comment and `Scope-Exception:
+   private-report` on a PR comment, both unedited and owner-edited) with the
+   hosted Actions `GITHUB_TOKEN` (verifying that `issues: read` and
+   `pull-requests: read` suffice for GraphQL `userContentEdits`), and recording
+   that editing the PR body re-runs `scope-guard`, that re-running after the
+   owner's comment passes on the same head, and that `make merge` refuses after
+   the linked issue is closed.
 2. Add `scope-guard` (GitHub Actions app) to the required strict status checks
    on `main` and append the updated read-only API verification note here.
 3. Confirm or adjust these policy-adjacent implementation details chosen for

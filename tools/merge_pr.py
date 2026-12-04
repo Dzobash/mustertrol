@@ -484,7 +484,7 @@ def checked_pull(api, number, reviewed):
 def branch_commits(root, base, head):
     """Every reviewed branch commit message, oldest first, from local Git."""
     raw = git(root, "-c", "i18n.logOutputEncoding=utf-8",
-              "log", "--reverse", "-z", "--format=%B", base + ".." + head)
+              "log", "--reverse", "-z", "--format=%B", base + ".." + head, "--")
     if not raw:
         raise Refused("the pull request has no commits to merge")
     if not raw.endswith(b"\0"):
@@ -511,7 +511,7 @@ def is_gate_file(path):
 
 def changed_files(root, base, candidate):
     """Sorted repository-relative paths changed between base and candidate."""
-    raw = git(root, "diff", "--no-renames", "--name-only", "-z", base, candidate)
+    raw = git(root, "diff", "--no-renames", "--name-only", "-z", base, candidate, "--")
     if not raw:
         return []
     if not raw.endswith(b"\0"):
@@ -545,7 +545,7 @@ def verify_clean_base(root, base, tip):
 
 
 def _isolated_stdlib_paths(root_path):
-    """Stdlib-only sys.path entries excluding checkout, cwd, and relative paths."""
+    """Exact trusted stdlib sys.path entries (no descendants, site-packages, checkout or cwd)."""
     forbidden = set()
     for base in (root_path, ROOT):
         try:
@@ -564,20 +564,29 @@ def _isolated_stdlib_paths(root_path):
             return True
         return any(resolved == bad or bad in resolved.parents for bad in forbidden)
 
-    stdlib_roots = []
+    exact_dirs = []
+    stdlib_parents = set()
     for key in ("stdlib", "platstdlib"):
         raw = sysconfig.get_path(key)
         if raw:
-            stdlib_roots.append(Path(raw))
-            stdlib_roots.append(Path(raw) / "lib-dynload")
+            base_dir = Path(raw)
+            exact_dirs.append(base_dir)
+            exact_dirs.append(base_dir / "lib-dynload")
+            try:
+                stdlib_parents.add(base_dir.resolve().parent)
+            except OSError:
+                pass
 
-    resolved_stdlib = []
-    for item in stdlib_roots:
+    resolved_exact = set()
+    for item in exact_dirs:
         try:
-            resolved_stdlib.append(item.resolve())
+            resolved_exact.add(item.resolve())
         except OSError:
             pass
 
+    stdlib_zip_name = (
+        "python" + str(sys.version_info.major) + str(sys.version_info.minor) + ".zip"
+    )
     isolated = []
     seen = set()
 
@@ -590,7 +599,6 @@ def _isolated_stdlib_paths(root_path):
             seen.add(entry)
             isolated.append(entry)
 
-    stdlib_parents = {p.parent for p in resolved_stdlib}
     for entry in sys.path:
         if not isinstance(entry, str) or not entry or not os.path.isabs(entry):
             continue
@@ -598,12 +606,12 @@ def _isolated_stdlib_paths(root_path):
             resolved = Path(entry).resolve()
         except OSError:
             continue
-        if any(resolved == sr or sr in resolved.parents for sr in resolved_stdlib):
+        if resolved in resolved_exact:
             _add(entry)
-        elif resolved.suffix == ".zip" and resolved.parent in stdlib_parents:
+        elif resolved.name == stdlib_zip_name and resolved.parent in stdlib_parents and resolved.is_file():
             _add(entry)
 
-    for item in stdlib_roots:
+    for item in exact_dirs:
         if item.is_dir():
             _add(str(item))
 
@@ -707,7 +715,7 @@ def candidate_commit(root, number, base, head):
     git(root, "fetch", "--quiet", "--no-tags", "origin",
         "refs/pull/" + str(number) + "/merge")
     candidate = text(git(root, "rev-parse", "--verify", "FETCH_HEAD^{commit}")).strip()
-    parents = text(git(root, "log", "--format=%P", "-1", candidate)).split()
+    parents = text(git(root, "log", "--format=%P", "-1", candidate, "--")).split()
     if parents != [base, head]:
         raise Refused("GitHub's merge candidate is not built from the current base and head")
     tree = text(git(root, "rev-parse", "--verify", candidate + "^{tree}")).strip()

@@ -91,8 +91,12 @@ PRIVATE_REPORT_APPROVED_LINE = re.compile(
     r"^Scope-Approved:[ \t]+private-report[ \t]+([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$"
 )
 GLOB_CHARS = frozenset("*?[]{}")
+# GitHub retains at most 100 edits per comment and automatically prunes oldest
+# intermediate edits past that limit, so >= 100 edits cannot prove full history.
+MAX_VERIFIABLE_EDITS = 99
+MAX_EDIT_PAGES = 10
 COMMENT_PROVENANCE_QUERY = (
-    "query($id: ID!) {"
+    "query($id: ID!, $after: String) {"
     " node(id: $id) {"
     " __typename"
     " ... on IssueComment {"
@@ -102,6 +106,17 @@ COMMENT_PROVENANCE_QUERY = (
     " editor { __typename login ... on User { databaseId } }"
     " lastEditedAt"
     " includesCreatedEdit"
+    " userContentEdits(first: 100, after: $after) {"
+    " totalCount"
+    " pageInfo { hasNextPage endCursor }"
+    " nodes {"
+    " id"
+    " editedAt"
+    " deletedAt"
+    " deletedBy { __typename login ... on User { databaseId } }"
+    " editor { __typename login ... on User { databaseId } }"
+    " }"
+    " }"
     " }"
     " }"
     "}"
@@ -300,27 +315,8 @@ def is_graphql_owner(actor, repo_owner):
     return True
 
 
-def _has_candidate_marker(comment_body, pattern):
-    """True when a comment body contains an unquoted line matching pattern."""
-    if comment_body is None:
-        return False
-    if not isinstance(comment_body, str):
-        raise Refused("a comment body is malformed in the GitHub response")
-    return any(pattern.match(line) for line in _iter_unquoted_lines(comment_body))
-
-
-def _verified_owner_comment_body(api, comment, repo_owner):
-    """Establish live GraphQL edit provenance for one owner comment, or return None.
-
-    Unedited comments (lastEditedAt is None, editor is None, includesCreatedEdit
-    is False) rely on verified owner authorship. Edited comments require the last
-    editor to match the repository owner with the same identity checks. Missing
-    node_id, lookup errors, GraphQL errors, or ambiguous edit metadata fail
-    closed so the comment does not count.
-    """
-    node_id = comment.get("node_id")
-    if not isinstance(node_id, str) or not node_id.strip():
-        return None
+def _fetch_comment_provenance_page(api, node_id, after=None):
+    """Fetch one GraphQL IssueComment provenance page, or return None fail-closed."""
     call = getattr(api, "call", None)
     if not callable(call):
         return None
@@ -328,7 +324,7 @@ def _verified_owner_comment_body(api, comment, repo_owner):
         status, raw = call(
             "POST",
             "/graphql",
-            {"query": COMMENT_PROVENANCE_QUERY, "variables": {"id": node_id}},
+            {"query": COMMENT_PROVENANCE_QUERY, "variables": {"id": node_id, "after": after}},
         )
     except ValueError:
         return None
@@ -348,28 +344,117 @@ def _verified_owner_comment_body(api, comment, repo_owner):
         return None
     if node.get("__typename") != "IssueComment" or node.get("id") != node_id:
         return None
-    body = node.get("body")
-    if not isinstance(body, str):
+    return node
+
+
+def _verified_owner_comment_body(api, comment, repo_owner):
+    """Establish live GraphQL edit provenance for one owner comment, or return None.
+
+    Unedited comments (lastEditedAt is None, editor is None, includesCreatedEdit
+    is False, userContentEdits empty with totalCount == 0) rely on verified
+    owner authorship. Edited comments must include the creation edit
+    (includesCreatedEdit is True), have fewer than 100 edits (below GitHub's
+    100-edit pruning threshold), paginate completely to match totalCount, have
+    no deleted/redacted revisions, and have the repository owner as editor on
+    every UserContentEdit entry as well as the top-level editor. Any missing,
+    truncated, pruned, redacted, non-owner or ambiguous provenance fails closed
+    so the comment does not count.
+    """
+    node_id = comment.get("node_id")
+    if not isinstance(node_id, str) or not node_id.strip():
         return None
-    if not is_graphql_owner(node.get("author"), repo_owner):
-        return None
-    for required_key in ("lastEditedAt", "editor", "includesCreatedEdit"):
-        if required_key not in node:
+
+    after = None
+    seen_cursors = set()
+    seen_edit_ids = set()
+    snapshot = None
+
+    for _page in range(MAX_EDIT_PAGES):
+        node = _fetch_comment_provenance_page(api, node_id, after=after)
+        if node is None:
             return None
-    last_edited_at = node["lastEditedAt"]
-    editor = node["editor"]
-    includes_created = node["includesCreatedEdit"]
-    if type(includes_created) is not bool:
-        return None
-    if last_edited_at is None:
-        if editor is not None or includes_created is not False:
+        body = node.get("body")
+        if not isinstance(body, str):
             return None
-        return body
-    if not isinstance(last_edited_at, str) or not last_edited_at.strip():
-        return None
-    if not is_graphql_owner(editor, repo_owner):
-        return None
-    return body
+        if not is_graphql_owner(node.get("author"), repo_owner):
+            return None
+        for required_key in ("lastEditedAt", "editor", "includesCreatedEdit", "userContentEdits"):
+            if required_key not in node:
+                return None
+        last_edited_at = node["lastEditedAt"]
+        editor = node["editor"]
+        includes_created = node["includesCreatedEdit"]
+        if type(includes_created) is not bool:
+            return None
+        edits_conn = node["userContentEdits"]
+        if not isinstance(edits_conn, dict):
+            return None
+        total_count = edits_conn.get("totalCount")
+        if type(total_count) is not int or total_count < 0:
+            return None
+        page_info = edits_conn.get("pageInfo")
+        if not isinstance(page_info, dict):
+            return None
+        has_next_page = page_info.get("hasNextPage")
+        end_cursor = page_info.get("endCursor")
+        if type(has_next_page) is not bool:
+            return None
+        if end_cursor is not None and not isinstance(end_cursor, str):
+            return None
+        nodes = edits_conn.get("nodes")
+        if not isinstance(nodes, list):
+            return None
+
+        current_snapshot = (body, last_edited_at, editor, includes_created, total_count)
+        if snapshot is None:
+            snapshot = current_snapshot
+        elif current_snapshot != snapshot:
+            return None
+
+        if last_edited_at is None:
+            if (editor is not None or includes_created is not False
+                    or total_count != 0 or nodes or has_next_page):
+                return None
+            return body
+
+        if not isinstance(last_edited_at, str) or not last_edited_at.strip():
+            return None
+        if not is_graphql_owner(editor, repo_owner):
+            return None
+        if includes_created is not True:
+            return None
+        if total_count < 1 or total_count > MAX_VERIFIABLE_EDITS:
+            return None
+
+        for edit in nodes:
+            if not isinstance(edit, dict):
+                return None
+            edit_id = edit.get("id")
+            if not isinstance(edit_id, str) or not edit_id or edit_id in seen_edit_ids:
+                return None
+            edited_at = edit.get("editedAt")
+            if not isinstance(edited_at, str) or not edited_at.strip():
+                return None
+            if "deletedAt" not in edit or edit["deletedAt"] is not None:
+                return None
+            if "deletedBy" not in edit or edit["deletedBy"] is not None:
+                return None
+            if not is_graphql_owner(edit.get("editor"), repo_owner):
+                return None
+            seen_edit_ids.add(edit_id)
+
+        if len(seen_edit_ids) > total_count:
+            return None
+        if not has_next_page:
+            if len(seen_edit_ids) != total_count:
+                return None
+            return body
+        if not isinstance(end_cursor, str) or not end_cursor or end_cursor in seen_cursors:
+            return None
+        seen_cursors.add(end_cursor)
+        after = end_cursor
+
+    return None
 
 
 def _decode_json(body, path):
@@ -505,8 +590,6 @@ def validate_pull_request(api, number, head_sha, changed_paths, *, verify_head_w
         for comment in comments:
             if not is_repository_owner(comment.get("user"), owner):
                 continue
-            if not _has_candidate_marker(comment.get("body"), PRIVATE_REPORT_APPROVED_LINE):
-                continue
             verified_body = _verified_owner_comment_body(api, comment, owner)
             if verified_body is None:
                 unverified += 1
@@ -548,8 +631,6 @@ def validate_pull_request(api, number, head_sha, changed_paths, *, verify_head_w
     unverified = 0
     for comment in comments:
         if not is_repository_owner(comment.get("user"), owner):
-            continue
-        if not _has_candidate_marker(comment.get("body"), SCOPE_APPROVED_LINE):
             continue
         verified_body = _verified_owner_comment_body(api, comment, owner)
         if verified_body is None:
@@ -698,7 +779,7 @@ def _decode_utf8(data):
 
 def changed_files(root, base_sha, target_ref="HEAD"):
     """Exact repository-relative paths changed between base_sha and target_ref."""
-    raw = git(root, "diff", "--no-renames", "--name-only", "-z", base_sha, target_ref)
+    raw = git(root, "diff", "--no-renames", "--name-only", "-z", base_sha, target_ref, "--")
     if not raw:
         return []
     if not raw.endswith(b"\0"):
@@ -708,7 +789,7 @@ def changed_files(root, base_sha, target_ref="HEAD"):
 
 def verify_candidate_parents(root, base_sha, head_sha):
     """Confirm HEAD is GitHub's merge candidate of exactly [base_sha, head_sha]."""
-    parents = _decode_utf8(git(root, "log", "--format=%P", "-1", "HEAD")).split()
+    parents = _decode_utf8(git(root, "log", "--format=%P", "-1", "HEAD", "--")).split()
     if parents != [base_sha, head_sha]:
         raise Refused("HEAD is not the merge candidate of PR_BASE_SHA and PR_HEAD_SHA")
 

@@ -135,6 +135,23 @@ def graphql_actor(user):
     return actor
 
 
+def make_edit(
+    edit_id,
+    *,
+    editor=OWNER_USER,
+    edited_at="2026-12-04T10:05:00Z",
+    deleted_at=None,
+    deleted_by=None,
+):
+    return {
+        "id": edit_id,
+        "editedAt": edited_at,
+        "deletedAt": deleted_at,
+        "deletedBy": graphql_actor(deleted_by),
+        "editor": graphql_actor(editor),
+    }
+
+
 def make_comment(
     body,
     *,
@@ -144,10 +161,29 @@ def make_comment(
     last_edited_at=None,
     includes_created_edit=False,
     graphql_body=None,
+    edits=None,
+    edits_total_count=None,
+    edit_pages=None,
 ):
     comment = {"user": dict(user), "body": body}
     if node_id is not None:
         comment["node_id"] = node_id
+    if edit_pages is None:
+        if edits is None:
+            if last_edited_at is not None:
+                edits = [
+                    make_edit((node_id or "IC") + "_e1", editor=user, edited_at="2026-12-04T10:00:00Z"),
+                    make_edit((node_id or "IC") + "_e2", editor=editor, edited_at=last_edited_at),
+                ]
+            else:
+                edits = []
+        total = len(edits) if edits_total_count is None else edits_total_count
+        edit_pages = [(edits, False, None)]
+    else:
+        total = (
+            sum(len(page_nodes) for page_nodes, _has_next, _cursor in edit_pages)
+            if edits_total_count is None else edits_total_count
+        )
     comment["_provenance"] = {
         "__typename": "IssueComment",
         "id": node_id,
@@ -157,22 +193,45 @@ def make_comment(
         "lastEditedAt": last_edited_at,
         "includesCreatedEdit": includes_created_edit,
     }
+    comment["_edit_pages"] = edit_pages
+    comment["_edits_total_count"] = total
+    if graphql_body is not None:
+        comment["_explicit_graphql_body"] = True
     return comment
 
 
 def graphql_node_handler(comment_lists):
     def handle(raw_data):
         payload = json.loads(raw_data.decode("utf-8"))
-        node_id = (payload.get("variables") or {}).get("id")
+        variables = payload.get("variables") or {}
+        node_id = variables.get("id")
+        after = variables.get("after")
         for items in comment_lists():
             for comment in items:
                 if comment.get("node_id") == node_id:
                     prov = comment.get("_provenance")
                     if prov is None:
                         return document({"data": {"node": None}})
+                    pages = comment.get("_edit_pages") or [([], False, None)]
+                    page_index = 0
+                    if after is not None:
+                        matched = None
+                        for idx in range(len(pages) - 1):
+                            if pages[idx][2] == after:
+                                matched = idx + 1
+                                break
+                        if matched is None:
+                            return document({"data": {"node": None}})
+                        page_index = matched
+                    nodes, has_next, end_cursor = pages[page_index]
                     node = dict(prov)
                     if "_explicit_graphql_body" not in comment:
                         node["body"] = comment.get("body")
+                    node["userContentEdits"] = {
+                        "totalCount": comment.get("_edits_total_count", len(nodes)),
+                        "pageInfo": {"hasNextPage": has_next, "endCursor": end_cursor},
+                        "nodes": nodes,
+                    }
                     return document({"data": {"node": node}})
         return document({"data": {"node": None}})
     return handle
@@ -552,6 +611,7 @@ class BaseDerivedCiFallbackTests(unittest.TestCase):
         self.git(self.seed, "config", "user.name", "example")
         self.git(self.seed, "config", "user.email", "you@example.com")
         (self.seed / ".gitignore").write_text(".tools/\n__pycache__/\n*.pyc\n", encoding="utf-8")
+        (self.seed / "AGENTS.md").write_bytes((ROOT / "AGENTS.md").read_bytes())
         (self.seed / "Makefile").write_bytes((ROOT / "Makefile").read_bytes())
         (self.seed / "README.md").write_text("base\n", encoding="utf-8")
         (self.seed / "tools").mkdir()
@@ -655,7 +715,7 @@ class BaseDerivedCiFallbackTests(unittest.TestCase):
         try:
             if extract.returncode == 0 and outputs.get("mode") == "fallback":
                 fb_env = dict(base_env)
-                fb_env["BASE_MERGE_PR"] = outputs["base_merge_pr"]
+                fb_env["BASE_MERGE_PR"] = outputs.get("base_merge_pr", "")
                 result = subprocess.run(
                     ["bash", "-euo", "pipefail", "-c", self.steps["Run base-derived scope-guard fallback"]["run"]],
                     cwd=self.candidate_checkout, env=fb_env, capture_output=True, text=True, encoding="utf-8",
@@ -789,18 +849,111 @@ class BaseDerivedCiFallbackTests(unittest.TestCase):
         self.assertNotIn("mode", outputs)
         self.assertIn("tools/scope_guard.py is not a regular file", res.stdout)
 
-    def test_base_merge_pr_without_mirrored_lists_fails_closed(self):
+    def test_post_policy_base_merge_pr_without_mirrored_lists_fails_closed(self):
+        # Post-policy base (AGENTS.md declares ## Scanner scope guard) whose
+        # tools/merge_pr.py lost its mirrored lists must fail closed with FAIL.
         self.git(self.seed, "checkout", "--quiet", "main")
-        (self.seed / "tools/merge_pr.py").write_text("# older merge_pr without scope lists\n", encoding="utf-8")
+        (self.seed / "tools/merge_pr.py").write_text("# broken post-policy merge_pr\n", encoding="utf-8")
         self.git(self.seed, "add", "tools/merge_pr.py")
-        self.git(self.seed, "commit", "-m", "chore: base merge_pr lacking mirrored lists")
+        self.git(self.seed, "commit", "-m", "chore: post-policy base lacking mirrored lists")
         self.base_sha = self.rev(self.seed, "HEAD")
 
         head_sha, _tree, _cand = self._prepare_pr("feat/ordinary-no-lists", {"README.md": "ok\n"})
         res, outputs = self._run_workflow_fallback(self.base_sha, head_sha)
         self.assertEqual(outputs.get("mode"), "fallback")
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
-        self.assertIn("does not define mirrored scope-guard lists", res.stdout)
+        self.assertIn("FAIL: base tools/merge_pr.py does not define mirrored scope-guard lists", res.stdout)
+
+    def test_pre_policy_bootstrap_base_predecessor_reports_not_run_fail_closed(self):
+        # Replay the real workflow against the actual predecessor tree (origin/main,
+        # e.g. c60b12c: neither tools/scope_guard.py nor mirrored lists nor AGENTS section).
+        pred_merge = subprocess.run(
+            ["git", "--no-replace-objects", "show", "origin/main:tools/merge_pr.py"],
+            cwd=ROOT, capture_output=True,
+        )
+        pred_agents = subprocess.run(
+            ["git", "--no-replace-objects", "show", "origin/main:AGENTS.md"],
+            cwd=ROOT, capture_output=True,
+        )
+        if pred_merge.returncode == 0 and pred_agents.returncode == 0:
+            pre_merge_bytes = pred_merge.stdout
+            pre_agents_bytes = pred_agents.stdout
+        else:
+            pre_merge_bytes = b"# pre-policy merge_pr (ADR 0059)\n"
+            pre_agents_bytes = b"# Agent instructions\n"
+        self.assertNotIn(b"FROZEN_SCANNER_PATHS", pre_merge_bytes)
+        self.assertNotIn(b"## Scanner scope guard", pre_agents_bytes)
+
+        self.git(self.seed, "checkout", "--quiet", "main")
+        (self.seed / "tools/merge_pr.py").write_bytes(pre_merge_bytes)
+        (self.seed / "AGENTS.md").write_bytes(pre_agents_bytes)
+        self.git(self.seed, "add", "tools/merge_pr.py", "AGENTS.md")
+        self.git(self.seed, "commit", "-m", "chore: pre-policy predecessor base (c60b12c shape)")
+        self.base_sha = self.rev(self.seed, "HEAD")
+
+        # Both an ordinary PR and a #15-like bootstrap PR fail closed with the distinct NOT RUN message.
+        for branch, files in (
+            ("feat/ordinary-pre-policy", {"README.md": "ordinary\n"}),
+            ("feat/bootstrap-guard", {"tools/scope_guard.py": "# new guard\n"}),
+        ):
+            with self.subTest(branch=branch):
+                head_sha, _tree, _cand = self._prepare_pr(branch, files)
+                res, outputs = self._run_workflow_fallback(self.base_sha, head_sha)
+                self.assertEqual(outputs.get("mode"), "fallback")
+                self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+                self.assertIn("NOT RUN: base predates the scope guard: bootstrap rules apply", res.stdout)
+                self.assertNotIn("PASS:", res.stdout)
+
+    def test_file_named_head_in_candidate_works_for_workflow_fallback_and_installed_guard(self):
+        # 1. Workflow fallback with a regular file named HEAD in the candidate.
+        head_sha, _tree, _cand = self._prepare_pr("feat/file-named-head", {"HEAD": "regular file named HEAD\n"})
+        res, outputs = self._run_workflow_fallback(self.base_sha, head_sha)
+        self.assertEqual(outputs.get("mode"), "fallback")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("PASS: scope guard", res.stdout)
+
+        # 2. Installed scope_guard.py with a regular file named HEAD in the candidate.
+        base = "/repos/" + REPOSITORY
+        routes = {
+            ("GET", base + "/pulls/12"): lambda _d: document({
+                "number": 12, "state": "open", "body": "Ordinary.\n", "head": {"sha": head_sha},
+            }),
+        }
+        ci_env = {
+            "GITHUB_REPOSITORY": REPOSITORY,
+            "PR_NUMBER": "12",
+            "PR_BASE_SHA": self.base_sha,
+            "PR_HEAD_SHA": head_sha,
+            "GITHUB_TOKEN": SECRET,
+        }
+        out = io.StringIO()
+        code = scope_guard.main(
+            ci_env,
+            root=self.candidate_checkout,
+            api_class=lambda repo, secret: scope_guard.Api(repo, secret, opener=FakeOpener(routes)),
+            out=lambda msg: out.write(msg + "\n"),
+        )
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("PASS: scope guard (no guarded paths changed)", out.getvalue())
+
+        # Also verify HEAD file + guarded path triggers policy refusal (not git ambiguity error).
+        head_guarded, _t2, _c2 = self._prepare_pr(
+            "feat/head-and-guarded",
+            {"HEAD": "regular file\n", "tools/scanner.py": "# edit\n"},
+        )
+        routes[("GET", base + "/pulls/12")] = lambda _d: document({
+            "number": 12, "state": "open", "body": "No marker.\n", "head": {"sha": head_guarded},
+        })
+        ci_env["PR_HEAD_SHA"] = head_guarded
+        out_guarded = io.StringIO()
+        code_guarded = scope_guard.main(
+            ci_env,
+            root=self.candidate_checkout,
+            api_class=lambda repo, secret: scope_guard.Api(repo, secret, opener=FakeOpener(routes)),
+            out=lambda msg: out_guarded.write(msg + "\n"),
+        )
+        self.assertEqual(code_guarded, 1, out_guarded.getvalue())
+        self.assertIn("missing Scope-Exception marker", out_guarded.getvalue())
 
 
 class ScopeGuardDocTests(unittest.TestCase):
@@ -829,6 +982,11 @@ class ScopeGuardDocTests(unittest.TestCase):
         self.assertIn("Pending owner verification and confirmation", adr56)
         self.assertIn("GitHub's merge `PUT` binds only `sha`", adr56)
         self.assertIn("after `make merge`'s final pre-write API reads", adr56)
+        self.assertIn("userContentEdits", adr56)
+        self.assertIn("maximum of 100 edits", adr56)
+        self.assertIn("Pre-policy bootstrap base", adr56)
+        self.assertIn("inherited from the caller's environment", adr56)
+        self.assertIn("both** GraphQL exception routes", adr56)
         adr43 = ADR_0043.read_text(encoding="utf-8")
         self.assertIn("## Consequences note (2026-12-04, GitHub issues #14 and #15)", adr43)
         self.assertIn("SECURITY.md", adr43)
@@ -1096,6 +1254,139 @@ class ScopeGuardValidationTests(unittest.TestCase):
         ]
         self.assertIn("issue #42 approved by owner", self.validate(["tools/scanner.py"]))
 
+        # 8. Mixed history (moderator edit then owner edit, so author == editor == owner) does NOT count!
+        self.issue_comments = [
+            make_comment(
+                "Fixed typo.\nScope-Approved: tools/scanner.py\n",
+                node_id="IC_mixed_history",
+                editor=OWNER_USER,
+                last_edited_at="2026-12-04T10:10:00Z",
+                includes_created_edit=True,
+                edits=[
+                    make_edit("E1", editor=OWNER_USER, edited_at="2026-12-04T10:00:00Z"),
+                    make_edit("E2", editor=OTHER_USER, edited_at="2026-12-04T10:05:00Z"),
+                    make_edit("E3", editor=OWNER_USER, edited_at="2026-12-04T10:10:00Z"),
+                ],
+            )
+        ]
+        with self.assertRaisesRegex(scope_guard.Refused, "has no owner Scope-Approved comment"):
+            self.validate(["tools/scanner.py"])
+
+        # 9. Owner-only multi-edit history across multiple GraphQL userContentEdits pages counts!
+        self.issue_comments = [
+            make_comment(
+                "Scope-Approved: tools/scanner.py\n",
+                node_id="IC_multipage_owner",
+                editor=OWNER_USER,
+                last_edited_at="2026-12-04T10:15:00Z",
+                includes_created_edit=True,
+                edit_pages=[
+                    (
+                        [
+                            make_edit("MP1", editor=OWNER_USER, edited_at="2026-12-04T10:00:00Z"),
+                            make_edit("MP2", editor=OWNER_USER, edited_at="2026-12-04T10:05:00Z"),
+                        ],
+                        True,
+                        "cursor_page_1",
+                    ),
+                    (
+                        [
+                            make_edit("MP3", editor=OWNER_USER, edited_at="2026-12-04T10:15:00Z"),
+                        ],
+                        False,
+                        None,
+                    ),
+                ],
+            )
+        ]
+        self.assertIn("issue #42 approved by owner", self.validate(["tools/scanner.py"]))
+        graphql_calls = [req for req in self.opener.requests if req[:2] == ("POST", "/graphql")]
+        self.assertEqual(len(graphql_calls), 2)
+
+        # 10. Pruned (>=100 edits), truncated/incomplete, missing created edit, redacted, and null-editor histories fail closed.
+        bad_history_cases = [
+            (
+                "pruned-100-edits",
+                {
+                    "edits": [make_edit("P" + str(i), editor=OWNER_USER) for i in range(100)],
+                    "edits_total_count": 100,
+                },
+            ),
+            (
+                "truncated-count-mismatch",
+                {
+                    "edits": [make_edit("T1", editor=OWNER_USER)],
+                    "edits_total_count": 3,
+                },
+            ),
+            (
+                "missing-end-cursor",
+                {
+                    "edit_pages": [([make_edit("C1", editor=OWNER_USER)], True, None)],
+                    "edits_total_count": 2,
+                },
+            ),
+            (
+                "missing-created-edit",
+                {
+                    "includes_created_edit": False,
+                    "edits": [make_edit("NC1", editor=OWNER_USER)],
+                },
+            ),
+            (
+                "redacted-deletedAt",
+                {
+                    "edits": [
+                        make_edit("R1", editor=OWNER_USER, deleted_at="2026-12-04T10:06:00Z"),
+                        make_edit("R2", editor=OWNER_USER),
+                    ],
+                },
+            ),
+            (
+                "redacted-deletedBy",
+                {
+                    "edits": [
+                        make_edit("R3", editor=OWNER_USER, deleted_by=OWNER_USER),
+                        make_edit("R4", editor=OWNER_USER),
+                    ],
+                },
+            ),
+            (
+                "null-ghost-editor",
+                {
+                    "edits": [
+                        make_edit("G1", editor=None),
+                        make_edit("G2", editor=OWNER_USER),
+                    ],
+                },
+            ),
+        ]
+        for label, extra in bad_history_cases:
+            with self.subTest(history=label):
+                kwargs = {
+                    "node_id": "IC_bad_hist_" + label,
+                    "editor": OWNER_USER,
+                    "last_edited_at": "2026-12-04T10:10:00Z",
+                    "includes_created_edit": True,
+                }
+                kwargs.update(extra)
+                self.issue_comments = [make_comment("Scope-Approved: tools/scanner.py\n", **kwargs)]
+                with self.assertRaisesRegex(scope_guard.Refused, "has no owner Scope-Approved comment"):
+                    self.validate(["tools/scanner.py"])
+
+        # 11. Candidate discovery is by owner author/ID only: a marker newly added in the live GraphQL body counts.
+        self.issue_comments = [
+            make_comment(
+                "Initial discussion without marker.\n",
+                node_id="IC_added_live",
+                editor=OWNER_USER,
+                last_edited_at="2026-12-04T10:20:00Z",
+                includes_created_edit=True,
+                graphql_body="Updated.\nScope-Approved: tools/scanner.py\n",
+            )
+        ]
+        self.assertIn("issue #42 approved by owner", self.validate(["tools/scanner.py"]))
+
     def test_self_declared_private_report_without_owner_comment_is_refused(self):
         self.pull["body"] = "Security fix.\n\nScope-Exception: private-report\n"
         self.pr_comments = []
@@ -1178,6 +1469,59 @@ class ScopeGuardValidationTests(unittest.TestCase):
         self.pr_comments = [make_comment(approval_line, node_id=None)]
         with self.assertRaisesRegex(scope_guard.Refused, "private-report requires an owner comment"):
             self.validate(["tools/scanner.py"])
+
+        # 5. Mixed history (moderator edit then owner edit, so author == editor == owner) does NOT count!
+        self.pr_comments = [
+            make_comment(
+                "Note.\n" + approval_line,
+                node_id="IC_pr_mixed",
+                editor=OWNER_USER,
+                last_edited_at="2026-12-04T10:10:00Z",
+                includes_created_edit=True,
+                edits=[
+                    make_edit("PE1", editor=OWNER_USER, edited_at="2026-12-04T10:00:00Z"),
+                    make_edit("PE2", editor=OTHER_USER, edited_at="2026-12-04T10:05:00Z"),
+                    make_edit("PE3", editor=OWNER_USER, edited_at="2026-12-04T10:10:00Z"),
+                ],
+            )
+        ]
+        with self.assertRaisesRegex(scope_guard.Refused, "private-report requires an owner comment"):
+            self.validate(["tools/scanner.py"])
+
+        # 6. Owner-only multi-edit history counts; pruned/redacted/null-editor histories do not count.
+        self.pr_comments = [
+            make_comment(
+                approval_line,
+                node_id="IC_pr_multi_owner",
+                editor=OWNER_USER,
+                last_edited_at="2026-12-04T10:15:00Z",
+                includes_created_edit=True,
+                edit_pages=[
+                    ([make_edit("PM1", editor=OWNER_USER)], True, "pr_cur_1"),
+                    ([make_edit("PM2", editor=OWNER_USER)], False, None),
+                ],
+            )
+        ]
+        self.assertIn("private-report confirmed by owner", self.validate(["tools/scanner.py"]))
+
+        for label, extra in (
+            ("pruned", {"edits": [make_edit("PP" + str(i), editor=OWNER_USER) for i in range(100)], "edits_total_count": 100}),
+            ("redacted", {"edits": [make_edit("PR1", editor=OWNER_USER, deleted_at="2026-12-04T10:06:00Z")]}),
+            ("null-editor", {"edits": [make_edit("PG1", editor=None), make_edit("PG2", editor=OWNER_USER)]}),
+        ):
+            with self.subTest(pr_history=label):
+                self.pr_comments = [
+                    make_comment(
+                        approval_line,
+                        node_id="IC_pr_bad_" + label,
+                        editor=OWNER_USER,
+                        last_edited_at="2026-12-04T10:10:00Z",
+                        includes_created_edit=True,
+                        **extra,
+                    )
+                ]
+                with self.assertRaisesRegex(scope_guard.Refused, "private-report requires an owner comment"):
+                    self.validate(["tools/scanner.py"])
 
     def test_paginated_comments_find_owner_approval_on_page_2_and_fail_closed_past_cap(self):
         page1 = self.base + "/issues/42/comments?per_page=100&page=1"
@@ -1501,16 +1845,22 @@ class TamperedCandidateIntegrationTests(unittest.TestCase):
         self.assertIn(("GET", base + "/issues/42"), seen)
         self.assertNotIn(("PUT", base + "/pulls/12/merge"), seen)
 
-        # 4. Also verify real `make merge` refuses when an owner comment was edited by another user.
+        # 4. Also verify real `make merge` refuses mixed history (moderator edit then owner edit,
+        #    where author == editor == owner) and direct non-owner edit before any merge PUT.
         server.requests.clear()
         comments.append(
             make_comment(
-                "Scope-Approved: .github/workflows/scope-guard.yml, "
+                "Typo fixed.\nScope-Approved: .github/workflows/scope-guard.yml, "
                 "Makefile, tools/merge_pr.py, tools/scope_guard.py\n",
-                node_id="IC_int_mod_edit",
-                editor=OTHER_USER,
+                node_id="IC_int_mixed_edit",
+                editor=OWNER_USER,
                 last_edited_at="2026-12-04T10:10:00Z",
                 includes_created_edit=True,
+                edits=[
+                    make_edit("IE1", editor=OWNER_USER, edited_at="2026-12-04T10:00:00Z"),
+                    make_edit("IE2", editor=OTHER_USER, edited_at="2026-12-04T10:05:00Z"),
+                    make_edit("IE3", editor=OWNER_USER, edited_at="2026-12-04T10:10:00Z"),
+                ],
             )
         )
         res_edit = self._run_real_make_merge(self.base_checkout, server.port)

@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unittest
 import urllib.error
@@ -1812,7 +1813,29 @@ class MergeTests(unittest.TestCase):
             actor['databaseId'] = user['id']
         return actor
 
-    def _graphql_comment_node(self, comment):
+    def _graphql_comment_node(self, comment, after=None):
+        edits = comment.get('_edits')
+        if edits is None:
+            if comment.get('_last_edited_at') is not None:
+                edits = [
+                    {
+                        'id': comment['node_id'] + '_edit_1',
+                        'editedAt': '2026-12-04T10:00:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(comment.get('user')),
+                    },
+                    {
+                        'id': comment['node_id'] + '_edit_2',
+                        'editedAt': comment['_last_edited_at'],
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(comment.get('_editor')),
+                    },
+                ]
+            else:
+                edits = []
+        total_count = comment.get('_edits_total_count', len(edits))
         node = {
             '__typename': 'IssueComment',
             'id': comment['node_id'],
@@ -1821,15 +1844,22 @@ class MergeTests(unittest.TestCase):
             'editor': self._graphql_actor(comment.get('_editor')),
             'lastEditedAt': comment.get('_last_edited_at'),
             'includesCreatedEdit': comment.get('_includes_created_edit', False),
+            'userContentEdits': {
+                'totalCount': total_count,
+                'pageInfo': {'hasNextPage': False, 'endCursor': None},
+                'nodes': edits,
+            },
         }
         return node
 
     def _handle_graphql(self, raw_data):
         payload = json.loads(raw_data.decode('utf-8'))
-        node_id = (payload.get('variables') or {}).get('id')
+        variables = payload.get('variables') or {}
+        node_id = variables.get('id')
+        after = variables.get('after')
         for comment in list(self.scope_comments) + list(self.pr_comments):
             if comment.get('node_id') == node_id:
-                return document({'data': {'node': self._graphql_comment_node(comment)}})
+                return document({'data': {'node': self._graphql_comment_node(comment, after=after)}})
         return document({'data': {'node': None}})
 
     def _configure_scope_approval(self, files, *, labels=None, comments=None, body='Scope-Exception: #42\n'):
@@ -2075,7 +2105,13 @@ class MergeTests(unittest.TestCase):
         extra_dir = self.scratch / 'extra-sys-path'
         extra_dir.mkdir()
         (extra_dir / 'shadow_probe.py').write_text('SHADOWED = True\n', encoding='utf-8')
-        injected = ['', '.', str(probe_repo), str(probe_repo / 'tools'), str(extra_dir)]
+        stdlib_dir = sysconfig.get_path('stdlib')
+        stdlib_site_packages = os.path.join(stdlib_dir, 'site-packages')
+        stdlib_descendant = os.path.join(stdlib_dir, 'descendant-third-party')
+        injected = [
+            '', '.', str(probe_repo), str(probe_repo / 'tools'),
+            str(extra_dir), stdlib_site_packages, stdlib_descendant,
+        ]
         with mock.patch.object(sys, 'path', injected + list(sys.path)):
             guard = merge_pr.load_base_scope_guard(probe_repo, tip)
         self.assertFalse(guard.IMPORTED_SHADOW)
@@ -2098,6 +2134,54 @@ class MergeTests(unittest.TestCase):
             }],
         )
         self.refusal('has no owner Scope-Approved comment', merged=False)
+
+    def test_make_merge_refuses_mixed_history_moderator_edit_then_owner_edit(self):
+        # Owner authored comment, moderator edited it, then owner edited unrelated prose:
+        # top-level author == editor == owner, yet userContentEdits contains moderator -> refuse!
+        owner = {'id': 7, 'login': 'owner', 'type': 'User'}
+        other = {'id': 99, 'login': 'moderator', 'type': 'User'}
+        self._configure_scope_approval(
+            {'Makefile': '# target\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[{
+                'node_id': 'IC_mixed_1',
+                'user': owner,
+                'body': 'Typo fixed.\nScope-Approved: Makefile\n',
+                '_editor': owner,
+                '_last_edited_at': '2026-12-04T10:10:00Z',
+                '_includes_created_edit': True,
+                '_edits': [
+                    {
+                        'id': 'UCE_1',
+                        'editedAt': '2026-12-04T10:00:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(owner),
+                    },
+                    {
+                        'id': 'UCE_2',
+                        'editedAt': '2026-12-04T10:05:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(other),
+                    },
+                    {
+                        'id': 'UCE_3',
+                        'editedAt': '2026-12-04T10:10:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(owner),
+                    },
+                ],
+            }],
+        )
+        self.refusal('has no owner Scope-Approved comment', merged=False)
+
+    def test_file_named_head_does_not_break_merge_pr_git_reads(self):
+        self.set_branch_commits(self.messages, files={'HEAD': 'regular file named HEAD\n'})
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: merged ' + self.merged(), output)
 
 
 class HelperTests(unittest.TestCase):
