@@ -16,6 +16,9 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+# Last main commit before the scope guard (issue #15); its tree is the
+# bootstrap base the workflow must report as NOT RUN.
+PRE_POLICY_COMMIT = 'c60b12c938af9c935fb200eea2213c503e031ec3'
 _TESTS = str(Path(__file__).resolve().parent)
 if _TESTS not in sys.path:
     sys.path.insert(0, _TESTS)
@@ -865,14 +868,15 @@ class BaseDerivedCiFallbackTests(unittest.TestCase):
         self.assertIn("FAIL: base tools/merge_pr.py does not define mirrored scope-guard lists", res.stdout)
 
     def test_pre_policy_bootstrap_base_predecessor_reports_not_run_fail_closed(self):
-        # Replay the real workflow against the actual predecessor tree (origin/main,
-        # e.g. c60b12c: neither tools/scope_guard.py nor mirrored lists nor AGENTS section).
+        # Replay the real workflow against the actual predecessor tree: the fixed
+        # pre-policy commit (neither tools/scope_guard.py nor mirrored lists nor
+        # AGENTS section). Never origin/main, which carries the guard once it lands.
         pred_merge = subprocess.run(
-            ["git", "--no-replace-objects", "show", "origin/main:tools/merge_pr.py"],
+            ["git", "--no-replace-objects", "show", f"{PRE_POLICY_COMMIT}:tools/merge_pr.py"],
             cwd=ROOT, capture_output=True,
         )
         pred_agents = subprocess.run(
-            ["git", "--no-replace-objects", "show", "origin/main:AGENTS.md"],
+            ["git", "--no-replace-objects", "show", f"{PRE_POLICY_COMMIT}:AGENTS.md"],
             cwd=ROOT, capture_output=True,
         )
         if pred_merge.returncode == 0 and pred_agents.returncode == 0:

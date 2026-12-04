@@ -274,7 +274,9 @@ residual risks, and the owner steps and policy details that remain pending.
   `sys.dont_write_bytecode = True` and `sys.path` temporarily restricted to the
   exact `sysconfig` `stdlib`/`platstdlib` directories, their `lib-dynload`
   subdirectories, and any exact `python<X><Y>.zip` archive (no descendants such
-  as `site-packages`, no `__pycache__` reads, and no checkout or `cwd` paths).
+  as `site-packages`, and no checkout or `cwd` paths). The guard's own cached
+  bytecode is never consulted; standard-library imports may still read their
+  own caches.
   Because `make merge` executes inside the caller's already-started Python
   process, modules already present in `sys.modules` and any interpreter startup
   hooks (such as `PYTHONPATH`/`sitecustomize` applied before `tools/merge_pr.py`
@@ -282,8 +284,10 @@ residual risks, and the owner steps and policy details that remain pending.
 - Immediately before merging, `make merge` re-validates the exception live
   through the GitHub API (requiring **Issues: read** on `GH_TOKEN` when guarded
   paths change), so a closed issue, a removed `bug` label, an added `backlog`
-  label, an edited or deleted owner `Scope-Approved:` comment or a withdrawn
-  owner `private-report` comment stops the merge even after a green CI run.
+  label, an edit or deletion of owner `Scope-Approved:` comments that leaves
+  the remaining valid approvals short of every changed guarded path, or a
+  withdrawn owner `private-report` comment stops the merge even after a green
+  CI run. An owner edit that keeps the approval valid does not stop it.
 - For both exception routes, candidate owner comments are discovered by owner
   author and `node_id` and decided solely on the live GraphQL `IssueComment`
   body and edit history (using the existing read-only `issues: read` and

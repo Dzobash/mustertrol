@@ -104,12 +104,12 @@ with owner `Scope-Approved:` comments covering every changed guarded path, or
 
 ### Control-plane paths
 
-Changes are allowed for defects and for other work tracked in an open
-non-`backlog` issue, always with the owner's approval (`Scope-Exception: #<n>`
-with any non-`backlog` label and owner `Scope-Approved:` comments covering
-every changed guarded path, or `Scope-Exception: private-report` confirmed by
-an owner `Scope-Approved: private-report <head_sha>` comment on the pull
-request).
+Changes are allowed for defects and for other work tracked in an open issue
+without the `backlog` label, always with the owner's approval
+(`Scope-Exception: #<n>` naming such an issue, with any other labels or none,
+and owner `Scope-Approved:` comments covering every changed guarded path, or
+`Scope-Exception: private-report` confirmed by an owner
+`Scope-Approved: private-report <head_sha>` comment on the pull request).
 
 - `.github/workflows/scope-guard.yml`
 - `Makefile`
