@@ -37,6 +37,7 @@ ROOT_ONLY = (
     'dev_check.py',
     'merge_pr.py',
     'pr_title_check.py',
+    'scope_guard.py',
     'setup_hooks.py',
     'template_samples.py',
     'tool_tree.py',

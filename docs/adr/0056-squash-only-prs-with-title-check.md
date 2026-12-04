@@ -254,3 +254,77 @@ on 2026-12-03:
   repos/Dzobash/mustertrol/rules/branches/main` is empty and `gh api
   repos/Dzobash/mustertrol/rulesets` lists none, so the classic branch
   protection read above is the whole enforcement.
+
+## Scope guard note (2026-12-04)
+
+GitHub issue #15 adds the two-tier scanner and control-plane scope guard
+(`tools/scope_guard.py`, `.github/workflows/scope-guard.yml`, `tools/merge_pr.py`,
+`AGENTS.md`). This note records the guarded-path merge rule, the single-maintainer
+residual risks, and the owner steps and policy details that remain pending.
+
+### Guarded-path merge rule
+
+- `make merge PR=<n> REVIEWED=<sha>` is the **only** permitted merge route for
+  any pull request that changes a frozen scanner path or a control-plane path.
+- `make merge` must run from a clean checkout whose `HEAD` equals the freshly
+  fetched `main` tip so the base `Makefile`, `tools/merge_pr.py` and
+  `tools/scope_guard.py` execute; it refuses otherwise.
+- Immediately before merging, `make merge` re-validates the exception live
+  through the GitHub API (requiring **Issues: read** on `GH_TOKEN` when guarded
+  paths change), so a closed issue, a removed `bug` label, an added `backlog`
+  label, an edited or deleted owner `Scope-Approved:` comment or a withdrawn
+  owner `private-report` comment stops the merge even after a green CI run.
+- If the target tip has no `tools/scope_guard.py`, `make merge` refuses only
+  pull requests that change a guarded path, using its own mirrored copy of the
+  two path lists.
+- The pull request that adds the scope guard (issue #15) is the last merge
+  under the earlier merge tool (which has no guard step) and records that in
+  its pull request description.
+- `.github/workflows/scope-guard.yml` is a CI-only early-feedback check on
+  `pull_request` types `opened`, `edited`, `synchronize` and `reopened` with
+  read-only permissions (`contents: read`, `pull-requests: read`,
+  `issues: read`) and explicit job `name: scope-guard`; it extracts
+  `tools/scope_guard.py` from `PR_BASE_SHA` and runs it under `python3 -I`.
+  After an owner comment or issue edit, re-run the `scope-guard` job on the
+  unchanged head.
+
+### Accepted residual risks for a single maintainer
+
+- The GitHub merge dialog is blocked for guarded paths only by this written
+  rule.
+- A candidate that edits `.github/workflows/`, weakens `tools/check.py` or
+  deletes tests can shape its own CI result, which the mandatory exact-SHA
+  review must catch.
+- The clean-base check runs in the checkout it validates, so running
+  `make merge` from the base is the owner's discipline.
+- An agent holding the owner's token could post approvals, which `AGENTS.md`
+  already forbids by giving agents no personal credentials.
+- "Repository owner" means a person here (`owner.type == "User"`); if the guard
+  is ever shipped to consumers, organisation repositories need a maintainer
+  list instead.
+
+### Pending owner verification and confirmation
+
+Not yet applied or verified on GitHub (pending owner action after review and
+merge of issue #15):
+
+1. Run one owner-authorized throwaway pull request recording that editing the
+   PR body re-runs `scope-guard`, that re-running after the owner's comment
+   passes on the same head, and that `make merge` refuses after the linked
+   issue is closed.
+2. Add `scope-guard` (GitHub Actions app) to the required strict status checks
+   on `main` and append the updated read-only API verification note here.
+3. Confirm or adjust these policy-adjacent implementation details chosen for
+   fail-closed clarity in issue #15:
+   - `private-report` owner confirmation on the pull request requires an
+     explicit standalone line `Scope-Approved: private-report <head_sha>`
+     (outside fenced code blocks) rather than freeform prose mentioning the
+     SHA, so discussing a commit SHA in a review comment cannot grant approval.
+   - Repository owner identity is resolved live via `GET /repos/{owner}/{repo}`
+     requiring `owner.type == "User"` and matching comment author by `type`,
+     integer `id` and case-folded `login`.
+   - `Scope-Exception: #<n>` rejects pull requests returned by GitHub's issues
+     endpoint (`"pull_request" in issue`), requires at most one
+     `Scope-Exception:` line outside fenced code blocks, matches `bug` and
+     `backlog` labels case-insensitively, and fails closed if issue or PR
+     comments exceed 20 pages (2,000 comments).

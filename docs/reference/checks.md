@@ -23,6 +23,18 @@ No host installs are authorized.
 | Manifest samples | Stdlib assembly, bytes/modes, conditional adapters; sample make check with synthetic rules |
 | Unit regressions | Privacy/helper, scanner reports, history/hook, policy, assembly, instruction, catalogue and fake-engine checks |
 
+### CI-only pull request checks (STD-15 / CORE-001)
+
+`make check` remains the single local, hook and CI gate (CORE-001). Forge-only
+pull request checks depend on GitHub pull request and issue state that does not
+exist locally, so they stay separate CI-only workflows and do not join
+`make check`:
+
+| CI-only check | Workflow / status | Boundary |
+| --- | --- | --- |
+| `pr-title` | `.github/workflows/pr-title.yml` (required on `main`, [ADR 0056](../adr/0056-squash-only-prs-with-title-check.md)) | Conventional Commit PR title matching one branch commit subject |
+| `scope-guard` | `.github/workflows/scope-guard.yml` (CI-only; pending owner throwaway PR verification and addition to required checks on `main`, [ADR 0056 note](../adr/0056-squash-only-prs-with-title-check.md#scope-guard-note-2026-12-04)) | Runs base `tools/scope_guard.py` on guarded-path changes for early feedback; `make merge` from a clean base checkout makes the binding decision |
+
 Missing external rules stop the gate before scanners and downstream checks;
 missing/mismatched scanners are NOT RUN and failure. Empty rules warn each
 run and name `make privacy-init` as the remedy. The helper offers values or a

@@ -276,6 +276,7 @@ class MergeTests(unittest.TestCase):
         self.build_repository()
         self.scanned = []
         self.routes = {}
+        self._merged_pull = None
 
     # A real Git history: base on main, branch commits, GitHub's candidate.
     def build_repository(self):
@@ -284,7 +285,14 @@ class MergeTests(unittest.TestCase):
         self.git(self.work, 'init', '-b', 'main', '.')
         self.git(self.work, 'config', 'user.name', 'example')
         self.git(self.work, 'config', 'user.email', 'you@example.com')
-        self.git(self.work, 'commit', '--allow-empty', '-m', 'feat: base work')
+        pin = json.loads((ROOT / 'tools/scanner-pin.json').read_text(encoding='utf-8'))
+        (self.work / '.gitignore').write_text('.tools/\n__pycache__/\n*.pyc\n', encoding='utf-8')
+        (self.work / 'tools').mkdir(parents=True, exist_ok=True)
+        (self.work / 'tools/scanner-pin.json').write_text(json.dumps(pin), encoding='utf-8')
+        (self.work / 'tools/scope_guard.py').write_bytes(
+            (ROOT / 'tools/scope_guard.py').read_bytes())
+        self.git(self.work, 'add', '.gitignore', 'tools/scanner-pin.json', 'tools/scope_guard.py')
+        self.git(self.work, 'commit', '-m', 'feat: base work')
         self.base = self.revision(self.work, 'HEAD')
         self.git(self.scratch, 'init', '--bare', str(self.origin))
         self.root.mkdir()
@@ -297,6 +305,12 @@ class MergeTests(unittest.TestCase):
         self.git(self.root, 'remote', 'add', 'origin', remote)
         self.git(self.root, 'config', 'url.' + str(self.origin) + '.insteadOf', remote)
         self.set_branch_commits(self.messages)
+
+    def sync_root_to_base(self):
+        """Check out the current base commit cleanly in self.root."""
+        self.git(self.root, 'fetch', '--quiet', '--no-tags', 'origin', 'refs/heads/main')
+        self.git(self.root, 'checkout', '--quiet', '-B', 'main', 'FETCH_HEAD')
+        self.git(self.root, 'clean', '-fd')
 
     def set_branch_commits(self, messages, *, files=None):
         """Rebuild the feature branch and GitHub merge candidate from real commits."""
@@ -324,6 +338,7 @@ class MergeTests(unittest.TestCase):
         self.git(self.work, 'push', '--quiet', '--force', str(self.origin),
                  'refs/heads/main:refs/heads/main', 'refs/heads/feature:refs/heads/feature',
                  candidate + ':refs/pull/12/merge')
+        self.sync_root_to_base()
         self.pull['head']['sha'] = self.head
         self.logs = log_archive(record_text(self.base, self.head, self.tree))
 
@@ -593,6 +608,7 @@ class MergeTests(unittest.TestCase):
         self.git(self.work, 'push', '--quiet', '--force', str(self.origin),
                  'refs/heads/main:refs/heads/main', self.head + ':refs/heads/feature',
                  candidate + ':refs/pull/12/merge')
+        self.sync_root_to_base()
         self.pull['head']['sha'] = self.head
         self.logs = log_archive(record_text(self.base, self.head, self.tree))
         self.refusal('no commits to merge')
@@ -609,6 +625,16 @@ class MergeTests(unittest.TestCase):
             'README.md': '# ordinary\n',
         }
         self.set_branch_commits(self.messages, files=gate_files)
+        self.pull['body'] = 'Scope-Exception: #42\n'
+        base = '/repos/' + REPOSITORY
+        self.routes[('GET', base)] = document(
+            {'owner': {'id': 7, 'login': 'owner', 'type': 'User'}})
+        self.routes[('GET', base + '/issues/42')] = document(
+            {'number': 42, 'state': 'open', 'labels': [{'name': 'bug'}]})
+        self.routes[('GET', base + '/issues/42/comments?per_page=100&page=1')] = document([
+            {'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+             'body': 'Scope-Approved: Makefile, tools/merge_pr.py, template/files/tools/scanner.py\n'},
+        ])
         code, output = self.run_tool()
         self.assertEqual(code, 0, output)
         notice_lines = [line for line in output.splitlines() if line.startswith('NOTICE: ')]
@@ -1774,6 +1800,182 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(self.written['commit_message'],
                          'feat: add the merge tool\n\nWhy it is needed.\n')
+
+    # Clean base checkout and live scope-guard enforcement (issue #15)
+    def _configure_scope_approval(self, files, *, labels=None, comments=None, body='Scope-Exception: #42\n'):
+        self.set_branch_commits(self.messages, files=files)
+        self.pull['body'] = body
+        base = '/repos/' + REPOSITORY
+        self.owner_user = {'id': 7, 'login': 'owner', 'type': 'User'}
+        self.scope_issue = {
+            'number': 42,
+            'state': 'open',
+            'labels': list(labels if labels is not None else [{'name': 'bug'}]),
+        }
+        self.scope_comments = list(
+            comments if comments is not None else [{
+                'user': dict(self.owner_user),
+                'body': 'Scope-Approved: ' + ', '.join(sorted(files)) + '\n',
+            }]
+        )
+        self.pr_comments = []
+        self.routes[('GET', base)] = lambda _d: document({'owner': dict(self.owner_user)})
+        self.routes[('GET', base + '/issues/42')] = lambda _d: document(self.scope_issue)
+        self.routes[('GET', base + '/issues/42/comments?per_page=100&page=1')] = \
+            lambda _d: document(self.scope_comments)
+        self.routes[('GET', base + '/issues/12/comments?per_page=100&page=1')] = \
+            lambda _d: document(self.pr_comments)
+
+    def test_clean_base_check_refuses_dirty_staged_untracked_wrong_head_and_unborn(self):
+        # Unstaged modification to a tracked file
+        (self.root / '.gitignore').write_text('.tools/\n# dirty\n', encoding='utf-8')
+        self.refusal('the checkout is not clean')
+        self.sync_root_to_base()
+
+        # Staged change
+        (self.root / 'staged.txt').write_text('staged\n', encoding='utf-8')
+        self.git(self.root, 'add', 'staged.txt')
+        self.refusal('the checkout is not clean')
+        self.git(self.root, 'reset', '--hard', 'HEAD')
+        self.sync_root_to_base()
+
+        # Untracked non-ignored file
+        (self.root / 'stray.txt').write_text('untracked\n', encoding='utf-8')
+        self.refusal('the checkout is not clean')
+        (self.root / 'stray.txt').unlink()
+
+        # Checkout HEAD on feature branch instead of base tip
+        self.git(self.root, 'fetch', '--quiet', 'origin', 'refs/heads/feature')
+        self.git(self.root, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
+        self.refusal('checkout HEAD is not at the freshly fetched main tip')
+        self.sync_root_to_base()
+
+        # Unborn HEAD checkout
+        unborn = self.scratch / 'unborn-checkout'
+        unborn.mkdir()
+        self.git(unborn, 'init', '-b', 'main', '.')
+        remote = 'https://' + merge_pr.FORGE + '/' + REPOSITORY + '.git'
+        self.git(unborn, 'remote', 'add', 'origin', remote)
+        self.git(unborn, 'config', 'url.' + str(self.origin) + '.insteadOf', remote)
+        saved_root = self.root
+        try:
+            self.root = unborn
+            self.refusal('checkout HEAD is not at the freshly fetched main tip')
+        finally:
+            self.root = saved_root
+
+    def test_clean_base_check_refuses_when_fetched_origin_main_differs_from_api_tip(self):
+        self.routes[('GET', '/repos/' + REPOSITORY + '/git/ref/heads/main')] = \
+            document({'object': {'sha': '9' * 40}})
+        self.refusal('does not match GitHub\'s base tip')
+
+    def test_target_tip_without_scope_guard_refuses_only_guarded_paths(self):
+        # Remove tools/scope_guard.py from main on origin and sync base checkout.
+        self.git(self.work, 'checkout', '--quiet', 'main')
+        self.git(self.work, 'rm', '--quiet', 'tools/scope_guard.py')
+        self.git(self.work, 'commit', '-m', 'chore: remove guard for fallback test')
+        self.base = self.revision(self.work, 'HEAD')
+
+        # Unguarded paths (including tools/check.py) still pass when tip has no guard script.
+        self.set_branch_commits(self.messages, files={'README.md': 'ok\n', 'tools/check.py': '# ok\n'})
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('no guarded paths changed (target tip has no tools/scope_guard.py)', output)
+
+        # Frozen scanner path and control-plane path both refuse using merge_pr's own lists.
+        for guarded_path in ('tools/scanner.py', 'Makefile'):
+            with self.subTest(path=guarded_path):
+                self.set_branch_commits(self.messages, files={guarded_path: '# touched\n'})
+                self.refusal('the target tip has no tools/scope_guard.py; refusing pull request'
+                             ' that changes guarded paths: ' + guarded_path)
+
+    def test_scope_guard_passes_for_enhancement_makefile_and_two_owner_comments(self):
+        self._configure_scope_approval(
+            {'Makefile': '# added target\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[{'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                       'body': 'Scope-Approved: Makefile\n'}],
+        )
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: scope guard (issue #42 approved by owner', output)
+
+        self._configure_scope_approval(
+            {'Makefile': '# added target\n', 'tools/merge_pr.py': '# updated\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[
+                {'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                 'body': 'Scope-Approved: Makefile\n'},
+                {'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                 'body': 'Scope-Approved: tools/merge_pr.py\n'},
+            ],
+        )
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: scope guard (issue #42 approved by owner for 2 guarded path(s))', output)
+
+    def test_revocation_between_green_ci_and_make_merge_refuses_every_case(self):
+        cases = (
+            ('closed-issue', {'tools/scanner.py': '# fix\n'}, [{'name': 'bug'}],
+             lambda: self.scope_issue.update(state='closed'), 'issue #42 is not open'),
+            ('removed-bug-label', {'tools/scanner.py': '# fix\n'}, [{'name': 'bug'}],
+             lambda: self.scope_issue['labels'].clear(), 'carry the bug label'),
+            ('added-backlog-frozen', {'tools/scanner.py': '# fix\n'}, [{'name': 'bug'}],
+             lambda: self.scope_issue['labels'].append({'name': 'backlog'}), 'carries the backlog label'),
+            ('added-backlog-control', {'Makefile': '# target\n'}, [{'name': 'enhancement'}],
+             lambda: self.scope_issue['labels'].append({'name': 'backlog'}), 'carries the backlog label'),
+            ('deleted-approval-comment', {'Makefile': '# target\n'}, [{'name': 'enhancement'}],
+             lambda: self.scope_comments.clear(), 'has no owner Scope-Approved comment'),
+            ('edited-approval-drops-path',
+             {'Makefile': '# target\n', 'tools/merge_pr.py': '# edit\n'},
+             [{'name': 'enhancement'}],
+             lambda: self.scope_comments[0].update(body='Scope-Approved: Makefile\n'),
+             'do not cover all changed guarded paths: tools/merge_pr.py'),
+        )
+        for label, files, labels, revoke, expected in cases:
+            with self.subTest(case=label):
+                self._configure_scope_approval(files, labels=labels)
+                # Confirm CI guard passes before revocation.
+                ci_opener = FakeOpener(self.answers())
+                ci_api = merge_pr.Api(REPOSITORY, SECRET, opener=ci_opener)
+                guard = merge_pr.load_base_scope_guard(self.root, self.base)
+                self.assertIn('approved by owner',
+                              guard.validate_pull_request(ci_api, 12, self.head, sorted(files)))
+                # Revoke after CI passed; make merge must refuse live.
+                revoke()
+                self.refusal(expected, merged=False)
+
+    def test_withdrawn_private_report_comment_between_ci_and_make_merge_refuses(self):
+        self._configure_scope_approval(
+            {'tools/scanner.py': '# security fix\n'},
+            body='Scope-Exception: private-report\n',
+        )
+        self.pr_comments = [{
+            'user': dict(self.owner_user),
+            'body': 'Scope-Approved: private-report ' + self.head + '\n',
+        }]
+        # Confirm CI guard passes while owner comment is present.
+        ci_api = merge_pr.Api(REPOSITORY, SECRET, opener=FakeOpener(self.answers()))
+        guard = merge_pr.load_base_scope_guard(self.root, self.base)
+        self.assertIn('private-report confirmed',
+                      guard.validate_pull_request(ci_api, 12, self.head, ['tools/scanner.py']))
+        # Withdraw owner comment after green CI; make merge must refuse.
+        self.pr_comments.clear()
+        self.refusal('private-report requires an owner comment', merged=False)
+
+    def test_mid_run_scope_revocation_before_put_is_caught_by_pre_write_reread(self):
+        # Issue is valid on the first read, then closed right before the PUT.
+        self._configure_scope_approval({'Makefile': '# target\n'}, labels=[{'name': 'enhancement'}])
+        issue_reads = [0]
+
+        def evolving_issue(_data):
+            issue_reads[0] += 1
+            state = 'open' if issue_reads[0] == 1 else 'closed'
+            return document({'number': 42, 'state': state, 'labels': [{'name': 'enhancement'}]})
+
+        self.routes[('GET', '/repos/' + REPOSITORY + '/issues/42')] = evolving_issue
+        self.refusal('issue #42 is not open', merged=False)
+        self.assertEqual(issue_reads[0], 2)
 
 
 class HelperTests(unittest.TestCase):

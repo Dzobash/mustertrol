@@ -1,0 +1,61 @@
+# CI-only pull request scope guard (GitHub issue #15, ADR 0056 dated note).
+# Runs tools/scope_guard.py taken from the base branch for early feedback;
+# `make merge` from a clean base checkout makes the binding merge decision.
+# The local gate (CORE-001) has no forge context, so this check never joins
+# make check.
+name: scope-guard
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: scope-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope-guard:
+    name: scope-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # actions/checkout v7.0.1, maintenance check in ADR 0053. The default
+      # merge-candidate checkout holds both event tips as its parents, and
+      # full history carries the base commit's tools/scope_guard.py blob.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # All event values enter through env, never shell interpolation.
+      # The guard script is extracted from the base commit into RUNNER_TEMP
+      # and run with python3 -I so candidate code cannot shadow it.
+      - name: Run scope-guard from the base branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$PR_BASE_SHA" in
+            *[!0-9a-f]*) echo "FAIL: PR_BASE_SHA is not a valid commit id"; exit 1 ;;
+          esac
+          if [ "${#PR_BASE_SHA}" -ne 40 ] && [ "${#PR_BASE_SHA}" -ne 64 ]; then
+            echo "FAIL: PR_BASE_SHA is not a valid commit id"
+            exit 1
+          fi
+          guard_dir="$(mktemp -d "${RUNNER_TEMP}/scope-guard.XXXXXX")"
+          trap 'rm -rf "$guard_dir"' EXIT
+          entry="$(env -u GITHUB_TOKEN -u GH_TOKEN git --no-replace-objects ls-tree "${PR_BASE_SHA}" -- tools/scope_guard.py)"
+          case "$entry" in
+            "100644 blob "*|"100755 blob "*) ;;
+            *) echo "FAIL: base commit does not contain a regular tools/scope_guard.py"; exit 1 ;;
+          esac
+          env -u GITHUB_TOKEN -u GH_TOKEN git --no-replace-objects show "${PR_BASE_SHA}:tools/scope_guard.py" > "${guard_dir}/scope_guard.py"
+          python3 -I "${guard_dir}/scope_guard.py"

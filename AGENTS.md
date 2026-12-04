@@ -50,6 +50,81 @@ Run metadata cleanup only after the user's OK; originals stay in `.tmp/metadata-
 No scanner command may pass `--trust-local-git-config`; keep default Git
 configuration isolation enabled.
 
+## Scanner scope guard
+
+Guarded paths have two tiers. Both tiers are exact repository-relative path
+lists kept canonically in `tools/scope_guard.py`, mirrored here and in
+`tools/merge_pr.py`, and enforced by `tests/test_scope_guard.py`.
+`tools/check.py` (and its template and example copies) is explicitly not
+frozen.
+
+### Frozen scanner paths
+
+Changes are allowed only for a correctness or security defect that blocks a
+roadmap issue or a kickoff, a high-severity finding, or a silent whole-tier
+pass. A pull request that changes any path below needs either
+`Scope-Exception: #<n>` naming an open issue carrying `bug` and not `backlog`
+with owner `Scope-Approved:` comments covering every changed guarded path, or
+`Scope-Exception: private-report` confirmed by an owner
+`Scope-Approved: private-report <head_sha>` comment on the pull request.
+
+- `examples/integer-total/tools/history_messages.py`
+- `examples/integer-total/tools/history_scan.py`
+- `examples/integer-total/tools/metadata_documents.py`
+- `examples/integer-total/tools/metadata_images.py`
+- `examples/integer-total/tools/privacy-patterns.txt`
+- `examples/integer-total/tools/privacy.py`
+- `examples/integer-total/tools/privacy_init.py`
+- `examples/integer-total/tools/privacy_rules.py`
+- `examples/integer-total/tools/scanner-pin.json`
+- `examples/integer-total/tools/scanner.py`
+- `examples/integer-total/tools/strip_metadata.py`
+- `template/files/tools/history_messages.py`
+- `template/files/tools/history_scan.py`
+- `template/files/tools/metadata_documents.py`
+- `template/files/tools/metadata_images.py`
+- `template/files/tools/privacy-patterns.txt`
+- `template/files/tools/privacy.py`
+- `template/files/tools/privacy_init.py`
+- `template/files/tools/privacy_rules.py`
+- `template/files/tools/scanner-pin.json`
+- `template/files/tools/scanner.py`
+- `template/files/tools/strip_metadata.py`
+- `tools/history_messages.py`
+- `tools/history_scan.py`
+- `tools/metadata_documents.py`
+- `tools/metadata_images.py`
+- `tools/privacy-patterns.txt`
+- `tools/privacy.py`
+- `tools/privacy_init.py`
+- `tools/privacy_rules.py`
+- `tools/scanner-pin.json`
+- `tools/scanner.py`
+- `tools/strip_metadata.py`
+
+### Control-plane paths
+
+Changes are allowed for defects and for other work tracked in an open
+non-`backlog` issue, always with the owner's approval (`Scope-Exception: #<n>`
+with any non-`backlog` label and owner `Scope-Approved:` comments covering
+every changed guarded path, or `Scope-Exception: private-report` confirmed by
+an owner `Scope-Approved: private-report <head_sha>` comment on the pull
+request).
+
+- `.github/workflows/scope-guard.yml`
+- `Makefile`
+- `tools/merge_pr.py`
+- `tools/scope_guard.py`
+
+Owner approval on an issue is a comment by the repository owner (checked by
+author identity) with a line `Scope-Approved: <path>, <path>` listing exact
+repository-relative paths with no globs. The approved set is the union of the
+owner's current comments on that issue, read live through the API; paths in
+the issue body or in other users' comments do not count, and agents never post
+owner approvals. `make merge` from a clean checkout whose `HEAD` equals the
+freshly fetched `main` tip is the only permitted merge route for a pull
+request that changes a guarded path.
+
 ## Dependency maintenance
 
 Before suggesting, pinning or approving any third-party tool, library, image,
@@ -91,6 +166,14 @@ One AI tool: a fresh session without prior chat history. Several tools:
 use another provider that is on the receiving-data allowlist. Tool count
 does not prove provider independence. Record reviewer, SHA, findings and
 executed/unrun checks. A changed commit needs a new review.
+
+Review-finding triage rule:
+
+- A review finding blocks only if it was introduced by the current issue or
+  lies inside its scope, or it is high severity or a silent pass.
+- Every other finding becomes an issue.
+- Security findings go through private reporting ([SECURITY.md](SECURITY.md)),
+  never a public issue.
 
 ## Publish
 
