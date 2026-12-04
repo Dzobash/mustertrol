@@ -91,6 +91,21 @@ PRIVATE_REPORT_APPROVED_LINE = re.compile(
     r"^Scope-Approved:[ \t]+private-report[ \t]+([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$"
 )
 GLOB_CHARS = frozenset("*?[]{}")
+COMMENT_PROVENANCE_QUERY = (
+    "query($id: ID!) {"
+    " node(id: $id) {"
+    " __typename"
+    " ... on IssueComment {"
+    " id"
+    " body"
+    " author { __typename login ... on User { databaseId } }"
+    " editor { __typename login ... on User { databaseId } }"
+    " lastEditedAt"
+    " includesCreatedEdit"
+    " }"
+    " }"
+    "}"
+)
 
 STRIPPED_ENV = frozenset({"GH_TOKEN", "GITHUB_TOKEN"})
 STRIPPED_GIT_ENV = frozenset({
@@ -270,6 +285,93 @@ def is_repository_owner(user, repo_owner):
     return True
 
 
+def is_graphql_owner(actor, repo_owner):
+    """True only when a GraphQL Actor matches the personal repository owner."""
+    if not isinstance(actor, dict):
+        return False
+    if actor.get("__typename") != "User":
+        return False
+    actor_id = actor.get("databaseId")
+    if type(actor_id) is not int or actor_id != repo_owner["id"]:
+        return False
+    login = actor.get("login")
+    if not isinstance(login, str) or login.casefold() != repo_owner["login"].casefold():
+        return False
+    return True
+
+
+def _has_candidate_marker(comment_body, pattern):
+    """True when a comment body contains an unquoted line matching pattern."""
+    if comment_body is None:
+        return False
+    if not isinstance(comment_body, str):
+        raise Refused("a comment body is malformed in the GitHub response")
+    return any(pattern.match(line) for line in _iter_unquoted_lines(comment_body))
+
+
+def _verified_owner_comment_body(api, comment, repo_owner):
+    """Establish live GraphQL edit provenance for one owner comment, or return None.
+
+    Unedited comments (lastEditedAt is None, editor is None, includesCreatedEdit
+    is False) rely on verified owner authorship. Edited comments require the last
+    editor to match the repository owner with the same identity checks. Missing
+    node_id, lookup errors, GraphQL errors, or ambiguous edit metadata fail
+    closed so the comment does not count.
+    """
+    node_id = comment.get("node_id")
+    if not isinstance(node_id, str) or not node_id.strip():
+        return None
+    call = getattr(api, "call", None)
+    if not callable(call):
+        return None
+    try:
+        status, raw = call(
+            "POST",
+            "/graphql",
+            {"query": COMMENT_PROVENANCE_QUERY, "variables": {"id": node_id}},
+        )
+    except ValueError:
+        return None
+    if status != 200:
+        return None
+    try:
+        payload = json.loads(raw)
+    except (ValueError, UnicodeError, TypeError):
+        return None
+    if not isinstance(payload, dict) or payload.get("errors"):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+    node = data.get("node")
+    if not isinstance(node, dict):
+        return None
+    if node.get("__typename") != "IssueComment" or node.get("id") != node_id:
+        return None
+    body = node.get("body")
+    if not isinstance(body, str):
+        return None
+    if not is_graphql_owner(node.get("author"), repo_owner):
+        return None
+    for required_key in ("lastEditedAt", "editor", "includesCreatedEdit"):
+        if required_key not in node:
+            return None
+    last_edited_at = node["lastEditedAt"]
+    editor = node["editor"]
+    includes_created = node["includesCreatedEdit"]
+    if type(includes_created) is not bool:
+        return None
+    if last_edited_at is None:
+        if editor is not None or includes_created is not False:
+            return None
+        return body
+    if not isinstance(last_edited_at, str) or not last_edited_at.strip():
+        return None
+    if not is_graphql_owner(editor, repo_owner):
+        return None
+    return body
+
+
 def _decode_json(body, path):
     try:
         return json.loads(body)
@@ -399,14 +501,27 @@ def validate_pull_request(api, number, head_sha, changed_paths, *, verify_head_w
     if kind == "private-report":
         comments = _list_comments(api, number)
         confirmed = set()
+        unverified = 0
         for comment in comments:
             if not is_repository_owner(comment.get("user"), owner):
                 continue
-            confirmed.update(parse_private_report_approvals(comment.get("body")))
+            if not _has_candidate_marker(comment.get("body"), PRIVATE_REPORT_APPROVED_LINE):
+                continue
+            verified_body = _verified_owner_comment_body(api, comment, owner)
+            if verified_body is None:
+                unverified += 1
+                continue
+            confirmed.update(parse_private_report_approvals(verified_body))
         if live_head not in confirmed:
+            detail = (
+                " (ignored " + str(unverified)
+                + " candidate owner comment(s) without verified owner edit provenance)"
+                if unverified else ""
+            )
             raise Refused(
                 "Scope-Exception: private-report requires an owner comment on pull request #"
                 + str(number) + " with 'Scope-Approved: private-report " + live_head + "'"
+                + detail
             )
         return "private-report confirmed by owner for head " + live_head
 
@@ -430,25 +545,37 @@ def validate_pull_request(api, number, head_sha, changed_paths, *, verify_head_w
     comments = _list_comments(api, issue_number)
     saw_approval = False
     approved = set()
+    unverified = 0
     for comment in comments:
         if not is_repository_owner(comment.get("user"), owner):
             continue
-        comment_saw, comment_paths = parse_approved_paths(comment.get("body"))
+        if not _has_candidate_marker(comment.get("body"), SCOPE_APPROVED_LINE):
+            continue
+        verified_body = _verified_owner_comment_body(api, comment, owner)
+        if verified_body is None:
+            unverified += 1
+            continue
+        comment_saw, comment_paths = parse_approved_paths(verified_body)
         if comment_saw:
             saw_approval = True
             approved.update(comment_paths)
 
+    detail = (
+        " (ignored " + str(unverified)
+        + " candidate owner comment(s) without verified owner edit provenance)"
+        if unverified else ""
+    )
     if not saw_approval:
         raise Refused(
             "Scope-Exception issue #" + str(issue_number)
-            + " has no owner Scope-Approved comment"
+            + " has no owner Scope-Approved comment" + detail
         )
     missing = [path for path in guarded if path not in approved]
     if missing:
         raise Refused(
             "owner Scope-Approved comments on issue #" + str(issue_number)
             + " do not cover all changed guarded paths: "
-            + ", ".join(shown(p) for p in missing)
+            + ", ".join(shown(p) for p in missing) + detail
         )
     return (
         "issue #" + str(issue_number) + " approved by owner for "
@@ -484,10 +611,13 @@ class Api:
     def path(self, suffix):
         return "/repos/" + self.repository + suffix
 
-    def _request(self, method, path):
-        request = urllib.request.Request(self._base + path, method=method)
+    def _request(self, method, path, payload=None):
+        data = None if payload is None else json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(self._base + path, data=data, method=method)
         for name, value in self.headers().items():
             request.add_header(name, value)
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
         try:
             with self._opener.open(request, timeout=self._timeout) as response:
                 status = response.status
@@ -511,6 +641,10 @@ class Api:
         if len(body) > MAX_RESPONSE:
             raise Refused(method + " " + path + " returned an oversized response")
         return status, body, headers
+
+    def call(self, method, path, payload=None):
+        status, body, _headers = self._request(method, path, payload=payload)
+        return status, body
 
     def json_page(self, path):
         status, body, headers = self._request("GET", path)

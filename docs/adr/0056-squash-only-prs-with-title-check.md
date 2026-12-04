@@ -268,15 +268,30 @@ residual risks, and the owner steps and policy details that remain pending.
   any pull request that changes a frozen scanner path or a control-plane path.
 - `make merge` must run from a clean checkout whose `HEAD` equals the freshly
   fetched `main` tip so the base `Makefile`, `tools/merge_pr.py` and
-  `tools/scope_guard.py` execute; it refuses otherwise.
+  `tools/scope_guard.py` execute; it refuses otherwise. When loading the base
+  `tools/scope_guard.py`, `tools/merge_pr.py` compiles and executes the
+  verified base blob bytes directly in a fresh module namespace with a
+  stdlib-only `sys.path` (never loading `__pycache__` bytecode or checkout
+  modules).
 - Immediately before merging, `make merge` re-validates the exception live
   through the GitHub API (requiring **Issues: read** on `GH_TOKEN` when guarded
   paths change), so a closed issue, a removed `bug` label, an added `backlog`
   label, an edited or deleted owner `Scope-Approved:` comment or a withdrawn
   owner `private-report` comment stops the merge even after a green CI run.
+- For both exception routes, each candidate owner comment's current text is
+  authenticated live via GitHub GraphQL (`IssueComment` fields `author`,
+  `editor`, `lastEditedAt`, `includesCreatedEdit`): unedited comments require
+  verified owner authorship; edited comments also require the last editor to
+  match the repository owner (`User`, integer `databaseId`, case-folded
+  `login`). Any unavailable or ambiguous edit provenance fails closed (the
+  comment does not count). GraphQL uses the existing read-only permissions
+  (`issues: read`, `pull-requests: read`).
 - If the target tip has no `tools/scope_guard.py`, `make merge` refuses only
   pull requests that change a guarded path, using its own mirrored copy of the
-  two path lists.
+  two path lists; `.github/workflows/scope-guard.yml` runs a matching
+  base-derived fallback parsed from the base commit's `tools/merge_pr.py`
+  (never the candidate), passing pull requests that touch no guarded path and
+  refusing those that do.
 - The pull request that adds the scope guard (issue #15) is the last merge
   under the earlier merge tool (which has no guard step) and records that in
   its pull request description.
@@ -284,7 +299,10 @@ residual risks, and the owner steps and policy details that remain pending.
   `pull_request` types `opened`, `edited`, `synchronize` and `reopened` with
   read-only permissions (`contents: read`, `pull-requests: read`,
   `issues: read`) and explicit job `name: scope-guard`; it extracts
-  `tools/scope_guard.py` from `PR_BASE_SHA` and runs it under `python3 -I`.
+  `tools/scope_guard.py` (or, in fallback mode, `tools/merge_pr.py`) from
+  `PR_BASE_SHA` without `GITHUB_TOKEN`, runs `tools/scope_guard.py` under
+  `python3 -I` in its own step (the only step that receives `GITHUB_TOKEN`),
+  and cleans up the temporary directory without `GITHUB_TOKEN`.
   After an owner comment or issue edit, re-run the `scope-guard` job on the
   unchanged head.
 
@@ -292,6 +310,10 @@ residual risks, and the owner steps and policy details that remain pending.
 
 - The GitHub merge dialog is blocked for guarded paths only by this written
   rule.
+- Carrying forward [ADR 0059](0059-head-bound-merge-command.md)'s merge-write
+  caveat: GitHub's merge `PUT` binds only `sha` (the head commit), not live
+  issue or comment state, so a revocation arriving in the narrow race window
+  after `make merge`'s final pre-write API reads is not caught by the client.
 - A candidate that edits `.github/workflows/`, weakens `tools/check.py` or
   deletes tests can shape its own CI result, which the mandatory exact-SHA
   review must catch.

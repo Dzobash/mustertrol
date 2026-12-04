@@ -27,14 +27,15 @@ Only stdlib HTTP is used, and tests replace every call with a fake layer.
 """
 import contextlib
 import http.client
-import importlib.util
 import io
 import json
 import os
 import re
 import subprocess
 import sys
+import sysconfig
 import tempfile
+import types
 import urllib.error
 import urllib.request
 import zipfile
@@ -543,8 +544,74 @@ def verify_clean_base(root, base, tip):
                       + " tip; switch to a clean up-to-date checkout of " + base)
 
 
+def _isolated_stdlib_paths(root_path):
+    """Stdlib-only sys.path entries excluding checkout, cwd, and relative paths."""
+    forbidden = set()
+    for base in (root_path, ROOT):
+        try:
+            forbidden.add(Path(base).resolve())
+        except OSError:
+            pass
+    try:
+        forbidden.add(Path.cwd().resolve())
+    except OSError:
+        pass
+
+    def _is_forbidden(candidate):
+        try:
+            resolved = Path(candidate).resolve()
+        except OSError:
+            return True
+        return any(resolved == bad or bad in resolved.parents for bad in forbidden)
+
+    stdlib_roots = []
+    for key in ("stdlib", "platstdlib"):
+        raw = sysconfig.get_path(key)
+        if raw:
+            stdlib_roots.append(Path(raw))
+            stdlib_roots.append(Path(raw) / "lib-dynload")
+
+    resolved_stdlib = []
+    for item in stdlib_roots:
+        try:
+            resolved_stdlib.append(item.resolve())
+        except OSError:
+            pass
+
+    isolated = []
+    seen = set()
+
+    def _add(entry):
+        if not isinstance(entry, str) or not entry or not os.path.isabs(entry):
+            return
+        if _is_forbidden(entry):
+            return
+        if entry not in seen:
+            seen.add(entry)
+            isolated.append(entry)
+
+    stdlib_parents = {p.parent for p in resolved_stdlib}
+    for entry in sys.path:
+        if not isinstance(entry, str) or not entry or not os.path.isabs(entry):
+            continue
+        try:
+            resolved = Path(entry).resolve()
+        except OSError:
+            continue
+        if any(resolved == sr or sr in resolved.parents for sr in resolved_stdlib):
+            _add(entry)
+        elif resolved.suffix == ".zip" and resolved.parent in stdlib_parents:
+            _add(entry)
+
+    for item in stdlib_roots:
+        if item.is_dir():
+            _add(str(item))
+
+    return isolated
+
+
 def load_base_scope_guard(root, tip):
-    """Load tools/scope_guard.py from the verified base checkout, or None if absent on tip."""
+    """Compile and execute verified base tools/scope_guard.py bytes, or None if absent on tip."""
     raw = git(root, "ls-tree", "-z", tip, "--", SCOPE_GUARD_REL)
     if not raw:
         return None
@@ -573,17 +640,23 @@ def load_base_scope_guard(root, tip):
     if actual != expected:
         raise Refused("checkout " + SCOPE_GUARD_REL
                       + " differs from the base commit; nothing was merged")
-    spec = importlib.util.spec_from_file_location("_mustertrol_base_scope_guard", guard_path)
-    if spec is None or spec.loader is None:
-        raise Refused("could not load base " + SCOPE_GUARD_REL + "; nothing was merged")
-    module = importlib.util.module_from_spec(spec)
+    module_name = "_mustertrol_base_scope_guard"
+    source_label = "<base:" + SCOPE_GUARD_REL + ">"
+    module = types.ModuleType(module_name)
+    module.__file__ = source_label
+    module.__package__ = ""
+    module.__spec__ = None
     previous_bytecode = sys.dont_write_bytecode
+    previous_path = list(sys.path)
     sys.dont_write_bytecode = True
+    sys.path[:] = _isolated_stdlib_paths(root_path)
     try:
-        spec.loader.exec_module(module)
+        code = compile(expected, source_label, "exec", dont_inherit=True)
+        exec(code, module.__dict__)
     except Exception:
         raise Refused("base " + SCOPE_GUARD_REL + " failed to load; nothing was merged") from None
     finally:
+        sys.path[:] = previous_path
         sys.dont_write_bytecode = previous_bytecode
     if not callable(getattr(module, "validate_pull_request", None)):
         raise Refused("base " + SCOPE_GUARD_REL
