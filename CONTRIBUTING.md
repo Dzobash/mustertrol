@@ -189,7 +189,7 @@ work. While bootstrap is open, every pull, build and run needs owner approval.
 Before **every** push, get an independent local review on the exact commit.
 Use a new session for one tool or a different allowed provider with several.
 Record executed and unrun checks. Fixes invalidate the previous review SHA.
-Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#review): only
+Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#7-review): only
 findings introduced by or inside the current issue's scope, high-severity
 findings or silent passes block; other findings become issues, and security
 findings go through [SECURITY.md](SECURITY.md).

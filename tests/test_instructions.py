@@ -20,6 +20,25 @@ class InstructionTests(unittest.TestCase):
                 path.write_text("@AGENTS.md\n", encoding='utf-8')
                 check(root, [path])
 
+    def test_routing_file_needs_a_link_from_agents_md(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / ".agents/routing.md"
+            path.parent.mkdir()
+            path.write_text("# Routing rules", encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, "instruction drift"):
+                check(root, [path])
+            agents = root / "AGENTS.md"
+            agents.write_text("Mentions .agents/routing.md without a link.", encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, "instruction drift"):
+                check(root, [path])
+            agents.write_text("Read [routing](.agents/routing.md).", encoding='utf-8')
+            check(root, [path])
+            other = root / ".agents/other.md"
+            other.write_text("# Other rules", encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, "instruction drift"):
+                check(root, [other])
+
     def test_claude_memory_defaults_off(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -9,6 +9,11 @@ owner's explicit authorization.
 
 ### Changed
 
+- Rewrite `AGENTS.md` with a fixed order of authority and add the model routing
+  rules in `.agents/routing.md`. The instruction-drift check accepts that file
+  only when `AGENTS.md` links it; the tier-3 scan exempts it for public vendor
+  trailer addresses (ADR 0061).
+
 - Scan personal history directly, reject only personal-rule ignore entries,
   remove mirror/unused adapter paths, and preserve hook NOT RUN results (ADR 0037).
 - Refuse C0, DEL and C1 controls before local offers or rule storage; helper tests
@@ -34,6 +39,10 @@ owner's explicit authorization.
   dated evidence; the gate remains open.
 
 ### Added
+
+- Add a scanner scope guard and review-finding triage rule. The CI check
+  flags unapproved guarded-path changes, and `make merge` rechecks owner
+  approval before merging (ADR 0056, issue #15).
 
 - GitHub Actions runs `make check` with an empty personal-pattern file. CodeQL
   covers Python and Actions, Dependabot checks for action updates, and GitHub
