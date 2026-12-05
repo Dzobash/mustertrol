@@ -1,0 +1,229 @@
+# CI-only pull request scope guard (GitHub issue #15, ADR 0056 dated note).
+# Runs tools/scope_guard.py taken from the base branch for early feedback;
+# when a post-policy base commit lacks tools/scope_guard.py, runs a base-derived
+# fallback using the mirrored path lists parsed from the base commit's
+# tools/merge_pr.py (never the candidate). A pre-policy bootstrap base lacking
+# both tools/scope_guard.py and the mirrored lists fails closed with a distinct
+# NOT RUN bootstrap message (never falsely reporting PASS). `make merge` from a
+# clean base checkout makes the binding merge decision. The local gate
+# (CORE-001) has no forge context, so this check never joins make check.
+name: scope-guard
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  # Read-only permissions cover both REST reads and GraphQL IssueComment
+  # provenance reads (issues: read for issue comments, pull-requests: read for
+  # pull request comments); no write permission is needed.
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: scope-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope-guard:
+    name: scope-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # actions/checkout v7.0.1, maintenance check in ADR 0053. The default
+      # merge-candidate checkout holds both event tips as its parents, and
+      # full history carries the base commit's tools/scope_guard.py (or
+      # tools/merge_pr.py for the base-derived fallback).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # All event values enter through env, never shell interpolation.
+      # GITHUB_TOKEN is NOT exposed to mktemp, git extraction, fallback or
+      # cleanup steps; it is scoped strictly to the Python guard step below.
+      - name: Extract base scope guard or fallback lists
+        id: extract
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for sha in "$PR_BASE_SHA" "$PR_HEAD_SHA"; do
+            case "$sha" in
+              *[!0-9a-f]*) echo "FAIL: pull request commit id is invalid"; exit 1 ;;
+            esac
+            if [ "${#sha}" -ne 40 ] && [ "${#sha}" -ne 64 ]; then
+              echo "FAIL: pull request commit id is invalid"
+              exit 1
+            fi
+          done
+          guard_dir="$(mktemp -d "${RUNNER_TEMP:?}/scope-guard.XXXXXX")"
+          printf 'guard_dir=%s\n' "$guard_dir" >> "$GITHUB_OUTPUT"
+          entry="$(GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null git --no-replace-objects ls-tree "${PR_BASE_SHA}" -- tools/scope_guard.py)"
+          if [ -n "$entry" ]; then
+            case "$entry" in
+              "100644 blob "*|"100755 blob "*) ;;
+              *) echo "FAIL: base commit tools/scope_guard.py is not a regular file"; exit 1 ;;
+            esac
+            GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null git --no-replace-objects show "${PR_BASE_SHA}:tools/scope_guard.py" > "${guard_dir}/scope_guard.py"
+            printf 'mode=guard\n' >> "$GITHUB_OUTPUT"
+            printf 'guard_script=%s\n' "${guard_dir}/scope_guard.py" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          merge_entry="$(GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null git --no-replace-objects ls-tree "${PR_BASE_SHA}" -- tools/merge_pr.py)"
+          if [ -n "$merge_entry" ]; then
+            case "$merge_entry" in
+              "100644 blob "*|"100755 blob "*) ;;
+              *) echo "FAIL: base commit tools/merge_pr.py is not a regular file"; exit 1 ;;
+            esac
+            GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null git --no-replace-objects show "${PR_BASE_SHA}:tools/merge_pr.py" > "${guard_dir}/base_merge_pr.py"
+            printf 'base_merge_pr=%s\n' "${guard_dir}/base_merge_pr.py" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'mode=fallback\n' >> "$GITHUB_OUTPUT"
+
+      - name: Run scope-guard from the base branch
+        if: steps.extract.outputs.mode == 'guard'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GUARD_SCRIPT: ${{ steps.extract.outputs.guard_script }}
+        run: |
+          exec python3 -I "$GUARD_SCRIPT"
+
+      - name: Run base-derived scope-guard fallback
+        if: steps.extract.outputs.mode == 'fallback'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_MERGE_PR: ${{ steps.extract.outputs.base_merge_pr }}
+        run: |
+          python3 -I - <<'PY'
+          import ast
+          import os
+          import subprocess
+          import sys
+          import unicodedata
+
+          def shown(text):
+              out = []
+              for char in str(text):
+                  cat = unicodedata.category(char)
+                  if cat in ("Cc", "Cf", "Zl", "Zp") or ord(char) < 32 or ord(char) == 127:
+                      out.append(f"\\u{ord(char):04x}")
+                  else:
+                      out.append(char)
+              return "".join(out)
+
+          def git(*args):
+              env = {
+                  k: v for k, v in os.environ.items()
+                  if k not in ("GH_TOKEN", "GITHUB_TOKEN")
+                  and not k.startswith("GIT_TRACE")
+                  and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
+                  and k not in {
+                      "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
+                      "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
+                      "GIT_DIR", "GIT_GRAFT_FILE", "GIT_NAMESPACE",
+                      "GIT_NO_REPLACE_OBJECTS", "GIT_OBJECT_DIRECTORY",
+                      "GIT_QUARANTINE_PATH", "GIT_REPLACE_REF_BASE",
+                      "GIT_SHALLOW_FILE", "GIT_WORK_TREE",
+                  }
+              }
+              env["GIT_TERMINAL_PROMPT"] = "0"
+              env["GIT_NO_REPLACE_OBJECTS"] = "1"
+              env["GIT_GRAFT_FILE"] = os.devnull
+              res = subprocess.run(
+                  ["git", "--no-replace-objects", *args],
+                  env=env, capture_output=True,
+              )
+              if res.returncode:
+                  raise ValueError("git " + args[0] + " failed")
+              return res.stdout
+
+          def base_declares_scope_guard_policy(base_sha):
+              raw = git("ls-tree", "-z", base_sha, "--", "AGENTS.md")
+              if not raw:
+                  return False
+              if not raw.endswith(b"\0"):
+                  raise ValueError("unexpected git ls-tree output for AGENTS.md")
+              entry = raw[:-1].decode("utf-8")
+              meta, sep, name = entry.partition("\t")
+              parts = meta.split()
+              if not sep or name != "AGENTS.md" or len(parts) != 3 or parts[1] != "blob" or parts[0] not in ("100644", "100755"):
+                  raise ValueError("base commit AGENTS.md is not a regular file")
+              text = git("show", base_sha + ":AGENTS.md").decode("utf-8")
+              return "## Scanner scope guard" in text
+
+          def load_base_lists(path, base_sha):
+              if not path:
+                  if not base_declares_scope_guard_policy(base_sha):
+                      return None
+                  raise ValueError("base commit lacks both tools/scope_guard.py and tools/merge_pr.py")
+              with open(path, "rb") as fh:
+                  tree = ast.parse(fh.read(), filename="<base:tools/merge_pr.py>")
+              found = {}
+              for node in tree.body:
+                  if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                      target = node.targets[0]
+                      if isinstance(target, ast.Name) and target.id in (
+                          "FROZEN_SCANNER_PATHS", "CONTROL_PLANE_PATHS"
+                      ):
+                          value = ast.literal_eval(node.value)
+                          if (not isinstance(value, (tuple, list)) or not value
+                                  or not all(isinstance(x, str) and x for x in value)):
+                              raise ValueError("base tools/merge_pr.py has invalid " + target.id)
+                          found[target.id] = set(value)
+              if not found:
+                  if not base_declares_scope_guard_policy(base_sha):
+                      return None
+                  raise ValueError("base tools/merge_pr.py does not define mirrored scope-guard lists")
+              if set(found) != {"FROZEN_SCANNER_PATHS", "CONTROL_PLANE_PATHS"}:
+                  raise ValueError("base tools/merge_pr.py does not define mirrored scope-guard lists")
+              return found["FROZEN_SCANNER_PATHS"] | found["CONTROL_PLANE_PATHS"]
+
+          try:
+              base_sha = os.environ["PR_BASE_SHA"]
+              head_sha = os.environ["PR_HEAD_SHA"]
+              parents = git("log", "--format=%P", "-1", "HEAD", "--").decode("utf-8").split()
+              if parents != [base_sha, head_sha]:
+                  raise ValueError("HEAD is not the merge candidate of PR_BASE_SHA and PR_HEAD_SHA")
+              guarded_set = load_base_lists(os.environ.get("BASE_MERGE_PR", ""), base_sha)
+              if guarded_set is None:
+                  print(
+                      "NOT RUN: base predates the scope guard: bootstrap rules apply"
+                      " (origin/main make merge and ADR 0059 govern until issue #15 lands"
+                      " and scope-guard becomes required)"
+                  )
+                  sys.exit(1)
+              raw = git("diff", "--no-renames", "--name-only", "-z", base_sha, "HEAD", "--")
+              changed = []
+              if raw:
+                  if not raw.endswith(b"\0"):
+                      raise ValueError("unexpected git diff output")
+                  changed = sorted(set(raw[:-1].decode("utf-8").split("\0")))
+              touched = sorted(p for p in changed if p in guarded_set)
+              if touched:
+                  raise ValueError(
+                      "base commit has no tools/scope_guard.py; refusing pull request that"
+                      " changes guarded paths: " + ", ".join(shown(p) for p in touched)
+                  )
+          except (KeyError, OSError, SyntaxError, UnicodeError, ValueError) as exc:
+              print("FAIL: " + str(exc))
+              sys.exit(1)
+          print("PASS: scope guard (no guarded paths changed; base commit has no tools/scope_guard.py)")
+          PY
+
+      - name: Clean up extracted base files
+        if: always() && steps.extract.outputs.guard_dir != ''
+        env:
+          GUARD_DIR: ${{ steps.extract.outputs.guard_dir }}
+        run: |
+          case "$GUARD_DIR" in
+            *".."*) echo "FAIL: unexpected guard_dir path"; exit 1 ;;
+            "${RUNNER_TEMP:?}/scope-guard."*) rm -rf -- "$GUARD_DIR" ;;
+            *) echo "FAIL: unexpected guard_dir path"; exit 1 ;;
+          esac

@@ -40,6 +40,10 @@ owner's explicit authorization.
 
 ### Added
 
+- Add a scanner scope guard and review-finding triage rule. The CI check
+  flags unapproved guarded-path changes, and `make merge` rechecks owner
+  approval before merging (ADR 0056, issue #15).
+
 - GitHub Actions runs `make check` with an empty personal-pattern file. CodeQL
   covers Python and Actions, Dependabot checks for action updates, and GitHub
   private vulnerability reporting is enabled (ADR 0053).

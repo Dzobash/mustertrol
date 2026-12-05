@@ -8,8 +8,9 @@ export AGENT RECIPE
 override FILE := $(value FILE)
 export FILE
 
-# ADR 0059: the merge binds a reviewed head to a tested tree, so both are
-# frozen like FILE and passed as data, never as Make expressions.
+# ADR 0059 and issue #15: run from a clean checkout whose HEAD equals the
+# freshly fetched target tip; the merge binds a reviewed head to a tested tree
+# and enforces the base scope guard, with both inputs frozen as plain data.
 override PR := $(value PR)
 override REVIEWED := $(value REVIEWED)
 export PR REVIEWED

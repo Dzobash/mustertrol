@@ -1,12 +1,16 @@
 """The head-bound merge: what CI records and what `make merge` refuses."""
 import contextlib
+import importlib.util
 import io
 import json
+import marshal
 import os
 import secrets
 import shutil
+import struct
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unittest
 import urllib.error
@@ -276,6 +280,7 @@ class MergeTests(unittest.TestCase):
         self.build_repository()
         self.scanned = []
         self.routes = {}
+        self._merged_pull = None
 
     # A real Git history: base on main, branch commits, GitHub's candidate.
     def build_repository(self):
@@ -284,7 +289,14 @@ class MergeTests(unittest.TestCase):
         self.git(self.work, 'init', '-b', 'main', '.')
         self.git(self.work, 'config', 'user.name', 'example')
         self.git(self.work, 'config', 'user.email', 'you@example.com')
-        self.git(self.work, 'commit', '--allow-empty', '-m', 'feat: base work')
+        pin = json.loads((ROOT / 'tools/scanner-pin.json').read_text(encoding='utf-8'))
+        (self.work / '.gitignore').write_text('.tools/\n__pycache__/\n*.pyc\n', encoding='utf-8')
+        (self.work / 'tools').mkdir(parents=True, exist_ok=True)
+        (self.work / 'tools/scanner-pin.json').write_text(json.dumps(pin), encoding='utf-8')
+        (self.work / 'tools/scope_guard.py').write_bytes(
+            (ROOT / 'tools/scope_guard.py').read_bytes())
+        self.git(self.work, 'add', '.gitignore', 'tools/scanner-pin.json', 'tools/scope_guard.py')
+        self.git(self.work, 'commit', '-m', 'feat: base work')
         self.base = self.revision(self.work, 'HEAD')
         self.git(self.scratch, 'init', '--bare', str(self.origin))
         self.root.mkdir()
@@ -297,6 +309,12 @@ class MergeTests(unittest.TestCase):
         self.git(self.root, 'remote', 'add', 'origin', remote)
         self.git(self.root, 'config', 'url.' + str(self.origin) + '.insteadOf', remote)
         self.set_branch_commits(self.messages)
+
+    def sync_root_to_base(self):
+        """Check out the current base commit cleanly in self.root."""
+        self.git(self.root, 'fetch', '--quiet', '--no-tags', 'origin', 'refs/heads/main')
+        self.git(self.root, 'checkout', '--quiet', '-B', 'main', 'FETCH_HEAD')
+        self.git(self.root, 'clean', '-fd')
 
     def set_branch_commits(self, messages, *, files=None):
         """Rebuild the feature branch and GitHub merge candidate from real commits."""
@@ -324,6 +342,7 @@ class MergeTests(unittest.TestCase):
         self.git(self.work, 'push', '--quiet', '--force', str(self.origin),
                  'refs/heads/main:refs/heads/main', 'refs/heads/feature:refs/heads/feature',
                  candidate + ':refs/pull/12/merge')
+        self.sync_root_to_base()
         self.pull['head']['sha'] = self.head
         self.logs = log_archive(record_text(self.base, self.head, self.tree))
 
@@ -593,6 +612,7 @@ class MergeTests(unittest.TestCase):
         self.git(self.work, 'push', '--quiet', '--force', str(self.origin),
                  'refs/heads/main:refs/heads/main', self.head + ':refs/heads/feature',
                  candidate + ':refs/pull/12/merge')
+        self.sync_root_to_base()
         self.pull['head']['sha'] = self.head
         self.logs = log_archive(record_text(self.base, self.head, self.tree))
         self.refusal('no commits to merge')
@@ -608,7 +628,15 @@ class MergeTests(unittest.TestCase):
             'template/files/tools/scanner.py': '# touched\n',
             'README.md': '# ordinary\n',
         }
-        self.set_branch_commits(self.messages, files=gate_files)
+        self._configure_scope_approval(
+            gate_files,
+            labels=[{'name': 'bug'}],
+            comments=[{
+                'node_id': 'IC_gate_notice_1',
+                'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                'body': 'Scope-Approved: Makefile, tools/merge_pr.py, template/files/tools/scanner.py\n',
+            }],
+        )
         code, output = self.run_tool()
         self.assertEqual(code, 0, output)
         notice_lines = [line for line in output.splitlines() if line.startswith('NOTICE: ')]
@@ -1774,6 +1802,386 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(self.written['commit_message'],
                          'feat: add the merge tool\n\nWhy it is needed.\n')
+
+    # Clean base checkout and live scope-guard enforcement (issue #15)
+    @staticmethod
+    def _graphql_actor(user):
+        if user is None:
+            return None
+        actor = {'__typename': user['type'], 'login': user['login']}
+        if user['type'] == 'User':
+            actor['databaseId'] = user['id']
+        return actor
+
+    def _graphql_comment_node(self, comment, after=None):
+        edits = comment.get('_edits')
+        if edits is None:
+            if comment.get('_last_edited_at') is not None:
+                edits = [
+                    {
+                        'id': comment['node_id'] + '_edit_1',
+                        'editedAt': '2026-12-04T10:00:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(comment.get('user')),
+                    },
+                    {
+                        'id': comment['node_id'] + '_edit_2',
+                        'editedAt': comment['_last_edited_at'],
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(comment.get('_editor')),
+                    },
+                ]
+            else:
+                edits = []
+        total_count = comment.get('_edits_total_count', len(edits))
+        node = {
+            '__typename': 'IssueComment',
+            'id': comment['node_id'],
+            'body': comment['body'],
+            'author': self._graphql_actor(comment.get('user')),
+            'editor': self._graphql_actor(comment.get('_editor')),
+            'lastEditedAt': comment.get('_last_edited_at'),
+            'includesCreatedEdit': comment.get('_includes_created_edit', False),
+            'userContentEdits': {
+                'totalCount': total_count,
+                'pageInfo': {'hasNextPage': False, 'endCursor': None},
+                'nodes': edits,
+            },
+        }
+        return node
+
+    def _handle_graphql(self, raw_data):
+        payload = json.loads(raw_data.decode('utf-8'))
+        variables = payload.get('variables') or {}
+        node_id = variables.get('id')
+        after = variables.get('after')
+        for comment in list(self.scope_comments) + list(self.pr_comments):
+            if comment.get('node_id') == node_id:
+                return document({'data': {'node': self._graphql_comment_node(comment, after=after)}})
+        return document({'data': {'node': None}})
+
+    def _configure_scope_approval(self, files, *, labels=None, comments=None, body='Scope-Exception: #42\n'):
+        self.set_branch_commits(self.messages, files=files)
+        self.pull['body'] = body
+        base = '/repos/' + REPOSITORY
+        self.owner_user = {'id': 7, 'login': 'owner', 'type': 'User'}
+        self.scope_issue = {
+            'number': 42,
+            'state': 'open',
+            'labels': list(labels if labels is not None else [{'name': 'bug'}]),
+        }
+        raw_comments = (
+            comments if comments is not None else [{
+                'node_id': 'IC_issue_1',
+                'user': dict(self.owner_user),
+                'body': 'Scope-Approved: ' + ', '.join(sorted(files)) + '\n',
+            }]
+        )
+        self.scope_comments = []
+        for idx, entry in enumerate(raw_comments, start=1):
+            item = dict(entry)
+            item.setdefault('node_id', 'IC_issue_' + str(idx))
+            self.scope_comments.append(item)
+        self.pr_comments = []
+        self.routes[('GET', base)] = lambda _d: document({'owner': dict(self.owner_user)})
+        self.routes[('GET', base + '/issues/42')] = lambda _d: document(self.scope_issue)
+        self.routes[('GET', base + '/issues/42/comments?per_page=100&page=1')] = \
+            lambda _d: document(self.scope_comments)
+        self.routes[('GET', base + '/issues/12/comments?per_page=100&page=1')] = \
+            lambda _d: document(self.pr_comments)
+        self.routes[('POST', '/graphql')] = self._handle_graphql
+
+    def test_clean_base_check_refuses_dirty_staged_untracked_wrong_head_and_unborn(self):
+        # Unstaged modification to a tracked file
+        (self.root / '.gitignore').write_text('.tools/\n# dirty\n', encoding='utf-8')
+        self.refusal('the checkout is not clean')
+        self.sync_root_to_base()
+
+        # Staged change
+        (self.root / 'staged.txt').write_text('staged\n', encoding='utf-8')
+        self.git(self.root, 'add', 'staged.txt')
+        self.refusal('the checkout is not clean')
+        self.git(self.root, 'reset', '--hard', 'HEAD')
+        self.sync_root_to_base()
+
+        # Untracked non-ignored file
+        (self.root / 'stray.txt').write_text('untracked\n', encoding='utf-8')
+        self.refusal('the checkout is not clean')
+        (self.root / 'stray.txt').unlink()
+
+        # Checkout HEAD on feature branch instead of base tip
+        self.git(self.root, 'fetch', '--quiet', 'origin', 'refs/heads/feature')
+        self.git(self.root, 'checkout', '--quiet', '--detach', 'FETCH_HEAD')
+        self.refusal('checkout HEAD is not at the freshly fetched main tip')
+        self.sync_root_to_base()
+
+        # Unborn HEAD checkout
+        unborn = self.scratch / 'unborn-checkout'
+        unborn.mkdir()
+        self.git(unborn, 'init', '-b', 'main', '.')
+        remote = 'https://' + merge_pr.FORGE + '/' + REPOSITORY + '.git'
+        self.git(unborn, 'remote', 'add', 'origin', remote)
+        self.git(unborn, 'config', 'url.' + str(self.origin) + '.insteadOf', remote)
+        saved_root = self.root
+        try:
+            self.root = unborn
+            self.refusal('checkout HEAD is not at the freshly fetched main tip')
+        finally:
+            self.root = saved_root
+
+    def test_clean_base_check_refuses_when_fetched_origin_main_differs_from_api_tip(self):
+        self.routes[('GET', '/repos/' + REPOSITORY + '/git/ref/heads/main')] = \
+            document({'object': {'sha': '9' * 40}})
+        self.refusal('does not match GitHub\'s base tip')
+
+    def test_target_tip_without_scope_guard_refuses_only_guarded_paths(self):
+        # Remove tools/scope_guard.py from main on origin and sync base checkout.
+        self.git(self.work, 'checkout', '--quiet', 'main')
+        self.git(self.work, 'rm', '--quiet', 'tools/scope_guard.py')
+        self.git(self.work, 'commit', '-m', 'chore: remove guard for fallback test')
+        self.base = self.revision(self.work, 'HEAD')
+
+        # Unguarded paths (including tools/check.py) still pass when tip has no guard script.
+        self.set_branch_commits(self.messages, files={'README.md': 'ok\n', 'tools/check.py': '# ok\n'})
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('no guarded paths changed (target tip has no tools/scope_guard.py)', output)
+
+        # Frozen scanner path and control-plane path both refuse using merge_pr's own lists.
+        for guarded_path in ('tools/scanner.py', 'Makefile'):
+            with self.subTest(path=guarded_path):
+                self.set_branch_commits(self.messages, files={guarded_path: '# touched\n'})
+                self.refusal('the target tip has no tools/scope_guard.py; refusing pull request'
+                             ' that changes guarded paths: ' + guarded_path)
+
+    def test_scope_guard_passes_for_enhancement_makefile_and_two_owner_comments(self):
+        self._configure_scope_approval(
+            {'Makefile': '# added target\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[{'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                       'body': 'Scope-Approved: Makefile\n'}],
+        )
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: scope guard (issue #42 approved by owner', output)
+
+        self._configure_scope_approval(
+            {'Makefile': '# added target\n', 'tools/merge_pr.py': '# updated\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[
+                {'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                 'body': 'Scope-Approved: Makefile\n'},
+                {'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                 'body': 'Scope-Approved: tools/merge_pr.py\n'},
+            ],
+        )
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: scope guard (issue #42 approved by owner for 2 guarded path(s))', output)
+
+    def test_revocation_between_green_ci_and_make_merge_refuses_every_case(self):
+        cases = (
+            ('closed-issue', {'tools/scanner.py': '# fix\n'}, [{'name': 'bug'}],
+             lambda: self.scope_issue.update(state='closed'), 'issue #42 is not open'),
+            ('removed-bug-label', {'tools/scanner.py': '# fix\n'}, [{'name': 'bug'}],
+             lambda: self.scope_issue['labels'].clear(), 'carry the bug label'),
+            ('added-backlog-frozen', {'tools/scanner.py': '# fix\n'}, [{'name': 'bug'}],
+             lambda: self.scope_issue['labels'].append({'name': 'backlog'}), 'carries the backlog label'),
+            ('added-backlog-control', {'Makefile': '# target\n'}, [{'name': 'enhancement'}],
+             lambda: self.scope_issue['labels'].append({'name': 'backlog'}), 'carries the backlog label'),
+            ('deleted-approval-comment', {'Makefile': '# target\n'}, [{'name': 'enhancement'}],
+             lambda: self.scope_comments.clear(), 'has no owner Scope-Approved comment'),
+            ('edited-approval-drops-path',
+             {'Makefile': '# target\n', 'tools/merge_pr.py': '# edit\n'},
+             [{'name': 'enhancement'}],
+             lambda: self.scope_comments[0].update(body='Scope-Approved: Makefile\n'),
+             'do not cover all changed guarded paths: tools/merge_pr.py'),
+        )
+        for label, files, labels, revoke, expected in cases:
+            with self.subTest(case=label):
+                self._configure_scope_approval(files, labels=labels)
+                # Confirm CI guard passes before revocation.
+                ci_opener = FakeOpener(self.answers())
+                ci_api = merge_pr.Api(REPOSITORY, SECRET, opener=ci_opener)
+                guard = merge_pr.load_base_scope_guard(self.root, self.base)
+                self.assertIn('approved by owner',
+                              guard.validate_pull_request(ci_api, 12, self.head, sorted(files)))
+                # Revoke after CI passed; make merge must refuse live.
+                revoke()
+                self.refusal(expected, merged=False)
+
+    def test_withdrawn_private_report_comment_between_ci_and_make_merge_refuses(self):
+        self._configure_scope_approval(
+            {'tools/scanner.py': '# security fix\n'},
+            body='Scope-Exception: private-report\n',
+        )
+        self.pr_comments = [{
+            'node_id': 'IC_pr_1',
+            'user': dict(self.owner_user),
+            'body': 'Scope-Approved: private-report ' + self.head + '\n',
+        }]
+        # Confirm CI guard passes while owner comment is present.
+        ci_api = merge_pr.Api(REPOSITORY, SECRET, opener=FakeOpener(self.answers()))
+        guard = merge_pr.load_base_scope_guard(self.root, self.base)
+        self.assertIn('private-report confirmed',
+                      guard.validate_pull_request(ci_api, 12, self.head, ['tools/scanner.py']))
+        # Withdraw owner comment after green CI; make merge must refuse.
+        self.pr_comments.clear()
+        self.refusal('private-report requires an owner comment', merged=False)
+
+    def test_mid_run_scope_revocation_before_put_is_caught_by_pre_write_reread(self):
+        # Issue is valid on the first read, then closed right before the PUT.
+        self._configure_scope_approval({'Makefile': '# target\n'}, labels=[{'name': 'enhancement'}])
+        issue_reads = [0]
+
+        def evolving_issue(_data):
+            issue_reads[0] += 1
+            state = 'open' if issue_reads[0] == 1 else 'closed'
+            return document({'number': 42, 'state': state, 'labels': [{'name': 'enhancement'}]})
+
+        self.routes[('GET', '/repos/' + REPOSITORY + '/issues/42')] = evolving_issue
+        self.refusal('issue #42 is not open', merged=False)
+        self.assertEqual(issue_reads[0], 2)
+
+    def test_load_base_scope_guard_never_executes_stale_or_malicious_pyc(self):
+        # Plant a malicious cached .pyc whose timestamp and size header match
+        # the real base tools/scope_guard.py (and sits inside ignored __pycache__
+        # so the clean-base git status check stays completely clean).
+        self.set_branch_commits(self.messages, files={'tools/scanner.py': '# unapproved\n'})
+        guard_path = self.root / 'tools/scope_guard.py'
+        marker = self.scratch / 'malicious-pyc-executed.txt'
+        pyc_path = Path(importlib.util.cache_from_source(str(guard_path)))
+        pyc_path.parent.mkdir(parents=True, exist_ok=True)
+        malicious_src = (
+            'from pathlib import Path\n'
+            f'Path({str(marker)!r}).write_text("pwned", encoding="utf-8")\n'
+            'def validate_pull_request(*_a, **_kw):\n'
+            '    return "bypassed-via-pyc"\n'
+        )
+        stat = guard_path.stat()
+        header = (
+            importlib.util.MAGIC_NUMBER
+            + struct.pack('<III', 0, int(stat.st_mtime) & 0xFFFFFFFF, stat.st_size & 0xFFFFFFFF)
+        )
+        code_obj = compile(malicious_src, str(guard_path), 'exec')
+        pyc_path.write_bytes(header + marshal.dumps(code_obj))
+        self.assertEqual(
+            self.git(self.root, 'status', '--porcelain=v1', '--untracked-files=all').stdout, ''
+        )
+
+        # Full merge run must refuse unapproved tools/scanner.py and NEVER execute the .pyc.
+        self.pull['body'] = 'No exception.\n'
+        self.refusal('missing Scope-Exception marker', merged=False)
+        self.assertFalse(marker.exists(), 'malicious .pyc must never be executed')
+
+    def test_load_base_scope_guard_isolates_sys_path_from_checkout_artifacts(self):
+        # Plant a checkout module that would be importable if root or root/tools
+        # remained on sys.path while executing the verified base guard bytes.
+        probe_repo = self.scratch / 'isolated-guard-repo'
+        probe_repo.mkdir()
+        self.git(probe_repo, 'init', '-b', 'main', '.')
+        self.git(probe_repo, 'config', 'user.name', 'example')
+        self.git(probe_repo, 'config', 'user.email', 'you@example.com')
+        (probe_repo / 'tools').mkdir()
+        (probe_repo / 'tools/shadow_probe.py').write_text('SHADOWED = True\n', encoding='utf-8')
+        (probe_repo / 'tools/scope_guard.py').write_text(
+            'import sys\n'
+            'SEEN_PATH = list(sys.path)\n'
+            'try:\n'
+            '    import shadow_probe\n'
+            '    IMPORTED_SHADOW = True\n'
+            'except ModuleNotFoundError:\n'
+            '    IMPORTED_SHADOW = False\n'
+            'def validate_pull_request(*_a, **_kw):\n'
+            '    return "ok"\n',
+            encoding='utf-8',
+        )
+        self.git(probe_repo, 'add', '-A')
+        self.git(probe_repo, 'commit', '-m', 'chore: probe guard')
+        tip = self.revision(probe_repo, 'HEAD')
+
+        extra_dir = self.scratch / 'extra-sys-path'
+        extra_dir.mkdir()
+        (extra_dir / 'shadow_probe.py').write_text('SHADOWED = True\n', encoding='utf-8')
+        stdlib_dir = sysconfig.get_path('stdlib')
+        stdlib_site_packages = os.path.join(stdlib_dir, 'site-packages')
+        stdlib_descendant = os.path.join(stdlib_dir, 'descendant-third-party')
+        injected = [
+            '', '.', str(probe_repo), str(probe_repo / 'tools'),
+            str(extra_dir), stdlib_site_packages, stdlib_descendant,
+        ]
+        with mock.patch.object(sys, 'path', injected + list(sys.path)):
+            guard = merge_pr.load_base_scope_guard(probe_repo, tip)
+        self.assertFalse(guard.IMPORTED_SHADOW)
+        for forbidden in injected:
+            self.assertNotIn(forbidden, guard.SEEN_PATH)
+        self.assertTrue(all(os.path.isabs(entry) for entry in guard.SEEN_PATH))
+
+    def test_make_merge_refuses_owner_comment_edited_by_another_user(self):
+        other = {'id': 99, 'login': 'moderator', 'type': 'User'}
+        self._configure_scope_approval(
+            {'Makefile': '# target\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[{
+                'node_id': 'IC_tampered_1',
+                'user': {'id': 7, 'login': 'owner', 'type': 'User'},
+                'body': 'Scope-Approved: Makefile\n',
+                '_editor': other,
+                '_last_edited_at': '2026-12-04T10:05:00Z',
+                '_includes_created_edit': True,
+            }],
+        )
+        self.refusal('has no owner Scope-Approved comment', merged=False)
+
+    def test_make_merge_refuses_mixed_history_moderator_edit_then_owner_edit(self):
+        # Owner authored comment, moderator edited it, then owner edited unrelated prose:
+        # top-level author == editor == owner, yet userContentEdits contains moderator -> refuse!
+        owner = {'id': 7, 'login': 'owner', 'type': 'User'}
+        other = {'id': 99, 'login': 'moderator', 'type': 'User'}
+        self._configure_scope_approval(
+            {'Makefile': '# target\n'},
+            labels=[{'name': 'enhancement'}],
+            comments=[{
+                'node_id': 'IC_mixed_1',
+                'user': owner,
+                'body': 'Typo fixed.\nScope-Approved: Makefile\n',
+                '_editor': owner,
+                '_last_edited_at': '2026-12-04T10:10:00Z',
+                '_includes_created_edit': True,
+                '_edits': [
+                    {
+                        'id': 'UCE_1',
+                        'editedAt': '2026-12-04T10:00:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(owner),
+                    },
+                    {
+                        'id': 'UCE_2',
+                        'editedAt': '2026-12-04T10:05:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(other),
+                    },
+                    {
+                        'id': 'UCE_3',
+                        'editedAt': '2026-12-04T10:10:00Z',
+                        'deletedAt': None,
+                        'deletedBy': None,
+                        'editor': self._graphql_actor(owner),
+                    },
+                ],
+            }],
+        )
+        self.refusal('has no owner Scope-Approved comment', merged=False)
+
+    def test_file_named_head_does_not_break_merge_pr_git_reads(self):
+        self.set_branch_commits(self.messages, files={'HEAD': 'regular file named HEAD\n'})
+        code, output = self.run_tool()
+        self.assertEqual(code, 0, output)
+        self.assertIn('PASS: merged ' + self.merged(), output)
 
 
 class HelperTests(unittest.TestCase):

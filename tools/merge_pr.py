@@ -33,7 +33,9 @@ import os
 import re
 import subprocess
 import sys
+import sysconfig
 import tempfile
+import types
 import urllib.error
 import urllib.request
 import zipfile
@@ -58,7 +60,54 @@ ALLOWED_LOG_COMPRESSIONS = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
 LINK_NEXT = re.compile(r';\s*rel\s*=\s*(?:"next"|next(?:\s|;|$))', re.IGNORECASE)
 GATE_PREFIXES = (".github/", "template/files/tools/")
 GATE_FILES = frozenset({"Makefile", "tools/check.py", "tools/dev_check.py",
-                        "tools/merge_pr.py"})
+                        "tools/merge_pr.py", "tools/scope_guard.py"})
+SCOPE_GUARD_REL = "tools/scope_guard.py"
+# Fallback copy of the guarded path lists (canonical home: tools/scope_guard.py;
+# mirrored in AGENTS.md and checked by tests/test_scope_guard.py). Used only
+# when the target tip has no tools/scope_guard.py.
+FROZEN_SCANNER_PATHS = (
+    "examples/integer-total/tools/history_messages.py",
+    "examples/integer-total/tools/history_scan.py",
+    "examples/integer-total/tools/metadata_documents.py",
+    "examples/integer-total/tools/metadata_images.py",
+    "examples/integer-total/tools/privacy-patterns.txt",
+    "examples/integer-total/tools/privacy.py",
+    "examples/integer-total/tools/privacy_init.py",
+    "examples/integer-total/tools/privacy_rules.py",
+    "examples/integer-total/tools/scanner-pin.json",
+    "examples/integer-total/tools/scanner.py",
+    "examples/integer-total/tools/strip_metadata.py",
+    "template/files/tools/history_messages.py",
+    "template/files/tools/history_scan.py",
+    "template/files/tools/metadata_documents.py",
+    "template/files/tools/metadata_images.py",
+    "template/files/tools/privacy-patterns.txt",
+    "template/files/tools/privacy.py",
+    "template/files/tools/privacy_init.py",
+    "template/files/tools/privacy_rules.py",
+    "template/files/tools/scanner-pin.json",
+    "template/files/tools/scanner.py",
+    "template/files/tools/strip_metadata.py",
+    "tools/history_messages.py",
+    "tools/history_scan.py",
+    "tools/metadata_documents.py",
+    "tools/metadata_images.py",
+    "tools/privacy-patterns.txt",
+    "tools/privacy.py",
+    "tools/privacy_init.py",
+    "tools/privacy_rules.py",
+    "tools/scanner-pin.json",
+    "tools/scanner.py",
+    "tools/strip_metadata.py",
+)
+CONTROL_PLANE_PATHS = (
+    ".github/workflows/scope-guard.yml",
+    "Makefile",
+    "tools/merge_pr.py",
+    "tools/scope_guard.py",
+)
+FROZEN_SCANNER_SET = frozenset(FROZEN_SCANNER_PATHS)
+CONTROL_PLANE_SET = frozenset(CONTROL_PLANE_PATHS)
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 PR_NUMBER = re.compile(r"[1-9][0-9]*")
 # The web host of the forge this tool talks to, derived from the endpoint so
@@ -435,7 +484,7 @@ def checked_pull(api, number, reviewed):
 def branch_commits(root, base, head):
     """Every reviewed branch commit message, oldest first, from local Git."""
     raw = git(root, "-c", "i18n.logOutputEncoding=utf-8",
-              "log", "--reverse", "-z", "--format=%B", base + ".." + head)
+              "log", "--reverse", "-z", "--format=%B", base + ".." + head, "--")
     if not raw:
         raise Refused("the pull request has no commits to merge")
     if not raw.endswith(b"\0"):
@@ -460,15 +509,184 @@ def is_gate_file(path):
     return path in GATE_FILES or path.startswith(GATE_PREFIXES)
 
 
-def changed_gate_files(root, base, candidate):
-    """Sorted workflow/gate paths changed between base and GitHub's merge candidate."""
-    raw = git(root, "diff", "--no-renames", "--name-only", "-z", base, candidate)
+def changed_files(root, base, candidate):
+    """Sorted repository-relative paths changed between base and candidate."""
+    raw = git(root, "diff", "--no-renames", "--name-only", "-z", base, candidate, "--")
     if not raw:
         return []
     if not raw.endswith(b"\0"):
         raise Refused("unexpected git diff output; nothing was merged")
-    paths = [path for path in text(raw[:-1]).split("\0") if is_gate_file(path)]
-    return sorted(set(paths))
+    return sorted(set(text(raw[:-1]).split("\0")))
+
+
+def changed_gate_files(root, base, candidate):
+    """Sorted workflow/gate paths changed between base and GitHub's merge candidate."""
+    return [path for path in changed_files(root, base, candidate) if is_gate_file(path)]
+
+
+def verify_clean_base(root, base, tip):
+    """Refuse unless checkout is clean and HEAD equals the freshly fetched base tip."""
+    status = git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if status:
+        raise Refused("the checkout is not clean; run make merge from a clean checkout of "
+                      + base)
+    git(root, "fetch", "--quiet", "--no-tags", "origin", "refs/heads/" + base)
+    fetched = text(git(root, "rev-parse", "--verify", "FETCH_HEAD^{commit}")).strip()
+    if fetched != tip:
+        raise Refused("the freshly fetched " + base + " tip does not match GitHub's base tip")
+    try:
+        local_head = text(git(root, "rev-parse", "--verify", "HEAD^{commit}")).strip()
+    except Refused:
+        raise Refused("checkout HEAD is not at the freshly fetched " + base
+                      + " tip; switch to a clean up-to-date checkout of " + base) from None
+    if local_head != fetched:
+        raise Refused("checkout HEAD is not at the freshly fetched " + base
+                      + " tip; switch to a clean up-to-date checkout of " + base)
+
+
+def _isolated_stdlib_paths(root_path):
+    """Exact trusted stdlib sys.path entries (no descendants, site-packages, checkout or cwd)."""
+    forbidden = set()
+    for base in (root_path, ROOT):
+        try:
+            forbidden.add(Path(base).resolve())
+        except OSError:
+            pass
+    try:
+        forbidden.add(Path.cwd().resolve())
+    except OSError:
+        pass
+
+    def _is_forbidden(candidate):
+        try:
+            resolved = Path(candidate).resolve()
+        except OSError:
+            return True
+        return any(resolved == bad or bad in resolved.parents for bad in forbidden)
+
+    exact_dirs = []
+    stdlib_parents = set()
+    for key in ("stdlib", "platstdlib"):
+        raw = sysconfig.get_path(key)
+        if raw:
+            base_dir = Path(raw)
+            exact_dirs.append(base_dir)
+            exact_dirs.append(base_dir / "lib-dynload")
+            try:
+                stdlib_parents.add(base_dir.resolve().parent)
+            except OSError:
+                pass
+
+    resolved_exact = set()
+    for item in exact_dirs:
+        try:
+            resolved_exact.add(item.resolve())
+        except OSError:
+            pass
+
+    stdlib_zip_name = (
+        "python" + str(sys.version_info.major) + str(sys.version_info.minor) + ".zip"
+    )
+    isolated = []
+    seen = set()
+
+    def _add(entry):
+        if not isinstance(entry, str) or not entry or not os.path.isabs(entry):
+            return
+        if _is_forbidden(entry):
+            return
+        if entry not in seen:
+            seen.add(entry)
+            isolated.append(entry)
+
+    for entry in sys.path:
+        if not isinstance(entry, str) or not entry or not os.path.isabs(entry):
+            continue
+        try:
+            resolved = Path(entry).resolve()
+        except OSError:
+            continue
+        if resolved in resolved_exact:
+            _add(entry)
+        elif resolved.name == stdlib_zip_name and resolved.parent in stdlib_parents and resolved.is_file():
+            _add(entry)
+
+    for item in exact_dirs:
+        if item.is_dir():
+            _add(str(item))
+
+    return isolated
+
+
+def load_base_scope_guard(root, tip):
+    """Compile and execute verified base tools/scope_guard.py bytes, or None if absent on tip."""
+    raw = git(root, "ls-tree", "-z", tip, "--", SCOPE_GUARD_REL)
+    if not raw:
+        return None
+    if not raw.endswith(b"\0"):
+        raise Refused("unexpected git ls-tree output for " + SCOPE_GUARD_REL
+                      + "; nothing was merged")
+    entries = text(raw[:-1]).split("\0")
+    if len(entries) != 1:
+        raise Refused("unexpected git ls-tree entries for " + SCOPE_GUARD_REL
+                      + "; nothing was merged")
+    meta, sep, path = entries[0].partition("\t")
+    parts = meta.split()
+    if not sep or path != SCOPE_GUARD_REL or len(parts) != 3 or parts[1] != "blob" or parts[0] not in ("100644", "100755"):
+        raise Refused("base commit entry for " + SCOPE_GUARD_REL
+                      + " is not a regular file; nothing was merged")
+    root_path = Path(root)
+    tools_dir = root_path / "tools"
+    guard_path = root_path / SCOPE_GUARD_REL
+    if tools_dir.is_symlink() or guard_path.is_symlink() or not guard_path.is_file():
+        raise Refused("checkout " + SCOPE_GUARD_REL + " is not a regular file; nothing was merged")
+    expected = git(root, "show", tip + ":" + SCOPE_GUARD_REL)
+    try:
+        actual = guard_path.read_bytes()
+    except OSError:
+        raise Refused("could not read " + SCOPE_GUARD_REL + "; nothing was merged") from None
+    if actual != expected:
+        raise Refused("checkout " + SCOPE_GUARD_REL
+                      + " differs from the base commit; nothing was merged")
+    module_name = "_mustertrol_base_scope_guard"
+    source_label = "<base:" + SCOPE_GUARD_REL + ">"
+    module = types.ModuleType(module_name)
+    module.__file__ = source_label
+    module.__package__ = ""
+    module.__spec__ = None
+    previous_bytecode = sys.dont_write_bytecode
+    previous_path = list(sys.path)
+    sys.dont_write_bytecode = True
+    sys.path[:] = _isolated_stdlib_paths(root_path)
+    try:
+        code = compile(expected, source_label, "exec", dont_inherit=True)
+        exec(code, module.__dict__)
+    except Exception:
+        raise Refused("base " + SCOPE_GUARD_REL + " failed to load; nothing was merged") from None
+    finally:
+        sys.path[:] = previous_path
+        sys.dont_write_bytecode = previous_bytecode
+    if not callable(getattr(module, "validate_pull_request", None)):
+        raise Refused("base " + SCOPE_GUARD_REL
+                      + " does not define validate_pull_request; nothing was merged")
+    return module
+
+
+def enforce_scope_guard(guard, api, number, head, paths):
+    """Enforce the base scope guard, or fallback refusal if tip has no guard script."""
+    if guard is None:
+        guarded = sorted({p for p in paths if p in FROZEN_SCANNER_SET or p in CONTROL_PLANE_SET})
+        if guarded:
+            raise Refused(
+                "the target tip has no " + SCOPE_GUARD_REL
+                + "; refusing pull request that changes guarded paths: "
+                + ", ".join(privacy.shown(p) for p in guarded)
+            )
+        return "no guarded paths changed (target tip has no " + SCOPE_GUARD_REL + ")"
+    summary = guard.validate_pull_request(api, number, head, paths)
+    if not isinstance(summary, str) or not summary:
+        raise Refused("base " + SCOPE_GUARD_REL + " returned an invalid result")
+    return summary
 
 
 def skip_tokens(message):
@@ -497,7 +715,7 @@ def candidate_commit(root, number, base, head):
     git(root, "fetch", "--quiet", "--no-tags", "origin",
         "refs/pull/" + str(number) + "/merge")
     candidate = text(git(root, "rev-parse", "--verify", "FETCH_HEAD^{commit}")).strip()
-    parents = text(git(root, "log", "--format=%P", "-1", candidate)).split()
+    parents = text(git(root, "log", "--format=%P", "-1", candidate, "--")).split()
     if parents != [base, head]:
         raise Refused("GitHub's merge candidate is not built from the current base and head")
     tree = text(git(root, "rev-parse", "--verify", candidate + "^{tree}")).strip()
@@ -1054,13 +1272,18 @@ def _merge(number, reviewed, *, api, root, out, scan):
     head, base, title = checked_pull(api, number, reviewed)
     tip = base_tip(api, base)
     out("PASS: the base branch is at " + tip)
+    verify_clean_base(root, base, tip)
+    out("PASS: checkout is clean and HEAD equals the freshly fetched " + base + " tip")
     candidate, tree = candidate_commit(root, number, tip, head)
     out("PASS: GitHub's merge candidate has the tree " + tree)
-    gate_paths = changed_gate_files(root, tip, candidate)
+    paths = changed_files(root, tip, candidate)
+    gate_paths = [path for path in paths if is_gate_file(path)]
     if gate_paths:
         out("NOTICE: this pull request changes workflow or gate files;"
             " confirm the reviewer checked them: "
             + ", ".join(privacy.shown(path) for path in gate_paths))
+    guard = load_base_scope_guard(root, tip)
+    out("PASS: scope guard (" + enforce_scope_guard(guard, api, number, head, paths) + ")")
     messages = branch_commits(root, tip, head)
     title_check(root, title, tip, head)
     out("PASS: the live title is a Conventional subject of a branch commit")
@@ -1074,7 +1297,8 @@ def _merge(number, reviewed, *, api, root, out, scan):
     scan(root, composed)
     out("PASS: the message holds no skip token and the scan found nothing")
     # GitHub's merge endpoint binds only `sha`, so re-read mutable PR state,
-    # base tip, title and branch protection immediately before the PUT.
+    # base tip, title, branch protection and scope-guard approval live
+    # immediately before the PUT.
     _live_head, live_base, live_title = checked_pull(api, number, reviewed)
     if live_base != base:
         raise Refused("the pull request base branch changed before the merge")
@@ -1084,6 +1308,7 @@ def _merge(number, reviewed, *, api, root, out, scan):
     if base_tip(api, base) != tip:
         raise Refused("the base branch moved before the merge; push and wait")
     strict_protection(api, base)
+    enforce_scope_guard(guard, api, number, head, paths)
     merged = merge_pull_request(api, number, head, subject, body)
     verify(api, root, number, base, tip, merged, subject, tree, credited)
     out("PASS: merged " + merged + "; parent, subject, tree and trailers match")

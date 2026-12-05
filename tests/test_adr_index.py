@@ -273,6 +273,20 @@ class ReviewRegressionTests(unittest.TestCase):
         # The owner withdrew ADR 0025 on 2026-12-02; that change appended one
         # dated line to its status note without altering any existing text.
         adr_0025_note = '\nThe owner withdrew this proposal on 2026-12-02.\n'
+        # Issue #15 appended one dated note to ADR 0043 clarifying that since
+        # #14 new scanner findings go to GitHub issues (security via SECURITY.md)
+        # without altering any existing text.
+        adr_0043_note = (
+            '\n## Consequences note (2026-12-04, GitHub issues #14 and #15)\n'
+            '\n'
+            'The line above stating that new scanner findings "go to known issues" reflects\n'
+            'the pre-roadmap workflow. Since GitHub issue #14, new non-security scanner\n'
+            'findings are tracked as public GitHub issues (with `backlog` issues listed in\n'
+            '[known issues](../reference/known-issues.md) while open), and security findings\n'
+            'go through private reporting ([SECURITY.md](../../SECURITY.md)), never public\n'
+            'issues. GitHub issue #15 enforces the scanner stop in `AGENTS.md`,\n'
+            '`tools/scope_guard.py`, `.github/workflows/scope-guard.yml` and `make merge`.\n'
+        )
         # ADR 0056 (issue #11) appended three dated supersession notes to ADR 0053,
         # and issue #24 appended one dated note on 2026-12-03 recording
         # HISTORY_REAL_SCANNER in CI and the samples-python-3-11 job, all without
@@ -322,6 +336,9 @@ class ReviewRegressionTests(unittest.TestCase):
         if name == 'docs/adr/0025-toolchain-maintenance-checkpoint.md':
             self.assertIn(adr_0025_note, current, name)
             current = current.replace(adr_0025_note, '', 1)
+        if name == 'docs/adr/0043-scan-copy-canary-and-scanner-stop.md':
+            self.assertIn(adr_0043_note, current, name)
+            current = current.replace(adr_0043_note, '', 1)
         if name == 'docs/adr/0053-github-ci-and-native-security.md':
             for note in adr_0053_notes:
                 self.assertIn(note, current, name)

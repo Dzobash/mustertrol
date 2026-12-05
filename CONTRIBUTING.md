@@ -76,7 +76,12 @@ the owner's approval, rename it with the same tree and parents in a single
 force-push, restore the block, and record a dated note.
 
 `make merge PR=<n> REVIEWED=<sha>` is how a pull request is merged
-([ADR 0059](docs/adr/0059-head-bound-merge-command.md)). It refuses unless the
+([ADR 0059](docs/adr/0059-head-bound-merge-command.md)) and is the **only**
+permitted merge route for a pull request that changes a guarded path
+([AGENTS.md](AGENTS.md#scanner-scope-guard)). Run it from a clean checkout
+whose `HEAD` equals the freshly fetched `main` tip so the base `Makefile`,
+`tools/merge_pr.py` and `tools/scope_guard.py` execute; it refuses otherwise.
+It refuses unless the
 pull request is open, undraft, not conflicting and targets `main`; its head is
 the commit you reviewed; the base branch still points at the commit the run
 tested; GitHub's own merge candidate is built from that base and head; a
@@ -89,19 +94,57 @@ token (`[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]`
 and `[skip checks]` in any bracketed spelling, or an unbracketed
 `skip-checks: true` / `skip-checks:true` trailer key), and scans clean at tiers
 1 and 2. When the pull request changes workflow or gate files, it prints a
-`NOTICE:` listing them so you confirm the reviewer checked them. Immediately
-before merging, it re-reads the pull request, base tip and protection, then
+`NOTICE:` listing them so you confirm the reviewer checked them. For any
+guarded-path change, it runs the base `tools/scope_guard.py` (or, if the target
+tip has no guard script, refuses guarded-path pull requests using its own copy
+of the path lists) and re-validates the exception live immediately before
+merging, so a closed issue, an added `backlog` label, a removed `bug` label on an
+issue that covers a frozen scanner path, approvals that no longer cover every
+changed guarded path after an edit or deletion, or the loss of every valid
+owner `private-report` confirmation for the current head stops the merge even
+after a green CI run. Immediately
+before merging, it re-reads the pull request, base tip, protection and scope
+guard, then
 merges that exact commit id with `sha` and verifies both the merged pull
 request (`merged: true`, base `main`, `merge_commit_sha`) and the returned
 commit (sole parent equal to the tested base tip, subject, tree and the
 `Co-Authored-By` lines `git interpret-trailers` parses). Export `GH_TOKEN` (visible ASCII only, with no leading or trailing
-whitespace) for one run; the tool never prints, stores, reuses or passes it to
+whitespace; include **Issues: read** when merging guarded-path pull requests) for one run; the tool never prints, stores, reuses or passes it to
 child processes. A pull request whose
 head is in another repository (a fork) is currently refused because GitHub can
 leave `pull_requests` empty on workflow runs for fork pull requests, so run
 evidence cannot be matched; no manual fork-merge route is defined (ADR 0059). A green run from before the base moved
 cannot be reused because "Re-run" replays the old commit: push and wait for a
 new run.
+
+### Scope guard
+
+Pull requests that change a frozen scanner path or a control-plane path listed
+in [AGENTS.md](AGENTS.md#scanner-scope-guard) are checked in CI by the
+CI-only `scope-guard` workflow (`.github/workflows/scope-guard.yml`, which
+runs `tools/scope_guard.py` from the base branch on `pull_request` types
+`opened`, `edited`, `synchronize` and `reopened` with read-only permissions)
+and enforced at merge time by `make merge`.
+
+A guarded-path pull request needs one of two live exceptions in its pull
+request body:
+
+- `Scope-Exception: #<n>` naming an open issue without `backlog` (and carrying
+  `bug` whenever any frozen scanner path changed) where the repository owner's
+  current comment(s) on `#<n>` include `Scope-Approved: <path>, <path>` lines
+  whose union covers every changed guarded path (exact repository-relative
+  paths, no globs; paths in the issue body or other users' comments never
+  count, and agents never post approvals).
+- `Scope-Exception: private-report` confirmed by an owner comment on the pull
+  request containing `Scope-Approved: private-report <head_sha>` for the exact
+  current head commit (does not carry over to new commits).
+
+GitHub does not trigger `pull_request` workflows when an issue or comment
+changes. After an owner comment or an issue change, **re-run the `scope-guard`
+job on the unchanged head** to update the CI status. Remaining owner forge
+steps after issue #15 lands (throwaway pull request verification and adding
+`scope-guard` to required status checks on `main`) are tracked in the dated
+note on [ADR 0056](docs/adr/0056-squash-only-prs-with-title-check.md#scope-guard-note-2026-12-04).
 
 ## Ownership
 
@@ -146,6 +189,10 @@ work. While bootstrap is open, every pull, build and run needs owner approval.
 Before **every** push, get an independent local review on the exact commit.
 Use a new session for one tool or a different allowed provider with several.
 Record executed and unrun checks. Fixes invalidate the previous review SHA.
+Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#7-review): only
+findings introduced by or inside the current issue's scope, high-severity
+findings or silent passes block; other findings become issues, and security
+findings go through [SECURITY.md](SECURITY.md).
 Changes to the public GitHub repository, including pushes and releases,
 require the owner's authorization.
 

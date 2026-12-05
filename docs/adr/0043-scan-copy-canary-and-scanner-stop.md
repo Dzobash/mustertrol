@@ -52,3 +52,13 @@ unless they are high severity or let a whole tier report PASS without scanning
 [Round-2q validation](../reference/round-2q-validation.md) records the runs.
 Container approvals, Proposed licences and publication boundaries remain
 unchanged.
+
+## Consequences note (2026-12-04, GitHub issues #14 and #15)
+
+The line above stating that new scanner findings "go to known issues" reflects
+the pre-roadmap workflow. Since GitHub issue #14, new non-security scanner
+findings are tracked as public GitHub issues (with `backlog` issues listed in
+[known issues](../reference/known-issues.md) while open), and security findings
+go through private reporting ([SECURITY.md](../../SECURITY.md)), never public
+issues. GitHub issue #15 enforces the scanner stop in `AGENTS.md`,
+`tools/scope_guard.py`, `.github/workflows/scope-guard.yml` and `make merge`.
