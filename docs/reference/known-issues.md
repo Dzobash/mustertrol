@@ -7,7 +7,7 @@ and permanent accepted limits. Open work is tracked in
 are not repeated here; they stay in the round records listed in the
 [history index](history-index.md) and in Git history. "Affected" names the
 template versions that show the limit; the current template version is
-`0.1.0-dev.11` (see the [manifest](../../template/manifest.json)).
+`0.1.0-dev.12` (see the [manifest](../../template/manifest.json)).
 
 A pass never proves the absence of secrets or personal data. Fixes need a
 reproducing check. Never weaken a refusal to turn an unavailable check into a

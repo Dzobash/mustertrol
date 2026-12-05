@@ -6,7 +6,7 @@ behaviour: read [checks](checks.md), [known issues](known-issues.md) and the
 [ADR decisions in force](../adr/decisions-in-force.md) for the current state.
 Open work lives in [issues](https://github.com/Dzobash/mustertrol/issues) and
 the [roadmap](../roadmap.md). Since ADR 0055 the template version is SemVer
-(`0.1.0-dev.11` now); the `round-2x-vN` names below are the old internal
+(`0.1.0-dev.12` now); the `round-2x-vN` names below are the old internal
 versions.
 
 ## Round records
