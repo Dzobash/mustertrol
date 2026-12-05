@@ -4,8 +4,8 @@
   "forge": "github",
   "visibility": "public",
   "maturity": 1,
-  "tier3_files": [],
-  "tier3_adr": null,
+  "tier3_files": [".agents/routing.md"],
+  "tier3_adr": "docs/adr/0061-routing-file-trailer-addresses.md",
   "metadata_files": [],
   "metadata_adr": null,
   "published_blobs": [
