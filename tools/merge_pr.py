@@ -65,6 +65,7 @@ SCOPE_GUARD_REL = "tools/scope_guard.py"
 # Fallback copy of the guarded path lists (canonical home: tools/scope_guard.py;
 # mirrored in AGENTS.md and checked by tests/test_scope_guard.py). Used only
 # when the target tip has no tools/scope_guard.py.
+# Scope-guard hosted trial marker (ADR 0056); throwaway, never merged.
 FROZEN_SCANNER_PATHS = (
     "examples/integer-total/tools/history_messages.py",
     "examples/integer-total/tools/history_scan.py",
