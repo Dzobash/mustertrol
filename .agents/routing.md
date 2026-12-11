@@ -18,7 +18,7 @@ Scores: Artificial Analysis Intelligence Index v5.0.2, checked 2026-12-05; reche
 | **neon** | `antigravity` | `gemini-4-neon` | `thought_level` | medium (55) · high (60) · low (44) only as overflow | `Gemini 4 Neon <noreply@google.com>` |
 | **hydrogen** | `antigravity` | `gemini-4-hydrogen` | `thought_level` | medium (41) · high (51) · low (27) only for triage | `Gemini 4 Hydrogen <noreply@google.com>` |
 | **ag-orch-neon** | `antigravity` | `gemini-pro-orchestrator-neon` | — | No option. Neon plans, Hydrogen executes | `Gemini Pro Orchestrator Neon <noreply@google.com>` |
-| **grok** | `grok` | `grok-4.7` | `reasoningEffort` | low (31) | *(Never used for coding or review)* |
+| **grok** | `cursor` (T3 label "Grok Build") | `grok-4.7` | `reasoning_effort` | medium (no published score; low was 31) | *(Never used for coding or review)* |
 | **large4** | `acpRegistry_mistral_vibe` | `mistral-large-4-0` | `thinking` | Leave unset (default: high) (26) | `Mistral Large 4 <noreply@mistral.ai>` |
 | **glm** | `acpRegistry_mistral_vibe` | `zai-glm-5-3` | `thinking` | Leave unset (default: max) (32) | `GLM-5.3 <noreply@z.ai>` |
 | **glm-flash** | `acpRegistry_mistral_vibe` | `zai-glm-5-3-flash` | `thinking` | Leave unset (default: high) | `GLM-5.3-Flash <noreply@z.ai>` |
@@ -28,7 +28,7 @@ Scores: Artificial Analysis Intelligence Index v5.0.2, checked 2026-12-05; reche
 - **Never set `thinking`** on Mistral Vibe models. Omit it from `target.options` so the subscription default applies, even where that is `max`.
 - **Notation:** `model@value` means `model` with its effort option set to `value` (e.g., `sol@high` = `gpt-6.2-sol` with `reasoningEffort: "high"`). Mistral Vibe models have no `@value` because they always use their subscription default.
 
-**Do not use:** `gpt-6.2-astra` (too expensive; use `sol@xhigh`), `claude-fable-5-2` (needs credits), `grok-4.7-build-fast` (same model as `grok-4.7` at ~2× the usage), `gemini-4-carbon` and `gemini-pro-orchestrator` (`neon@high` matches Carbon at under half the cost and time), `gpt-6-luna`, `muse-*`, `gemini-pro-orchestrator-argon`.
+**Do not use:** `gpt-6.2-astra` (too expensive; use `sol@xhigh`), `claude-fable-5-2` (needs credits), `grok-4.6` (older than `grok-4.7`), `composer-2.5` (not yet evaluated; see `AGENTS.md` §6 dependency check), `gemini-4-carbon` and `gemini-pro-orchestrator` (`neon@high` matches Carbon at under half the cost and time), `gpt-6-luna`, `muse-*`, `gemini-pro-orchestrator-argon`.
 
 ---
 
@@ -52,7 +52,7 @@ Models in the same row can replace each other. Use them to run parallel tasks ac
 |---|---|---|
 | **Premium** | `opus@high` ↔ `neon@high` ↔ `sol@xhigh` | Planning, hard problems, main local review, final check |
 | **Workhorse** | `sol@high` ↔ `sonnet@high` ↔ `neon@medium` | Everyday implementation and research |
-| **Overflow** | `glm` ↔ `large4` ↔ `neon@low` · `grok@low` last resort only, never for coding or review | Parallel side tasks, second opinions |
+| **Overflow** | `glm` ↔ `large4` ↔ `neon@low` · `grok@medium` last resort only, never for coding or review | Parallel side tasks, second opinions |
 | **Light / bulk** | `sol@low` ↔ `haiku@medium` / `haiku@high` ↔ `hydrogen@medium` ↔ `deepseek` ↔ `glm-flash` | Small edits, scanning, extraction |
 | **Specialist** | `terra@high` (visual, computer use) · `terra@medium` (writing) | Screenshots, UI, computer use, prose |
 
@@ -80,7 +80,7 @@ Pick the **first** option. Use the **alternates** (in order) for extra parallel 
 | Web or documentation research | `sol@high` | `neon@medium`, `deepseek`, `sonnet@high` |
 | Tool-heavy automation (many tools, MCP or API calls) | `sol@high` | `deepseek`, `neon@medium` |
 | Very long output (huge files, long reports) | `deepseek` | `sonnet@high`, `sol@high` |
-| Real-time news, trends, X/social information ⚠️ | `grok@low` | `sol@high`, `hydrogen@medium`, both with web search (news only, no X/social) |
+| Real-time news, trends, X/social information ⚠️ | `grok@medium` | `sol@high`, `hydrogen@medium`, both with web search (news only, no X/social) |
 | Bulk extraction, classification, log triage, scanning many files | `haiku@medium` | `terra@medium`, `sol@low`, `deepseek` |
 | Screenshots, UI, diagrams, visual checks ⚠️ | `terra@high` | `opus@high`; charts and documents: `glm-flash` |
 | Browser / computer use ⚠️ | `terra@high` | `opus@high` |
@@ -138,3 +138,4 @@ These override every routing, tier, and retry rule above:
   - **Short-lived private project material** (e.g., a pre-advisory security fix): any model in this file.
   - **Secrets** (tokens, passwords, keys, credentials): **never** to any model, and **never** in a `task`.
   - **Permanent personal or customer data:** **no model in this file** — only a local model running on the owner's machine.
+- **Grok Build (`cursor`) condition:** The data rules above hold for `cursor` models only while T3 Code runs them through the owner's Cursor account with Privacy Mode (no training) active. That mode may still store code for product features, and it does not cover Grok API usage, so never route Grok through an API key.
