@@ -138,3 +138,4 @@ These override every routing, tier, and retry rule above:
   - **Short-lived private project material** (e.g., a pre-advisory security fix): any model in this file.
   - **Secrets** (tokens, passwords, keys, credentials): **never** to any model, and **never** in a `task`.
   - **Permanent personal or customer data:** **no model in this file** — only a local model running on the owner's machine.
+- **Grok Build (`cursor`) condition:** The data rules above hold for `cursor` models only while T3 Code runs them through the owner's Cursor account with Privacy Mode (no training) active. That mode may still store code for product features, and it does not cover Grok API usage, so never route Grok through an API key.

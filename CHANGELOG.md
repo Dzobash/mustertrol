@@ -10,8 +10,9 @@ owner's explicit authorization.
 ### Changed
 
 - Route Grok through T3 Code's `cursor` provider ("Grok Build") at
-  `reasoning_effort: medium`, put `grok-4.6` and `composer-2.5` on the
-  do-not-use list until evaluated, and correct which files Grok Build reads.
+  `reasoning_effort: medium`, put the older `grok-4.6` and the unevaluated
+  `composer-2.5` on the do-not-use list, record that Grok's data rules depend
+  on account-based Privacy Mode, and correct which files Grok Build reads.
 
 - Rewrite `AGENTS.md` with a fixed order of authority and add the model routing
   rules in `.agents/routing.md`. The instruction-drift check accepts that file
