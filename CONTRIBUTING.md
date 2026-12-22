@@ -69,7 +69,8 @@ commit messages as the body
 ([ADR 0056](docs/adr/0056-squash-only-prs-with-title-check.md)). Never use
 the forge's "Update branch": update locally (rebase the task branch, or
 `git merge --no-commit origin/main` and a Conventional commit) and give the
-new head a short focused review before pushing. Recover a bad subject on
+new head the review that [AGENTS.md](AGENTS.md#7-review) requires before
+pushing. Recover a bad subject on
 `main` by the
 [ADR 0053](docs/adr/0053-github-ci-and-native-security.md) precedent: with
 the owner's approval, rename it with the same tree and parents in a single
@@ -187,9 +188,10 @@ work. While bootstrap is open, every pull, build and run needs owner approval.
 ## Review and authorization
 
 Before **every** push, get an independent local review on the exact commit.
-Use a new session for one tool or a different allowed provider with several.
+The reviewer's model comes from a different maker than every author, and the
+risk of the change sets the review depth ([AGENTS.md](AGENTS.md#7-review)).
 Record executed and unrun checks. Fixes invalidate the previous review SHA.
-Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#7-review): only
+Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#review-finding-triage): only
 findings introduced by or inside the current issue's scope, high-severity
 findings or silent passes block; other findings become issues, and security
 findings go through [SECURITY.md](SECURITY.md).

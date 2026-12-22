@@ -26,8 +26,9 @@
 ## Review record
 
 <!-- The independent local review of the exact commit, before pushing. -->
-- Reviewer:
-- Provider:
+- Reviewer (model and effort):
+- Model maker and route:
 - Reviewed SHA:
-- Findings:
+- Verdict and scope (full or fix review):
+- Findings and what happened to each:
 - Unrun checks:
