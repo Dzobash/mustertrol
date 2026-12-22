@@ -9,6 +9,15 @@ owner's explicit authorization.
 
 ### Changed
 
+- Take Sections 1–8 of `AGENTS.md` and all of `.agents/routing.md` from the
+  owner's shared agent rules (proposed ADR 0062). Agents now check live quotas
+  and spread work over the paid plans, reviewers come from a different model
+  maker than every author, and risk sets the review depth. Rules that belong to
+  this repository, including the scanner scope guard and the review-finding
+  triage rule, moved unchanged to Section 9 and after it. This replaces the
+  earlier model lists. Grok stays limited to public material, the owner's
+  Cursor account with Privacy Mode on, and never an API key.
+
 - Route Grok through T3 Code's `cursor` provider ("Grok Build") at
   `reasoning_effort: medium`, put the older `grok-4.6` and the unevaluated
   `composer-2.5` on the do-not-use list, record that Grok's data rules depend
