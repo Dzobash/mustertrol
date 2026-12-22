@@ -188,8 +188,10 @@ work. While bootstrap is open, every pull, build and run needs owner approval.
 ## Review and authorization
 
 Before **every** push, get an independent local review on the exact commit.
-The reviewer's model comes from a different maker than every author, and the
-risk of the change sets the review depth ([AGENTS.md](AGENTS.md#7-review)).
+The reviewer's model comes from a different maker than every author. If the
+author's maker is the only eligible one available, use a fresh session without
+prior chat, and record the reason and route in the review and pull request.
+The risk of the change sets the review depth ([AGENTS.md](AGENTS.md#7-review)).
 Record executed and unrun checks. Fixes invalidate the previous review SHA.
 Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#review-finding-triage): only
 findings introduced by or inside the current issue's scope, high-severity

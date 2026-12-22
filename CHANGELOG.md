@@ -15,7 +15,8 @@ owner's explicit authorization.
   maker than every author, and risk sets the review depth. Rules that belong to
   this repository, including the scanner scope guard and the review-finding
   triage rule, moved unchanged to Section 9 and after it. This replaces the
-  earlier model lists, including the Grok entry below.
+  earlier model lists. Grok stays limited to public material, the owner's
+  Cursor account with Privacy Mode on, and never an API key.
 
 - Route Grok through T3 Code's `cursor` provider ("Grok Build") at
   `reasoning_effort: medium`, put the older `grok-4.6` and the unevaluated
