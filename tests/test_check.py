@@ -28,6 +28,38 @@ spec.loader.exec_module(consumer)
 
 
 class CheckTests(unittest.TestCase):
+    def test_rule_inventory_rejects_repositories_but_allows_worktrees(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'project'
+            root.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(['git', *args], cwd=root, input=b'')
+
+            git('init', '-q')
+            # A checkout with a .git file, outside all protected rule paths.
+            git('init', '-q', '--separate-git-dir', str(root.parent / 'metadata'),
+                '.claude/worktrees/task')
+            self.assertEqual(consumer.source_files(root), [])
+            oid = git('hash-object', '--stdin').decode().strip()
+            for name in ('.agents/rules', '.claude/rules', '.grok/rules',
+                         '.cursor/rules', '.kiro/steering'):
+                folder = root / name
+                for repo in (folder / 'nested', folder, folder.parent):
+                    if repo == root / '.claude':
+                        # The permitted checkout must stay intact.
+                        continue
+                    relative = repo.relative_to(root).as_posix()
+                    git('init', '-q', relative)
+                    with self.subTest(untracked=relative), self.assertRaises(ValueError):
+                        consumer.source_files(root)
+                    shutil.rmtree(repo)
+                    git('update-index', '--add', '--cacheinfo', '160000', oid, relative)
+                    with self.subTest(gitlink=relative), self.assertRaises(ValueError):
+                        consumer.source_files(root)
+                    git('update-index', '--force-remove', relative)
+            self.assertEqual(consumer.source_files(root), [])
+
     def test_skill_inventory_rejects_nested_repositories_and_links(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
@@ -52,12 +84,12 @@ class CheckTests(unittest.TestCase):
                 for repo in (extra, folder, folder.parent, root / tree):
                     name = repo.relative_to(root).as_posix()
                     git('init', '-q', str(repo))
-                    with self.subTest(untracked=name), self.assertRaisesRegex(ValueError, 'non-regular skill'):
+                    with self.subTest(untracked=name), self.assertRaisesRegex(ValueError, 'non-regular instruction'):
                         consumer.source_files(root)
                     shutil.rmtree(repo)
                     # The gitlink must also fail when its worktree is absent.
                     git('update-index', '--add', '--cacheinfo', '160000', oid, name)
-                    with self.subTest(gitlink=name), self.assertRaisesRegex(ValueError, 'non-regular skill index'):
+                    with self.subTest(gitlink=name), self.assertRaisesRegex(ValueError, 'non-regular instruction index'):
                         consumer.source_files(root)
                     git('update-index', '--force-remove', name)
 

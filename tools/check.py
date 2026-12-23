@@ -419,7 +419,9 @@ def link_targets(content, *, inline_only=False):
         if inline_only:
             start = content.rfind("\n", 0, found.start()) + 1
             prefix = content[start:found.start()].expandtabs(4)
-            if re.match(r"^(?: {0,3}> ?)* {4}", prefix):
+            # Consume quotes once, without ambiguous runs of optional spaces.
+            rest = re.sub(r"^(?: {0,3}>)+ ?", "", prefix)
+            if rest.startswith("    ") or re.match(r"^ {0,3}(?:[-+*]|[0-9]{1,9}[.)]) {5}", rest):
                 continue
         group = 1 if found.group(1) is not None else 2
         target = found.group(group)

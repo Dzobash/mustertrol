@@ -9,6 +9,9 @@ owner's explicit authorization.
 
 ### Changed
 
+- Reject nested repositories that hide protected rule folders. Worktrees under
+  `.claude/worktrees/` remain supported.
+
 - Check that agent skills have a linked index and identical Claude copies.
   Allow skill metadata before the title in both skill folders. Projects with
   only `.claude/skills/` must add matching originals and link the skill index.

@@ -3,8 +3,9 @@ import json
 import tomllib
 from pathlib import Path
 
+from files import RULE_DIRS
+
 IMPORTS = {"@AGENTS.md", "Read and follow [AGENTS.md](AGENTS.md)."}
-RULE_DIRS = (".claude/rules/", ".grok/rules/", ".cursor/rules/", ".kiro/steering/", ".agents/")
 LINKED_RULE_FILES = {".agents/routing.md"}  # allowed only when AGENTS.md links it
 RULE_NAMES = {"CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", "AGENTS.override.md", ".cursorrules", ".clinerules", "SYSTEM.md", "MEMORY.md"}
 

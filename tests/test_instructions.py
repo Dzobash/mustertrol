@@ -31,7 +31,7 @@ class InstructionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'skill index'):
                 check(root, [agents, mirror / 'demo/SKILL.md'])
             for text in ('', '.agents/skills/README.md', '<!-- ' + link + ' -->',
-                         '  \t' + link, '>     ' + link,
+                         '  \t' + link, '>     ' + link, '-     ' + link,
                          '    ' + link, '[unused]: .agents/skills/README.md'):
                 agents.write_text(text, encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'skill index'):
