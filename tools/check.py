@@ -238,7 +238,12 @@ def structure(files):
                 errors.append(f"{name}: conflict marker")
         if path.suffix != ".md":
             continue
-        if not content.startswith("# ") and path.name not in {"CLAUDE.md", "GEMINI.md"}:
+        title = content
+        if re.fullmatch(r"\.(?:agents|claude)/skills/[^/]+/SKILL\.md", name) and content.startswith("---\n"):
+            # Only the title check skips the skill header. Check all text and links.
+            _, _, title = content[4:].partition("\n---\n")
+            title = title.lstrip("\n")
+        if not title.startswith("# ") and path.name not in {"CLAUDE.md", "GEMINI.md"}:
             errors.append(f"{name}: missing Markdown title")
         for number, problem in (line.split(": ", 1) for line in table_errors(content)):
             errors.append(f"{name}:{number}: {problem}")

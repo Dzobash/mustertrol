@@ -28,6 +28,27 @@ spec.loader.exec_module(consumer)
 
 
 class CheckTests(unittest.TestCase):
+    def test_only_skill_title_can_follow_front_matter(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
+            root = Path(scratch)
+            skill = root / '.agents/skills/demo/SKILL.md'
+            skill.parent.mkdir(parents=True)
+            header = '---\nname: demo\n---\n\n'
+            body = header + '# Demo\n'
+            skill.write_text(body, encoding='utf-8')
+            consumer.structure([skill])
+            copy = root / '.claude/skills/demo/SKILL.md'
+            copy.parent.mkdir(parents=True)
+            copy.write_text(body, encoding='utf-8')
+            consumer.structure([copy])
+            for path, text in ((root / 'SKILL.md', body), (copy.parent.parent / 'SKILL.md', body), (skill.with_name('guide.md'), body),
+                               (skill, header + 'No title\n'), (skill, '---\nname: demo\n# Demo\n'),
+                               (skill, body + '[missing](absent.md)\n')):
+                with self.subTest(path=path, text=text):
+                    path.write_text(text, encoding='utf-8')
+                    with self.assertRaises(ValueError):
+                        consumer.structure([path])
+
     def test_structure_blocks_faults_in_copied_tool(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
             root = Path(scratch)
