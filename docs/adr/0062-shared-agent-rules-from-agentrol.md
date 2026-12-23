@@ -19,13 +19,18 @@ Proposed: Sections 1–8 of `AGENTS.md` and all of `.agents/routing.md` are exac
 copies of the master files. Shared rules change in the master first and are
 then copied here in a reviewed pull request.
 
+The shared skills in `.agents/skills/` follow the same rule. `.claude/skills/`
+holds exact copies of the skill folders, because the checks here refuse links.
+`.agents/skills/shared.json` records the master commit they came from.
+
 Everything from `## 9.` on belongs to this repository. That includes the
 container approval gate, the review-finding triage rule and the scanner scope
 guard, which moved there with their rules unchanged.
 
 ADR 0022 still decides what agents follow here: the committed `AGENTS.md`, plus
-the `.agents/routing.md` it links. The master copy has no authority over this
-repository until its text is merged. Agents need no access to it.
+the `.agents/routing.md` and skill index it links. The master copy has no
+authority over this repository until its text is merged. Agents need no access
+to it.
 
 This decision covers only work on this repository. What the template ships to
 other projects does not change.
@@ -40,9 +45,9 @@ other projects does not change.
 
 ## Consequences
 
-- An edit made only here to a shared section is lost at the next copy. The note
-  in Section 9 warns about this. No automated check detects such an edit,
-  because CI cannot read the master.
+- An edit made only here to a shared section or skill is lost at the next copy.
+  The note in Section 9 warns about this. No automated check detects such an
+  edit, because CI cannot read the master.
 - Each update must compare the old and new text, so that no rule of this
   repository is lost. The pull request records the SHA-256 of both shared parts.
 - [ADR 0061](0061-routing-file-trailer-addresses.md) exempts
