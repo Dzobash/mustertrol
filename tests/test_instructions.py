@@ -108,6 +108,16 @@ class InstructionTests(unittest.TestCase):
             subprocess.run(['git', 'add', '-f', '.claude/CLAUDE.md'], cwd=root, check=True)
             self.assertNotIn('.claude/CLAUDE.md', '\n'.join(self.warnings(root)))
 
+    def test_ignored_link_as_tool_folder_warns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'project'
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            (root / '.gitignore').write_text('.claude\n.codex\n', encoding='utf-8')
+            (root / '.codex').mkdir()
+            (root / '.codex/config.toml').write_text('', encoding='utf-8')
+            (root / '.claude').symlink_to(directory)
+            self.assertEqual(self.warnings(root), ["WARNING: ignored by Git, so not checked: '.claude'"])
+
     def test_ignored_entry_warnings_are_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

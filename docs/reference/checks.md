@@ -161,7 +161,7 @@ copy of a skill, link to the index using `../../../.agents/skills/README.md`.
 Reserved rule names are rejected. Nested repositories and symlinks are rejected
 in all tool folders (`.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`,
 `.grok/`, `.kiro/`, `.opencode/`, `.vibe/`), also when only staged. Local
-worktrees below `.claude/worktrees/` are allowed, but must not be staged.
+worktrees below `.claude/worktrees/` are allowed, but a staged one is rejected.
 Ignored rules and skills are not checked. Each gives a warning with its path,
 without a failure.
 

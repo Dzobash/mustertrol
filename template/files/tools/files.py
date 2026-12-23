@@ -12,7 +12,7 @@ LOCAL_WORKTREES = (".claude", "worktrees")
 
 def protected_path(parts):
     """Local worktrees are separate checkouts, not instructions of this project."""
-    return parts[0] in TOOL_ROOTS and parts[:2] != LOCAL_WORKTREES
+    return parts[0] in TOOL_ROOTS and (parts[:2] != LOCAL_WORKTREES or len(parts) == 2)
 
 
 def check_rule_entries(root):

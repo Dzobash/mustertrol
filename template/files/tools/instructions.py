@@ -64,6 +64,8 @@ def warn_ignored(root):
     """Name ignored rules and skills that a tool may load. Never read them, never fail."""
     places = [folder.rstrip("/") for folder in (*RULE_DIRS, ".claude/skills/")]
     places += [folder + "/" + name for folder in TOOL_ROOTS if "." not in folder[1:] for name in sorted(RULE_NAMES)]
+    # Git does not look below a link, so name the link itself.
+    places += [folder for folder in TOOL_ROOTS if (Path(root) / folder).is_symlink()]
     # Git names an ignored nested repository as one entry and does not enter it.
     result = subprocess.run(
         ["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", *places],

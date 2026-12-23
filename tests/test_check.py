@@ -84,6 +84,14 @@ class CheckTests(unittest.TestCase):
                 with self.subTest(gitlink=name), self.assertRaisesRegex(ValueError, 'non-regular instruction index'):
                     consumer.source_files(root)
                 git('update-index', '--force-remove', name)
+            shutil.move(root / '.claude/worktrees', root.parent / 'kept')
+            git('init', '-q', '.claude/worktrees')
+            with self.subTest('repository instead of the worktree folder'), \
+                    self.assertRaisesRegex(ValueError, 'non-regular instruction entry'):
+                consumer.source_files(root)
+            shutil.rmtree(root / '.claude/worktrees')
+            shutil.move(root.parent / 'kept', root / '.claude/worktrees')
+            self.assertEqual(consumer.source_files(root), [])
             # A staged repository is project content, unlike a local worktree.
             git('update-index', '--add', '--cacheinfo', '160000', oid, '.claude/worktrees/task')
             with self.subTest('staged worktree'), self.assertRaisesRegex(ValueError, 'non-regular instruction index'):
@@ -647,13 +655,14 @@ else:
             (Path(scratch) / 'project.json').write_text('{"maturity": 1, "visibility": "public"}', encoding='utf-8')
             with patch.object(consumer, 'source_files', return_value=[]), patch.object(consumer, 'validate'), \
                     patch.object(consumer, 'required_ignores'), patch.object(consumer, 'structure'), \
-                    patch.object(consumer, 'instruction_check'), patch.object(consumer, 'warn_ignored'), \
+                    patch.object(consumer, 'instruction_check'), patch.object(consumer, 'warn_ignored') as warned, \
                     patch.object(consumer, 'pattern_path'), \
                     patch.object(consumer, 'metadata_check', side_effect=lambda *a, **k: calls.append('metadata')), \
                     patch.object(consumer, 'scan', side_effect=ValueError('stop')):
                 with self.assertRaisesRegex(ValueError, 'stop'):
                     consumer.main()
         self.assertEqual(calls, ['metadata'])
+        warned.assert_called_once_with(Path(scratch))
 
 
 class RequiredIgnoreTests(unittest.TestCase):
