@@ -8,6 +8,64 @@ from instructions import check
 
 
 class InstructionTests(unittest.TestCase):
+    def test_skill_folders_require_linked_index_and_matching_copies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            agents = root / 'AGENTS.md'
+            link = '[skills](.agents/skills/README.md)'
+            agents.write_text(link, encoding='utf-8')
+            check(root, [agents])
+            source = root / '.agents/skills'
+            mirror = root / '.claude/skills'
+            for folder in (source, mirror):
+                (folder / 'demo').mkdir(parents=True)
+                (folder / 'demo/SKILL.md').write_text('# Demo', encoding='utf-8')
+            index = source / 'README.md'
+            index.write_text('# Skills', encoding='utf-8')
+            (source / 'LICENSE.md').write_text('# Licence', encoding='utf-8')
+
+            def verify():
+                check(root, [p for p in root.rglob('*') if p.is_file()])
+
+            verify()
+            with self.assertRaisesRegex(ValueError, 'skill index'):
+                check(root, [agents, mirror / 'demo/SKILL.md'])
+            for text in ('', '.agents/skills/README.md', '<!-- ' + link + ' -->',
+                         '  \t' + link, '>     ' + link, '-     ' + link,
+                         '    ' + link, '[unused]: .agents/skills/README.md'):
+                agents.write_text(text, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'skill index'):
+                    verify()
+            agents.write_text(link, encoding='utf-8')
+            agents.rename(root / 'other.md')
+            agents.symlink_to('other.md')
+            with self.assertRaisesRegex(ValueError, 'skill index'):
+                verify()
+            agents.unlink()
+            (root / 'other.md').rename(agents)
+            index.unlink()
+            with self.assertRaisesRegex(ValueError, 'skill index'):
+                verify()
+            index.write_text('# Skills', encoding='utf-8')
+            for path in (source / 'demo/extra', mirror / 'demo/extra', mirror / 'README.md'):
+                path.write_text('extra', encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'file lists'):
+                    verify()
+                path.unlink()
+            copy = mirror / 'demo/SKILL.md'
+            copy.write_text('# Changed', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'different Claude'):
+                verify()
+            copy.write_text('# Demo', encoding='utf-8')
+            copy.chmod(0o755)
+            with self.assertRaisesRegex(ValueError, 'different Claude'):
+                verify()
+            copy.chmod(0o644)
+            for folder in (source, mirror):
+                (folder / 'demo/claude.md').write_text('# Rules', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'reserved'):
+                verify()
+
     def test_tool_rules_cannot_replace_import(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

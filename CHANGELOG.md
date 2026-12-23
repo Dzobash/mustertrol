@@ -9,6 +9,13 @@ owner's explicit authorization.
 
 ### Changed
 
+- Reject nested repositories that hide protected rule folders. Worktrees under
+  `.claude/worktrees/` remain supported.
+
+- Check that agent skills have a linked index and identical Claude copies.
+  Allow skill metadata before the title in both skill folders. Projects with
+  only `.claude/skills/` must add matching originals and link the skill index.
+
 - Take Sections 1–8 of `AGENTS.md` and all of `.agents/routing.md` from the
   owner's shared agent rules (proposed ADR 0062). Agents now check live quotas
   and spread work over the paid plans, reviewers come from a different model

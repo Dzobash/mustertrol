@@ -14,7 +14,7 @@ No host installs are authorized.
 | Check | Evidence / boundary |
 | --- | --- |
 | Formatting, links, conflicts | Final newlines, whitespace, local target existence, conflict markers |
-| Instruction drift | Import-only tool files, memory defaults |
+| Instruction drift | Import-only tool files, memory defaults, linked skill index and matching skill folders |
 | Privacy | External minimal personal rules preflight; upstream secrets, personal scan, tier-3 heuristics |
 | Scanner | Exact pinned version; reports captured in memory; rule/file/line; history adds validated short commit ID |
 | Commit history | Conventional Commit subjects |
@@ -150,3 +150,14 @@ verified-versus-unverified split is in [conformance](conformance.md). Linux
 only; macOS untested and Windows unsupported. Higher-maturity gates remain
 unimplemented and fail closed. Round-by-round evidence is indexed in the
 [history index](history-index.md).
+
+## Skill folders
+
+Projects without skills need no copies. When using skills, add an inline link
+in `AGENTS.md` to `.agents/skills/README.md`. Copy each skill folder to
+`.claude/skills/` with identical file names, contents and executable bits.
+Keep the index and licence at the top of the original tree only. From either
+copy of a skill, link to the index using `../../../.agents/skills/README.md`.
+Nested repositories, symlinks and reserved rule names are rejected.
+Only a direct `SKILL.md` in a skill folder may put a metadata block delimited
+by `---` before the Markdown title. Skills cannot override project rules.

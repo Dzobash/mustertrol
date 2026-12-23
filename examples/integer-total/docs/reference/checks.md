@@ -1,24 +1,23 @@
 # Check inventory
 
-Run `make check` locally, from both Git hooks and in any CI. Python 3.11+,
-Git 2.36+, make and the exact scanner in `tools/scanner-pin.json` are
-required. The gate never downloads. Formatting, links, instruction drift,
-privacy, Conventional Commit history, standards and tailored
-`tools/project_checks.py` checks run in order.
-The gate requires six root ignore rules and checks all scanned `.gitignore`
-files for negations; it may refuse harmless exceptions under ignored parents (T2-5).
+Run `make check` locally, in both Git hooks and in CI. It needs Python 3.11+, Git 2.36+, make
+and the exact scanner in `tools/scanner-pin.json`. It never downloads. It checks formatting,
+links, instruction drift, privacy, Conventional Commit history, standards and `tools/project_checks.py` in order.
+Six root ignore rules are required. Negations in scanned `.gitignore` files can fail even under ignored parents (T2-5).
 
-The privacy check runs a secret scan with the pinned upstream secret
-rules (tier 1), a personal scan with only your own rules (tier 2)
-and an infrastructure file check (tier 3); both scans run even when
-the first reports findings. Set `PROJECT_PRIVACY_FILE` to a file outside every
-repository, never commit its path or contents, and run `make privacy-init` yourself.
-For a step-by-step guide, see [personal-rules.md](personal-rules.md).
+Only projects using skills need copies. Link `.agents/skills/README.md` inline from `AGENTS.md`.
+Copy each skill folder to `.claude/skills/` with identical names, bytes and executable bits. Keep top-level docs
+in the original tree only. Reserved rule names like `CLAUDE.md`, nested repositories and symlinks fail.
+Only a skill folder's own `SKILL.md` may put a `---` metadata header before its title.
 
-`make history-scan` runs both scans over every commit, tag and message reachable
-from your local refs. Pre-push scans what you push (tier 3 too), then runs
-`make check`. Tier 3 on an image (such as an Inkscape PNG) often means metadata:
-run `make strip-metadata FILE=path`.
+Privacy checks use pinned upstream secret rules (tier 1), your personal rules alone (tier 2) and
+infrastructure checks (tier 3). Both scans run even if tier 1 finds something. Set `PROJECT_PRIVACY_FILE`
+outside all repositories. Never commit its path or contents. Run `make privacy-init` yourself
+using [personal-rules.md](personal-rules.md).
+
+`make history-scan` runs both scans on every commit, tag and message reachable from local refs.
+Pre-push scans pushed content including tier 3, then runs `make check`. Tier 3 on an image
+such as an Inkscape PNG often indicates metadata. Run `make strip-metadata FILE=path`.
 
 ## Photo and document metadata
 

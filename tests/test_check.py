@@ -28,6 +28,92 @@ spec.loader.exec_module(consumer)
 
 
 class CheckTests(unittest.TestCase):
+    def test_rule_inventory_rejects_repositories_but_allows_worktrees(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'project'
+            root.mkdir()
+
+            def git(*args):
+                return subprocess.check_output(['git', *args], cwd=root, input=b'')
+
+            git('init', '-q')
+            # A checkout with a .git file, outside all protected rule paths.
+            git('init', '-q', '--separate-git-dir', str(root.parent / 'metadata'),
+                '.claude/worktrees/task')
+            self.assertEqual(consumer.source_files(root), [])
+            oid = git('hash-object', '--stdin').decode().strip()
+            for name in ('.agents/rules', '.claude/rules', '.grok/rules',
+                         '.cursor/rules', '.kiro/steering'):
+                folder = root / name
+                for repo in (folder / 'nested', folder, folder.parent):
+                    if repo == root / '.claude':
+                        # The permitted checkout must stay intact.
+                        continue
+                    relative = repo.relative_to(root).as_posix()
+                    git('init', '-q', relative)
+                    with self.subTest(untracked=relative), self.assertRaises(ValueError):
+                        consumer.source_files(root)
+                    shutil.rmtree(repo)
+                    git('update-index', '--add', '--cacheinfo', '160000', oid, relative)
+                    with self.subTest(gitlink=relative), self.assertRaises(ValueError):
+                        consumer.source_files(root)
+                    git('update-index', '--force-remove', relative)
+            self.assertEqual(consumer.source_files(root), [])
+
+    def test_skill_inventory_rejects_nested_repositories_and_links(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+
+            def git(*args):
+                subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
+
+            git('init', '-q')
+            for tree in ('.agents', '.claude'):
+                folder = root / tree / 'skills/demo'
+                folder.mkdir(parents=True)
+                skill = folder / 'SKILL.md'
+                skill.write_text('# Demo\n', encoding='utf-8')
+                self.assertIn(skill, consumer.source_files(root))
+                extra = folder / 'extra'
+                extra.symlink_to('SKILL.md')
+                with self.assertRaisesRegex(ValueError, 'symlink'):
+                    consumer.source_files(root)
+                extra.unlink()
+                oid = subprocess.check_output(['git', 'hash-object', '--stdin'], cwd=root,
+                                              input=b'fixture').decode().strip()
+                for repo in (extra, folder, folder.parent, root / tree):
+                    name = repo.relative_to(root).as_posix()
+                    git('init', '-q', str(repo))
+                    with self.subTest(untracked=name), self.assertRaisesRegex(ValueError, 'non-regular instruction'):
+                        consumer.source_files(root)
+                    shutil.rmtree(repo)
+                    # The gitlink must also fail when its worktree is absent.
+                    git('update-index', '--add', '--cacheinfo', '160000', oid, name)
+                    with self.subTest(gitlink=name), self.assertRaisesRegex(ValueError, 'non-regular instruction index'):
+                        consumer.source_files(root)
+                    git('update-index', '--force-remove', name)
+
+    def test_only_skill_title_can_follow_front_matter(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
+            root = Path(scratch)
+            skill = root / '.agents/skills/demo/SKILL.md'
+            skill.parent.mkdir(parents=True)
+            header = '---\nname: demo\n---\n\n'
+            body = header + '# Demo\n'
+            skill.write_text(body, encoding='utf-8')
+            consumer.structure([skill])
+            copy = root / '.claude/skills/demo/SKILL.md'
+            copy.parent.mkdir(parents=True)
+            copy.write_text(body, encoding='utf-8')
+            consumer.structure([copy])
+            for path, text in ((root / 'SKILL.md', body), (copy.parent.parent / 'SKILL.md', body), (skill.with_name('guide.md'), body),
+                               (skill, header + 'No title\n'), (skill, '---\nname: demo\n# Demo\n'),
+                               (skill, body + '[missing](absent.md)\n')):
+                with self.subTest(path=path, text=text):
+                    path.write_text(text, encoding='utf-8')
+                    with self.assertRaises(ValueError):
+                        consumer.structure([path])
+
     def test_structure_blocks_faults_in_copied_tool(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
             root = Path(scratch)
