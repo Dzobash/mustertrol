@@ -12,6 +12,10 @@ owner's explicit authorization.
 - Reject nested repositories that hide protected rule folders. Worktrees under
   `.claude/worktrees/` remain supported.
 
+- Cover tool settings folders in the instruction check. Entries there must be
+  regular files, both on disk and in the Git index. Rules and skills that Git
+  ignores now give a warning with their path.
+
 - Check that agent skills have a linked index and identical Claude copies.
   Allow skill metadata before the title in both skill folders. Projects with
   only `.claude/skills/` must add matching originals and link the skill index.

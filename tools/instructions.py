@@ -1,9 +1,11 @@
 """Reject secondary project-rule stores; no personal files are read."""
 import json
+import os
+import subprocess
 import tomllib
 from pathlib import Path
 
-from files import RULE_DIRS
+from files import RULE_DIRS, TOOL_ROOTS
 
 IMPORTS = {"@AGENTS.md", "Read and follow [AGENTS.md](AGENTS.md)."}
 LINKED_RULE_FILES = {".agents/routing.md"}  # allowed only when AGENTS.md links it
@@ -56,6 +58,22 @@ def check_skill_copies(root, inventory):
         if (original.read_bytes() != copy.read_bytes()
                 or (original.stat().st_mode ^ copy.stat().st_mode) & 0o111):
             raise ValueError('instruction drift: different Claude skill copy')
+
+
+def warn_ignored(root):
+    """Name ignored rules and skills that a tool may load. Never read them, never fail."""
+    places = [folder.rstrip("/") for folder in (*RULE_DIRS, ".claude/skills/")]
+    places += [folder + "/" + name for folder in TOOL_ROOTS if "." not in folder[1:] for name in sorted(RULE_NAMES)]
+    # Git names an ignored nested repository as one entry and does not enter it.
+    result = subprocess.run(
+        ["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", *places],
+        cwd=root, check=True, capture_output=True,
+    )
+    names = sorted(name for name in os.fsdecode(result.stdout).split("\0") if name and not name.endswith(".pyc"))
+    for name in names[:20]:
+        print("WARNING: ignored by Git, so not checked: " + ascii(name))
+    if len(names) > 20:
+        print(f"WARNING: {len(names) - 20} more ignored rule or skill entries")
 
 
 def check(root, files):

@@ -7,7 +7,8 @@ Six root ignore rules are required. Negations in scanned `.gitignore` files can 
 
 Only projects using skills need copies. Link `.agents/skills/README.md` inline from `AGENTS.md`.
 Copy each skill folder to `.claude/skills/` with identical names, bytes and executable bits. Keep top-level docs
-in the original tree only. Reserved rule names like `CLAUDE.md`, nested repositories and symlinks fail.
+in the original tree only. Reserved rule names like `CLAUDE.md` fail there. Nested repositories and symlinks
+fail in all tool folders, also if only staged. Ignored rules and skills only give a warning with their path.
 Only a skill folder's own `SKILL.md` may put a `---` metadata header before its title.
 
 Privacy checks use pinned upstream secret rules (tier 1), your personal rules alone (tier 2) and

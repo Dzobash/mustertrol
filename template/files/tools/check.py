@@ -10,7 +10,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from instructions import check as instruction_check
+from instructions import check as instruction_check, warn_ignored
 from commitlint import valid
 from files import source_files
 from adr_index import check as adr_check
@@ -605,6 +605,7 @@ def stages(files, config, *, pre_push=False):
     structure(files)
     adr_check(ROOT, config, files)
     instruction_check(ROOT, files)
+    warn_ignored(ROOT)
     # Metadata first: its fix line names the cause when a value such as
     # Inkscape's software note in a PNG would also trip tier 3.
     # Pre-push already checked the pushed blobs. Its gate still checks the worktree.
