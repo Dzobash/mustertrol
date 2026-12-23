@@ -28,6 +28,38 @@ spec.loader.exec_module(consumer)
 
 
 class CheckTests(unittest.TestCase):
+    def test_skill_inventory_rejects_nested_repositories_and_links(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+
+            def git(*args):
+                subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
+
+            git('init', '-q')
+            for tree in ('.agents', '.claude'):
+                folder = root / tree / 'skills/demo'
+                folder.mkdir(parents=True)
+                skill = folder / 'SKILL.md'
+                skill.write_text('# Demo\n', encoding='utf-8')
+                self.assertIn(skill, consumer.source_files(root))
+                extra = folder / 'extra'
+                extra.symlink_to('SKILL.md')
+                with self.assertRaisesRegex(ValueError, 'symlink'):
+                    consumer.source_files(root)
+                extra.unlink()
+                git('init', '-q', str(extra))
+                with self.assertRaisesRegex(ValueError, 'non-regular skill'):
+                    consumer.source_files(root)
+                shutil.rmtree(extra)
+                # The gitlink must also fail when its worktree is absent.
+                name = extra.relative_to(root).as_posix()
+                oid = subprocess.check_output(['git', 'hash-object', '--stdin'], cwd=root,
+                                              input=b'fixture').decode().strip()
+                git('update-index', '--add', '--cacheinfo', '160000', oid, name)
+                with self.assertRaisesRegex(ValueError, 'non-regular skill index'):
+                    consumer.source_files(root)
+                git('update-index', '--force-remove', name)
+
     def test_only_skill_title_can_follow_front_matter(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):
             root = Path(scratch)

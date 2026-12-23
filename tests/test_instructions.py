@@ -28,11 +28,18 @@ class InstructionTests(unittest.TestCase):
                 check(root, [p for p in root.rglob('*') if p.is_file()])
 
             verify()
-            for text in ('', '.agents/skills/README.md', '<!-- ' + link + ' -->'):
+            for text in ('', '.agents/skills/README.md', '<!-- ' + link + ' -->',
+                         '    ' + link, '[unused]: .agents/skills/README.md'):
                 agents.write_text(text, encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'skill index'):
                     verify()
             agents.write_text(link, encoding='utf-8')
+            agents.rename(root / 'other.md')
+            agents.symlink_to('other.md')
+            with self.assertRaisesRegex(ValueError, 'skill index'):
+                verify()
+            agents.unlink()
+            (root / 'other.md').rename(agents)
             index.unlink()
             with self.assertRaisesRegex(ValueError, 'skill index'):
                 verify()
@@ -52,7 +59,7 @@ class InstructionTests(unittest.TestCase):
                 verify()
             copy.chmod(0o644)
             for folder in (source, mirror):
-                (folder / 'demo/CLAUDE.md').write_text('# Rules', encoding='utf-8')
+                (folder / 'demo/claude.md').write_text('# Rules', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'reserved'):
                 verify()
 

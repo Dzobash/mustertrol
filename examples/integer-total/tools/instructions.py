@@ -43,7 +43,7 @@ def check_skill_copies(root, inventory):
     agents = root / 'AGENTS.md'
     index = source + 'README.md'
     if (index not in inventory or agents.is_symlink() or not agents.is_file()
-            or index not in link_targets(agents.read_text(encoding='utf-8'))):
+            or index not in link_targets(agents.read_text(encoding='utf-8'), inline_only=True)):
         raise ValueError('instruction drift: AGENTS.md must link the skill index')
 
     # Top-level documentation and licence notices stay in the source tree.
@@ -62,7 +62,7 @@ def check(root, files):
     for path in files:
         name = path.relative_to(root).as_posix()
         skill = name.startswith(('.agents/skills/', '.claude/skills/'))
-        if skill and path.name in RULE_NAMES | {'AGENTS.md'}:
+        if skill and path.name.casefold() in {n.casefold() for n in RULE_NAMES | {'AGENTS.md'}}:
             raise ValueError('instruction drift: reserved rule name in skills')
         if not skill and (path.name in RULE_NAMES or name.startswith(RULE_DIRS)) and not linked_from_agents(root, name):
             if path.read_text(encoding='utf-8').strip() not in IMPORTS:

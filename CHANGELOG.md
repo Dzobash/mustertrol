@@ -10,7 +10,8 @@ owner's explicit authorization.
 ### Changed
 
 - Check that agent skills have a linked index and identical Claude copies.
-  Allow skill metadata before the title in both skill folders.
+  Allow skill metadata before the title in both skill folders. Projects with
+  only `.claude/skills/` must add matching originals and link the skill index.
 
 - Take Sections 1–8 of `AGENTS.md` and all of `.agents/routing.md` from the
   owner's shared agent rules (proposed ADR 0062). Agents now check live quotas

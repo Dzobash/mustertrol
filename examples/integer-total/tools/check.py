@@ -407,7 +407,7 @@ def intact(content, masked, start, end):
     return content[start:end + 1] == masked[start:end + 1]
 
 
-def link_targets(content):
+def link_targets(content, *, inline_only=False):
     """Targets of inline links and reference definitions outside excluded text, escapes decoded.
 
     Both run on the masked text. A destination, and the character after it, must
@@ -416,10 +416,16 @@ def link_targets(content):
     masked = masked_text(content)
     targets = []
     for found in INLINE_LINK_RE.finditer(masked):
+        if inline_only:
+            start = content.rfind("\n", 0, found.start()) + 1
+            if content.startswith(("    ", "\t"), start):
+                continue
         group = 1 if found.group(1) is not None else 2
         target = found.group(group)
         if target and intact(content, masked, found.start(group), found.end(group)):
             targets.append(ESCAPE_RE.sub(r"\1", target))
+    if inline_only:
+        return targets
     for found in DEFINITION_RE.finditer(masked):
         group = 3 if found.group(3) is not None else 4
         if (intact(content, masked, found.start(), found.end(1) - 1)
