@@ -9,6 +9,10 @@ owner's explicit authorization.
 
 ### Changed
 
+- Add the owner's shared agent skills in `.agents/skills/`, with exact copies in
+  `.claude/skills/`, and update Sections 1–8 of `AGENTS.md` and
+  `.agents/routing.md` to the version that uses them (proposed ADR 0062).
+
 - Reject nested repositories that hide protected rule folders. Worktrees under
   `.claude/worktrees/` remain supported.
 
