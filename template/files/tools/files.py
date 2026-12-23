@@ -3,14 +3,22 @@ import subprocess
 from pathlib import Path
 
 
+def skill_path(parts):
+    """Include parent entries that can hide an entire skills tree."""
+    return parts[0] in ('.agents', '.claude') and (len(parts) == 1 or parts[1] == 'skills')
+
+
 def check_skill_entries(root):
     """Gitlinks and staged symlinks are not regular skill copies."""
     entries = subprocess.run(
-        ["git", "ls-files", "--stage", "-z", "--", ".agents/skills", ".claude/skills"],
+        ["git", "ls-files", "--stage", "-z", "--", ".agents", ".claude"],
         cwd=root, check=True, capture_output=True,
     )
     for entry in entries.stdout.split(b"\0"):
-        if entry and not entry.startswith((b"100644 ", b"100755 ")):
+        if not entry or entry.startswith((b"100644 ", b"100755 ")):
+            continue
+        name = entry.split(b"\t", 1)[1]
+        if skill_path(Path(name.decode()).parts):
             raise ValueError("non-regular skill index entry")
 
 
@@ -25,7 +33,7 @@ def source_files(root):
     for name in paths:
         path = Path(root) / name
         parts = Path(name).parts
-        if parts[:2] in {(".agents", "skills"), (".claude", "skills")}:
+        if skill_path(parts):
             # Git lists an untracked nested repository as one directory entry.
             parent = Path(root)
             for part in parts[:-1]:

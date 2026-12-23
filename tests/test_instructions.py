@@ -28,7 +28,10 @@ class InstructionTests(unittest.TestCase):
                 check(root, [p for p in root.rglob('*') if p.is_file()])
 
             verify()
+            with self.assertRaisesRegex(ValueError, 'skill index'):
+                check(root, [agents, mirror / 'demo/SKILL.md'])
             for text in ('', '.agents/skills/README.md', '<!-- ' + link + ' -->',
+                         '  \t' + link, '>     ' + link,
                          '    ' + link, '[unused]: .agents/skills/README.md'):
                 agents.write_text(text, encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'skill index'):

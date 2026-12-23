@@ -47,18 +47,19 @@ class CheckTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'symlink'):
                     consumer.source_files(root)
                 extra.unlink()
-                git('init', '-q', str(extra))
-                with self.assertRaisesRegex(ValueError, 'non-regular skill'):
-                    consumer.source_files(root)
-                shutil.rmtree(extra)
-                # The gitlink must also fail when its worktree is absent.
-                name = extra.relative_to(root).as_posix()
                 oid = subprocess.check_output(['git', 'hash-object', '--stdin'], cwd=root,
                                               input=b'fixture').decode().strip()
-                git('update-index', '--add', '--cacheinfo', '160000', oid, name)
-                with self.assertRaisesRegex(ValueError, 'non-regular skill index'):
-                    consumer.source_files(root)
-                git('update-index', '--force-remove', name)
+                for repo in (extra, folder, folder.parent, root / tree):
+                    name = repo.relative_to(root).as_posix()
+                    git('init', '-q', str(repo))
+                    with self.subTest(untracked=name), self.assertRaisesRegex(ValueError, 'non-regular skill'):
+                        consumer.source_files(root)
+                    shutil.rmtree(repo)
+                    # The gitlink must also fail when its worktree is absent.
+                    git('update-index', '--add', '--cacheinfo', '160000', oid, name)
+                    with self.subTest(gitlink=name), self.assertRaisesRegex(ValueError, 'non-regular skill index'):
+                        consumer.source_files(root)
+                    git('update-index', '--force-remove', name)
 
     def test_only_skill_title_can_follow_front_matter(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(consumer, 'ROOT', Path(scratch)):

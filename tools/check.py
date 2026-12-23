@@ -418,7 +418,8 @@ def link_targets(content, *, inline_only=False):
     for found in INLINE_LINK_RE.finditer(masked):
         if inline_only:
             start = content.rfind("\n", 0, found.start()) + 1
-            if content.startswith(("    ", "\t"), start):
+            prefix = content[start:found.start()].expandtabs(4)
+            if re.match(r"^(?: {0,3}> ?)* {4}", prefix):
                 continue
         group = 1 if found.group(1) is not None else 2
         target = found.group(group)
