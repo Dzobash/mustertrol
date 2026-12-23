@@ -1,10 +1,17 @@
+import contextlib
+import io
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import git_isolation
+git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from instructions import check
+from instructions import check, warn_ignored
 
 
 class InstructionTests(unittest.TestCase):
@@ -65,6 +72,63 @@ class InstructionTests(unittest.TestCase):
                 (folder / 'demo/claude.md').write_text('# Rules', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'reserved'):
                 verify()
+
+    def warnings(self, root):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            warn_ignored(root)
+        return output.getvalue().splitlines()
+
+    def test_ignored_rules_and_skills_only_warn_with_their_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            (root / '.gitignore').write_text('.claude/\n.cursor/\n*.local.md\n*.pyc\n.agents/skills/own/\n',
+                                             encoding='utf-8')
+            quiet = ('.claude/settings.local.json', '.claude/worktrees/task/.claude/rules/a.md',
+                     '.claude/worktrees/task/CLAUDE.md', '.cursor/mcp.json',
+                     '.claude/skills/demo/__pycache__/tool.pyc', 'CLAUDE.local.md', '.agents/rules/seen.md')
+            for name in quiet:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text('private text', encoding='utf-8')
+            self.assertEqual(self.warnings(root), [])
+            loud = ('.agents/skills/own/SKILL.md', '.claude/CLAUDE.md', '.claude/rules/mine.md',
+                    '.claude/skills/line\nbreak/SKILL.md', '.cursor/rules/mine.mdc')
+            for name in loud:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text('private text', encoding='utf-8')
+            nested = root / '.claude/skills/nested'
+            subprocess.run(['git', 'init', '-q', str(nested)], check=True)
+            (nested / 'SKILL.md').write_text('private text', encoding='utf-8')
+            expected = ['WARNING: ignored by Git, so not checked: ' + ascii(name)
+                        for name in sorted((*loud, '.claude/skills/nested/'))]
+            with patch.object(Path, 'read_text', side_effect=AssertionError('content was read')):
+                self.assertEqual(self.warnings(root), expected)
+            # Tracked files are scanned like any other file, so they need no warning.
+            subprocess.run(['git', 'add', '-f', '.claude/CLAUDE.md'], cwd=root, check=True)
+            self.assertNotIn('.claude/CLAUDE.md', '\n'.join(self.warnings(root)))
+
+    def test_ignored_link_as_tool_folder_warns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'project'
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            (root / '.gitignore').write_text('.claude\n.codex\n', encoding='utf-8')
+            (root / '.codex').mkdir()
+            (root / '.codex/config.toml').write_text('', encoding='utf-8')
+            (root / '.claude').symlink_to(directory)
+            self.assertEqual(self.warnings(root), ["WARNING: ignored by Git, so not checked: '.claude'"])
+
+    def test_ignored_entry_warnings_are_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            (root / '.gitignore').write_text('.agents/\n', encoding='utf-8')
+            (root / '.agents/rules').mkdir(parents=True)
+            for number in range(23):
+                (root / f'.agents/rules/{number:02}.md').write_text('', encoding='utf-8')
+            lines = self.warnings(root)
+            self.assertEqual(len(lines), 21)
+            self.assertEqual(lines[-1], 'WARNING: 3 more ignored rule or skill entries')
 
     def test_tool_rules_cannot_replace_import(self):
         with tempfile.TemporaryDirectory() as directory:

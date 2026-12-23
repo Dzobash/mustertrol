@@ -4,29 +4,25 @@ from pathlib import Path
 
 
 RULE_DIRS = (".claude/rules/", ".grok/rules/", ".cursor/rules/", ".kiro/steering/", ".agents/")
-PROTECTED = tuple(Path(name).parts for name in (*RULE_DIRS, ".claude/skills/"))
-ROOTS = sorted({parts[0] for parts in PROTECTED})
+# Rules, skills and settings of the known tools. Their entries must be regular files.
+TOOL_ROOTS = (".agents", ".claude", ".codex", ".cursor", ".gemini", ".grok", ".kiro", ".opencode", ".vibe",
+              "opencode.json", "opencode.jsonc")
+LOCAL_WORKTREES = (".claude", "worktrees")
 
 
 def protected_path(parts):
-    """Include ancestors that can hide an entire instruction tree."""
-    return parts[0] in ROOTS and any(
-        parts[:len(folder)] == folder or folder[:len(parts)] == parts for folder in PROTECTED
-    )
+    """Local worktrees are separate checkouts, not instructions of this project."""
+    return parts[0] in TOOL_ROOTS and (parts[:2] != LOCAL_WORKTREES or len(parts) == 2)
 
 
 def check_rule_entries(root):
-    """Gitlinks and staged symlinks are not regular instruction files."""
+    """Staged modes count even when the working file is regular, also below a worktree folder."""
     entries = subprocess.run(
-        ["git", "ls-files", "--stage", "-z", "--", *ROOTS],
+        ["git", "ls-files", "--stage", "-z", "--", *TOOL_ROOTS],
         cwd=root, check=True, capture_output=True,
     )
-    for entry in entries.stdout.split(b"\0"):
-        if not entry or entry.startswith((b"100644 ", b"100755 ")):
-            continue
-        name = entry.split(b"\t", 1)[1]
-        if protected_path(Path(name.decode()).parts):
-            raise ValueError("non-regular instruction index entry")
+    if any(entry and not entry.startswith((b"100644 ", b"100755 ")) for entry in entries.stdout.split(b"\0")):
+        raise ValueError("non-regular instruction index entry")
 
 
 def source_files(root):

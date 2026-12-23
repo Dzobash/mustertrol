@@ -158,6 +158,12 @@ in `AGENTS.md` to `.agents/skills/README.md`. Copy each skill folder to
 `.claude/skills/` with identical file names, contents and executable bits.
 Keep the index and licence at the top of the original tree only. From either
 copy of a skill, link to the index using `../../../.agents/skills/README.md`.
-Nested repositories, symlinks and reserved rule names are rejected.
+Reserved rule names are rejected. Nested repositories and symlinks are rejected
+in all tool folders (`.agents/`, `.claude/`, `.codex/`, `.cursor/`, `.gemini/`,
+`.grok/`, `.kiro/`, `.opencode/`, `.vibe/`), also when only staged. Local
+worktrees below `.claude/worktrees/` are allowed, but a staged one is rejected.
+Ignored rules and skills are not checked. Each gives a warning with its path,
+without a failure.
+
 Only a direct `SKILL.md` in a skill folder may put a metadata block delimited
 by `---` before the Markdown title. Skills cannot override project rules.
