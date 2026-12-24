@@ -8,7 +8,11 @@ from pathlib import Path
 from files import RULE_DIRS, TOOL_ROOTS
 
 IMPORTS = {"@AGENTS.md", "Read and follow [AGENTS.md](AGENTS.md)."}
-LINKED_RULE_FILES = {".agents/routing.md"}  # allowed only when AGENTS.md links it
+# Rule files that AGENTS.md may add to itself. Each is allowed only while an
+# inline link in AGENTS.md names it (ADR 0062). Exact names, never folders.
+LINKED_RULE_FILES = {".agents/routing.md", ".agents/publishing.md", ".agents/dependencies.md", ".agents/project.md"}
+# The shared quota check: start hooks, not rules (ADR 0062). Exact names, never folders.
+QUOTA_CHECK_FILES = {".agents/hooks.json", ".agents/hooks/README.md", ".agents/hooks/quota-start.sh"}
 RULE_NAMES = {"CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", "AGENTS.override.md", ".cursorrules", ".clinerules", "SYSTEM.md", "MEMORY.md"}
 
 
@@ -29,7 +33,9 @@ def linked_from_agents(root, name):
     agents = Path(root) / "AGENTS.md"
     if name not in LINKED_RULE_FILES or agents.is_symlink() or not agents.is_file():
         return False
-    return "](" + name + ")" in agents.read_text(encoding='utf-8')
+    # Reuse the gate's Markdown parser so commented examples do not grant access.
+    from check import link_targets
+    return name in link_targets(agents.read_text(encoding='utf-8'), inline_only=True)
 
 
 def check_skill_copies(root, inventory):
@@ -85,10 +91,11 @@ def check(root, files):
         skill = name.startswith(('.agents/skills/', '.claude/skills/'))
         if skill and path.name.casefold() in {n.casefold() for n in RULE_NAMES | {'AGENTS.md'}}:
             raise ValueError('instruction drift: reserved rule name in skills')
-        if not skill and (path.name in RULE_NAMES or name.startswith(RULE_DIRS)) and not linked_from_agents(root, name):
+        allowed = name in QUOTA_CHECK_FILES or linked_from_agents(root, name)
+        if not skill and (path.name in RULE_NAMES or name.startswith(RULE_DIRS)) and not allowed:
             if path.read_text(encoding='utf-8').strip() not in IMPORTS:
                 raise ValueError("instruction drift: tool rule files must only import AGENTS.md (path withheld)")
-        if name.startswith((".claude/", ".vibe/", ".grok/", ".gemini/", ".codex/")) or name == "opencode.json":
+        if name.startswith((".claude/", ".vibe/", ".grok/", ".gemini/", ".codex/", ".cursor/")) or name in {"opencode.json", ".agents/hooks.json"}:
             if path.suffix in {".json", ".toml"}:
                 config = (json.loads if path.suffix == ".json" else tomllib.loads)(path.read_text(encoding='utf-8'))
                 if contains_rules(config):

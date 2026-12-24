@@ -5,11 +5,11 @@ and the exact scanner in `tools/scanner-pin.json`. It never downloads. It checks
 links, instruction drift, privacy, Conventional Commit history, standards and `tools/project_checks.py` in order.
 Six root ignore rules are required. Negations in scanned `.gitignore` files can fail even under ignored parents (T2-5).
 
-Only projects using skills need copies. Link `.agents/skills/README.md` inline from `AGENTS.md`.
-Copy each skill folder to `.claude/skills/` with identical names, bytes and executable bits. Keep top-level docs
-in the original tree only. Reserved rule names like `CLAUDE.md` fail there. Nested repositories and symlinks
-fail in all tool folders, also if only staged. Ignored rules and skills only give a warning with their path.
-Only a skill folder's own `SKILL.md` may put a `---` metadata header before its title.
+Only projects using skills need copies. Link `.agents/skills/README.md` inline from `AGENTS.md`. Copy each skill folder
+to `.claude/skills/` with identical names, bytes and executable bits. Keep top-level docs in the original tree only.
+Reserved rule names like `CLAUDE.md` fail there. Nested repositories and symlinks fail in all tool folders, also if only
+staged. Ignored rules and skills only give a warning with their path. Only a skill's own `SKILL.md` may start with a `---`
+metadata header. `tools/instructions.py` names the other files allowed in `.agents/`; `AGENTS.md` must link rules inline.
 
 Privacy checks use pinned upstream secret rules (tier 1), your personal rules alone (tier 2) and
 infrastructure checks (tier 3). Both scans run even if tier 1 finds something. Set `PROJECT_PRIVACY_FILE`

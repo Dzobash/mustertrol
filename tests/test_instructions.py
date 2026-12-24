@@ -161,6 +161,91 @@ class InstructionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "instruction drift"):
                 check(root, [other])
 
+    def test_shared_rule_files_need_an_inline_link_from_agents_md(self):
+        # ADR 0062: the shared rules link these files; each needs its own link.
+        names = ('.agents/routing.md', '.agents/publishing.md', '.agents/dependencies.md', '.agents/project.md')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            agents = root / 'AGENTS.md'
+            (root / '.agents').mkdir()
+            for name in names:
+                path = root / name
+                path.write_text('# Shared rules', encoding='utf-8')
+                link = '[rules](' + name + ')'
+                for text in ('', 'Mentions ' + name + ' without a link.', '<!-- ' + link + ' -->',
+                             '    ' + link, '`' + link + '`', '```text\n' + link + '\n```', '[unused]: ' + name, '[rules](' + name + '#part)',
+                             '[rules](./' + name + ')'):
+                    agents.write_text(text, encoding='utf-8')
+                    with self.assertRaisesRegex(ValueError, 'instruction drift'):
+                        check(root, [path])
+                # A link to another listed file does not cover this one.
+                others = [other for other in names if other != name]
+                agents.write_text(' '.join('[x](' + other + ')' for other in others), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'instruction drift'):
+                    check(root, [path])
+                agents.write_text('Read ' + link + '.', encoding='utf-8')
+                check(root, [path])
+                agents.write_text(link, encoding='utf-8')
+                agents.rename(root / 'other.md')
+                agents.symlink_to('other.md')
+                with self.assertRaisesRegex(ValueError, 'instruction drift'):
+                    check(root, [path])
+                agents.unlink()
+                (root / 'other.md').unlink()
+
+    def test_unlisted_agents_files_stay_refused_even_when_linked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            names = ('.agents/other.md', '.agents/Project.md', '.agents/project.txt', '.agents/rules/project.md',
+                     '.agents/hooks/other.md', '.agents/hooks/quota-start.sh.bak', '.agents/hooks/sub/README.md',
+                     '.agents/hooks/sub/quota-start.sh', '.agents/hooks.toml', '.agents/hooks/hooks.json',
+                     '.agents/Hooks.json', '.agents/hooks/readme.md')
+            (root / 'AGENTS.md').write_text(' '.join('[x](' + name + ')' for name in names), encoding='utf-8')
+            for name in names:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('# Extra project rule', encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'instruction drift'):
+                    check(root, [path])
+
+    def test_quota_check_files_are_allowed_by_exact_name(self):
+        # ADR 0062: the shared quota check ships these files; they are not rules.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {
+                '.agents/hooks.json': '{"quota-start": {"PreToolUse": [{"matcher": "x", "hooks": []}]}}',
+                '.agents/hooks/README.md': '# Quota check',
+                '.agents/hooks/quota-start.sh': '#!/bin/sh\nexit 0\n',
+            }
+            for name, text in files.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding='utf-8')
+                check(root, [path])
+            # The hook settings still cannot carry project rules.
+            hooks = root / '.agents/hooks.json'
+            for text in ('{"instructions": "rule"}', '{"quota-start": {"systemPrompt": "rule"}}'):
+                hooks.write_text(text, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'instruction drift'):
+                    check(root, [hooks])
+
+    def test_cursor_settings_cannot_carry_project_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / '.cursor/hooks.json'
+            path.parent.mkdir()
+            path.write_text('{"version": 1, "hooks": {"preToolUse": [{"command": "true"}]}}', encoding='utf-8')
+            check(root, [path])
+            for text in ('{"rules": ["rule"]}', '{"hooks": {"custom_instructions": "rule"}}'):
+                path.write_text(text, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'instruction drift'):
+                    check(root, [path])
+
+    def test_root_agents_md_fits_every_agent_tool(self):
+        # ADR 0062: Gemini reads only the first 24,000 bytes and gives no warning.
+        agents = Path(__file__).resolve().parents[1] / 'AGENTS.md'
+        self.assertLessEqual(len(agents.read_bytes()), 24_000)
+
     def test_claude_memory_defaults_off(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

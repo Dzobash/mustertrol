@@ -167,3 +167,20 @@ without a failure.
 
 Only a direct `SKILL.md` in a skill folder may put a metadata block delimited
 by `---` before the Markdown title. Skills cannot override project rules.
+
+## Rule files next to AGENTS.md
+
+`AGENTS.md` may add four files to itself: `.agents/routing.md`,
+`.agents/publishing.md`, `.agents/dependencies.md` and `.agents/project.md`.
+Each is allowed only while `AGENTS.md` links exactly that path inline. A link
+in a comment, in code or with a `#fragment` does not count. The quota check may
+use `.agents/hooks.json`, `.agents/hooks/README.md` and
+`.agents/hooks/quota-start.sh`. Every other file in `.agents/` outside the
+skill folders is refused ([ADR 0062](../adr/0062-shared-agent-rules-from-agentrol.md)).
+
+JSON and TOML settings of the agent tools, also `.cursor/` and
+`.agents/hooks.json`, must not hold project rules. The check looks for known
+field names such as `instructions`, not for rules inside other values.
+
+A root-only test keeps this repository's own `AGENTS.md` at 24,000 bytes or
+less, because Gemini reads no more and gives no warning.
