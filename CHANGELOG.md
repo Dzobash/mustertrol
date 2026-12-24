@@ -9,6 +9,21 @@ owner's explicit authorization.
 
 ### Changed
 
+- Update the shared agent rules and skills, and split them: steps for publishing
+  and dependencies are now in `.agents/publishing.md` and
+  `.agents/dependencies.md`. Details that belong to this repository, including
+  the lists of guarded paths, moved unchanged to `.agents/project.md`. A test
+  keeps `AGENTS.md` within the 24,000 bytes that every agent tool reads. The
+  agent tools now check the quota of a subscription before they start another
+  agent (proposed ADR 0062).
+
+- Accept `.agents/publishing.md`, `.agents/dependencies.md` and
+  `.agents/project.md` in the instruction check, like `.agents/routing.md`: only
+  while `AGENTS.md` links each of them inline. A link in a comment or in code no
+  longer counts. Also accept the three files of the quota check by exact name,
+  and search `.cursor/` settings and `.agents/hooks.json` for hidden project
+  rules. Template 0.1.0-dev.19.
+
 - Add the owner's shared agent skills in `.agents/skills/`, with exact copies in
   `.claude/skills/`, and update Sections 1–8 of `AGENTS.md` and
   `.agents/routing.md` to the version that uses them (proposed ADR 0062).

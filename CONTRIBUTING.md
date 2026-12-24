@@ -121,7 +121,7 @@ new run.
 ### Scope guard
 
 Pull requests that change a frozen scanner path or a control-plane path listed
-in [AGENTS.md](AGENTS.md#scanner-scope-guard) are checked in CI by the
+in the [project rules](.agents/project.md#scanner-scope-guard) are checked in CI by the
 CI-only `scope-guard` workflow (`.github/workflows/scope-guard.yml`, which
 runs `tools/scope_guard.py` from the base branch on `pull_request` types
 `opened`, `edited`, `synchronize` and `reopened` with read-only permissions)
@@ -193,7 +193,7 @@ author's maker is the only eligible one available, use a fresh session without
 prior chat, and record the reason and route in the review and pull request.
 The risk of the change sets the review depth ([AGENTS.md](AGENTS.md#7-review)).
 Record executed and unrun checks. Fixes invalidate the previous review SHA.
-Follow the review-finding triage rule in [AGENTS.md](AGENTS.md#review-finding-triage): only
+Follow the [review-finding triage rule](.agents/project.md#review-finding-triage): only
 findings introduced by or inside the current issue's scope, high-severity
 findings or silent passes block; other findings become issues, and security
 findings go through [SECURITY.md](SECURITY.md).

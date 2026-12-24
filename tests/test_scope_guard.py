@@ -25,6 +25,7 @@ if _TESTS not in sys.path:
 import git_isolation
 git_isolation.isolate_process_git_env()
 sys.path.insert(0, str(ROOT / "tools"))
+import check
 import merge_pr
 import scope_guard
 
@@ -32,6 +33,8 @@ WORKFLOW = ROOT / ".github/workflows/scope-guard.yml"
 CHECK_WORKFLOW = ROOT / ".github/workflows/check.yml"
 PR_TITLE_WORKFLOW = ROOT / ".github/workflows/pr-title.yml"
 AGENTS = ROOT / "AGENTS.md"
+# The part of AGENTS.md Section 9 that holds the path lists (ADR 0062).
+PROJECT_RULES = ROOT / ".agents/project.md"
 CONTRIBUTING = ROOT / "CONTRIBUTING.md"
 CHECKS_DOC = ROOT / "docs/reference/checks.md"
 ADR_0043 = ROOT / "docs/adr/0043-scan-copy-canary-and-scanner-stop.md"
@@ -47,8 +50,8 @@ OLD_SHA = "b" * 40
 API = scope_guard.API
 
 
-def extract_agents_section_paths(text, heading):
-    """Extract exact backticked bullet paths under one ### heading in AGENTS.md."""
+def extract_rules_section_paths(text, heading):
+    """Extract exact backticked bullet paths under one ### heading in .agents/project.md."""
     lines = text.splitlines()
     in_section = False
     paths = []
@@ -376,17 +379,26 @@ def write_loopback_sitecustomize(directory, port):
 
 
 class PathListParityTests(unittest.TestCase):
-    """The canonical lists in tools/scope_guard.py match AGENTS.md and tools/merge_pr.py."""
+    """The canonical lists in tools/scope_guard.py match .agents/project.md and tools/merge_pr.py."""
 
     def test_all_three_copies_of_guarded_paths_match_exactly(self):
-        agents_text = AGENTS.read_text(encoding="utf-8")
-        agents_frozen = extract_agents_section_paths(agents_text, "Frozen scanner paths")
-        agents_control = extract_agents_section_paths(agents_text, "Control-plane paths")
+        rules_text = PROJECT_RULES.read_text(encoding="utf-8")
+        rules_frozen = extract_rules_section_paths(rules_text, "Frozen scanner paths")
+        rules_control = extract_rules_section_paths(rules_text, "Control-plane paths")
 
         self.assertEqual(scope_guard.FROZEN_SCANNER_PATHS, merge_pr.FROZEN_SCANNER_PATHS)
         self.assertEqual(scope_guard.CONTROL_PLANE_PATHS, merge_pr.CONTROL_PLANE_PATHS)
-        self.assertEqual(scope_guard.FROZEN_SCANNER_PATHS, agents_frozen)
-        self.assertEqual(scope_guard.CONTROL_PLANE_PATHS, agents_control)
+        self.assertEqual(scope_guard.FROZEN_SCANNER_PATHS, rules_frozen)
+        self.assertEqual(scope_guard.CONTROL_PLANE_PATHS, rules_control)
+
+    def test_agents_md_links_the_lists_and_holds_no_second_copy(self):
+        text = AGENTS.read_text(encoding="utf-8")
+        targets = check.link_targets(text, inline_only=True)
+        self.assertIn(".agents/project.md", targets)
+        self.assertIn(".agents/project.md#scanner-scope-guard", targets)
+        for heading in ("### Frozen scanner paths", "### Control-plane paths"):
+            self.assertNotIn(heading, text)
+            self.assertEqual(PROJECT_RULES.read_text(encoding="utf-8").count(heading + "\n"), 1)
 
     def test_path_lists_are_sorted_disjoint_valid_and_exclude_check_py(self):
         frozen = scope_guard.FROZEN_SCANNER_PATHS
@@ -409,13 +421,24 @@ class PathListParityTests(unittest.TestCase):
             with mock.patch.object(sys.modules[__name__], "ROOT", Path(empty_checkout)):
                 self.test_path_lists_are_sorted_disjoint_valid_and_exclude_check_py()
 
-    def test_parity_parser_catches_drift_in_agents_md(self):
-        agents_text = AGENTS.read_text(encoding="utf-8")
-        drifted = agents_text.replace("- `Makefile`\n", "", 1)
-        self.assertNotEqual(
-            extract_agents_section_paths(drifted, "Control-plane paths"),
-            scope_guard.CONTROL_PLANE_PATHS,
-        )
+    def test_parity_parser_catches_drift_in_project_rules(self):
+        rules_text = PROJECT_RULES.read_text(encoding="utf-8")
+        for heading, paths in (
+            ("Frozen scanner paths", scope_guard.FROZEN_SCANNER_PATHS),
+            ("Control-plane paths", scope_guard.CONTROL_PLANE_PATHS),
+        ):
+            last = "- `" + paths[-1] + "`\n"
+            previous = "- `" + paths[-2] + "`\n"
+            self.assertEqual(rules_text.count(previous + last), 1)
+            for name, changed in (
+                ("removed", previous),
+                ("added", previous + last + "- `tools/unlisted.py`\n"),
+                ("reordered", last + previous),
+                ("renamed", previous + last.replace(".py", ".pyc")),
+            ):
+                with self.subTest(heading=heading, change=name):
+                    drifted = rules_text.replace(previous + last, changed, 1)
+                    self.assertNotEqual(extract_rules_section_paths(drifted, heading), paths)
 
 
 class GuardedDeletionAndRenameTests(unittest.TestCase):
@@ -961,10 +984,19 @@ class BaseDerivedCiFallbackTests(unittest.TestCase):
 
 
 class ScopeGuardDocTests(unittest.TestCase):
-    """Required rules and notes are present in AGENTS.md, CONTRIBUTING.md, checks.md and ADRs."""
+    """Required rules and notes are present in the project rules, CONTRIBUTING.md, checks.md and ADRs."""
 
-    def test_agents_md_states_two_tiers_and_triage_rule(self):
+    def test_agents_md_keeps_the_guard_heading_and_summary(self):
+        # The scope-guard workflow looks for this heading in the base AGENTS.md.
         text = AGENTS.read_text(encoding="utf-8")
+        self.assertEqual(text.splitlines().count("## Scanner scope guard"), 1)
+        summary = text.split("## Scanner scope guard\n", 1)[1]
+        self.assertIn("before you plan a change", summary)
+        self.assertIn("the owner's approval on GitHub, which agents never post", summary)
+        self.assertIn("Merge such a PR only with `make merge`", summary)
+
+    def test_project_rules_state_two_tiers_and_triage_rule(self):
+        text = PROJECT_RULES.read_text(encoding="utf-8")
         self.assertIn("## Scanner scope guard", text)
         self.assertIn("### Frozen scanner paths", text)
         self.assertIn("### Control-plane paths", text)
