@@ -1,6 +1,6 @@
 # 0062: Copy shared agent rules from one master repository
 
-Status: Proposed
+Status: Accepted (owner, 2026-12-24)
 Amends: 0022
 
 ## Context
@@ -15,7 +15,7 @@ This repository is public, so its readers and CI cannot open that master copy.
 
 ## Decision
 
-Proposed: Sections 1–8 of `AGENTS.md`, `.agents/routing.md`,
+Sections 1–8 of `AGENTS.md`, `.agents/routing.md`,
 `.agents/publishing.md` and `.agents/dependencies.md` are exact copies of the
 master files. Shared rules change in the master first and are then copied here
 in a reviewed pull request.
@@ -25,10 +25,11 @@ holds exact copies of the skill folders, because the checks here refuse links.
 `.agents/skills/shared.json` records the master commit they came from.
 
 The shared quota check is copied too. It is a hook that runs before an agent
-starts another one and refuses the start when the subscription is too low. It
+starts another one. A program on the owner's computer chooses the subscription
+and the model for each job, and the hook refuses every other start. It
 consists of `.agents/hooks.json`, `.agents/hooks/` and an entry in the settings
-of each agent tool. It needs a program on the owner's computer. Without that
-program it refuses every start, and all other work goes on.
+of each agent tool. Without that program, or with one that is too old, it
+refuses every start, and all other work goes on.
 
 Everything from `## 9.` on belongs to this repository, and so does
 `.agents/project.md`. That includes the container approval gate, the
@@ -57,7 +58,7 @@ program, so it accepts the same file names there.
 |---|---|---|
 | Keep a separate version in each project | Every improvement is repeated by hand, and copies drift | None |
 | Load the master at run time (submodule or link) | Breaks for public clones and CI, which cannot read a private repository | Medium: restore the files and remove the mechanism |
-| Copy the master (proposed) | One reviewed pull request per project for each update | Low: remove the note in Section 9 and edit the files here |
+| Copy the master (chosen) | One reviewed pull request per project for each update | Low: remove the note in Section 9 and edit the files here |
 
 For the size limit of `AGENTS.md`:
 
@@ -65,7 +66,7 @@ For the size limit of `AGENTS.md`:
 |---|---|---|
 | Leave `AGENTS.md` too long | Gemini silently misses the end, which holds the gates and the scope guard | None |
 | Shorten the shared sections here | They differ from the master, and the next copy undoes it | Low |
-| Move project details to `.agents/project.md` (proposed) | Agents open one more file before they plan, change or review | Low: move the text back |
+| Move project details to `.agents/project.md` (chosen) | Agents open one more file before they plan, change or review | Low: move the text back |
 
 ## Consequences
 

@@ -9,6 +9,11 @@ owner's explicit authorization.
 
 ### Changed
 
+- Update the shared agent rules and skills again. A program on the maintainer's
+  computer now chooses the subscription and the model for every agent start, and
+  the quota check refuses any other start. Add a guide for security checks. The
+  routing rules are shorter (ADR 0062, now accepted).
+
 - Update the shared agent rules and skills, and split them: steps for publishing
   and dependencies are now in `.agents/publishing.md` and
   `.agents/dependencies.md`. Details that belong to this repository, including
