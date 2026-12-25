@@ -9,6 +9,10 @@ owner's explicit authorization.
 
 ### Changed
 
+- Update the shared routing rules. Mistral 5 Flash with maximum effort is now the
+  first Mistral Vibe route for builder jobs, and the benchmark notes have new
+  coding scores (ADR 0062).
+
 - Update the shared agent rules and skills again. A program on the maintainer's
   computer now chooses the subscription and the model for every agent start, and
   the quota check refuses any other start. Add a guide for security checks. The
